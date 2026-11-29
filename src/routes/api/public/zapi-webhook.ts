@@ -357,7 +357,8 @@ export const Route = createFileRoute("/api/public/zapi-webhook")({
           }
         };
         const acaoBruta = async (nome: string, dados: Record<string, unknown>) => {
-          const resposta = nome === "fila" || (nome === "modo" && dados["modo"] === "Humano")
+          // Só a ação "fila" escolhe etapa; "modo Humano" (transbordo) mantém a etapa que o fluxo já definiu.
+          const resposta = nome === "fila"
           ? await db.rpc("fluxo_webhook_fila" as never, { p_token: k, p_atendimento: r.atendimento_id, p_dados: dados } as never)
           : nome === "campos"
           ? await db.rpc("fluxo_webhook_campos" as never, { p_token: k, p_atendimento: r.atendimento_id, p_campos: dados["campos"] } as never)
