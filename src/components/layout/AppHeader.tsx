@@ -1,6 +1,6 @@
 import { useNavigate, useRouterState } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { HelpCircle, Languages, LogOut, Menu, Moon, RotateCw, Sun, User } from "lucide-react";
+import { HelpCircle, LogOut, Menu, Moon, RotateCw, Sun, User } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import {
@@ -8,15 +8,10 @@ import {
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuLabel,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
   DropdownMenuSeparator,
-  DropdownMenuSub,
-  DropdownMenuSubContent,
-  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { IDIOMAS, normalizarIdioma, useIdioma, type Idioma } from "@/lib/i18n";
+import { normalizarIdioma, useIdioma } from "@/lib/i18n";
 import { useAuth } from "@/hooks/useAuth";
 import { useTheme } from "@/components/theme-provider";
 import { supabase } from "@/integrations/supabase/client";
@@ -44,16 +39,11 @@ export function AppHeader({ onToggleSidebar }: { onToggleSidebar: () => void }) 
   const { data: empresas = [] } = useTableRows("empresas", isMaster);
   const ativas = empresas.filter((e) => e["status"] !== false && e["ativo"] !== false);
   const { theme, toggleTheme } = useTheme();
-  const { t, idioma, setIdioma: aplicarIdioma } = useIdioma();
+  const { t, setIdioma: aplicarIdioma } = useIdioma();
   const idiomaPerfil = pick<string>(usuario, ["idioma"]);
   useEffect(() => {
     if (idiomaPerfil) aplicarIdioma(normalizarIdioma(idiomaPerfil));
   }, [idiomaPerfil, aplicarIdioma]);
-  async function setIdioma(v: Idioma) {
-    aplicarIdioma(v);
-    const id = usuario ? rowId(usuario) : null;
-    if (id != null) await supabase.from("usuarios").update({ idioma: v } as never).eq("id", id as never);
-  }
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [meusDados, setMeusDados] = useState(false);
@@ -189,30 +179,12 @@ export function AppHeader({ onToggleSidebar }: { onToggleSidebar: () => void }) 
                 <ArrowLeftRight className="mr-2 h-4 w-4" /> Trocar acesso
               </DropdownMenuItem>
             )}
-            <DropdownMenuItem className="sm:hidden" onSelect={toggleTheme}>
-              {theme === "dark" ? <Sun className="mr-2 h-4 w-4" /> : <Moon className="mr-2 h-4 w-4" />} {theme === "dark" ? "Tema claro" : "Tema escuro"}
-            </DropdownMenuItem>
             <DropdownMenuItem className="sm:hidden" onSelect={() => window.dispatchEvent(new Event("abrir-ajuda"))}>
               <HelpCircle className="mr-2 h-4 w-4" /> Ajuda e suporte
             </DropdownMenuItem>
             <DropdownMenuItem className="sm:hidden" onSelect={() => { queryClient.clear(); const u = new URL(window.location.href); u.searchParams.set("_r", String(Date.now())); window.location.replace(u.toString()); }}>
               <RotateCw className="mr-2 h-4 w-4" /> Recarregar aplicação
             </DropdownMenuItem>
-            <DropdownMenuSub>
-              <DropdownMenuSubTrigger>
-                <Languages className="mr-2 h-4 w-4" /> {t("menu.idioma")}
-              </DropdownMenuSubTrigger>
-              <DropdownMenuSubContent>
-                <DropdownMenuRadioGroup value={idioma} onValueChange={(v) => setIdioma(v as Idioma)}>
-                  {IDIOMAS.map((i) => (
-                    <DropdownMenuRadioItem key={i.id} value={i.id}>
-                      <span className="mr-2 w-6 text-xs font-semibold text-muted-foreground">{i.sigla}</span>
-                      {i.nome}
-                    </DropdownMenuRadioItem>
-                  ))}
-                </DropdownMenuRadioGroup>
-              </DropdownMenuSubContent>
-            </DropdownMenuSub>
             <DropdownMenuItem onSelect={handleSignOut}>
               <LogOut className="mr-2 h-4 w-4" /> {t("acao.sair")}
             </DropdownMenuItem>
