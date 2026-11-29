@@ -10,7 +10,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import {
-  ArrowLeft, Ban, Bot, CornerUpLeft, Link2, Check, CheckCheck, FileText, Hand, Lock, MoreVertical, MoveRight, Paperclip, PanelRightClose, PanelRightOpen, Send, Smile, CheckCircle2, Loader2, Trash2, Users, Video, Phone, Wrench,
+  ArrowLeft, Ban, Bot, Clock, CornerUpLeft, Link2, Check, CheckCheck, FileText, Hand, Lock, MoreVertical, MoveRight, Paperclip, PanelRightClose, PanelRightOpen, Send, Smile, CheckCircle2, Loader2, Trash2, Users, Video, Phone, Wrench,
 } from "lucide-react";
 import { CitacaoNoBalao, FaixaResposta, lerCitacao, type Citacao } from "@/components/chat/Citacao";
 import { ChamadaFlutuante, duracao, linkConvite, novaSala, type Chamada } from "./ChamadaFlutuante";
@@ -36,7 +36,7 @@ import {
   A, M, dataDe, fotoPessoa, iniciais, isCliente, isIA, nomePessoa, tipoMidia,
   telefonePessoa, etapaHumano, etapaEncerrado, etapaPayload, isEncerrado, nomeEtapa,
 } from "@/lib/atendimentos";
-import { dispararMensagem, editarMensagemZapi, marcarEnvio } from "@/lib/atendimentos-envio";
+import { aplicarReacao, apagarMensagemZapi, dispararMensagem, editarMensagemZapi, marcarEnvio, reagirMensagemZapi, type Reacao } from "@/lib/atendimentos-envio";
 import { X, Pencil } from "lucide-react";
 import { GravadorAudio } from "./GravadorAudio";
 import { SinoBotao, SinoTarja, desarmarSino } from "./SinoAtendimento";
@@ -51,6 +51,12 @@ import { ChecklistEventoCard, dataChecklist, useChecklistsAtendimento } from "./
 import { BibliotecaDocumentos } from "@/components/documentos/BibliotecaDocumentos";
 import { urlAssinada } from "@/lib/arquivos-privados";
 import { abrirArquivo } from "@/components/layout/VisualizadorArquivo";
+
+const REACOES = ["👍", "❤️", "😂", "😮", "😢", "🙏"];
+/** Limite do arquivo (o WhatsApp aceita até 100 MB) e acima do qual vídeo vai como documento (o WhatsApp só toca vídeo até 16 MB). */
+const LIMITE_ARQUIVO = 100 * 1024 * 1024;
+const LIMITE_VIDEO_WHATS = 16 * 1024 * 1024;
+const mb = (b: number) => `${(b / 1024 / 1024).toFixed(1).replace(".", ",")} MB`;
 
 const EMOJIS = "😀 😃 😄 😁 😅 😂 🙂 😉 😊 😍 😘 🤔 😐 😴 😢 😭 😡 👍 👎 👏 🙏 💪 👋 🤝 ✅ ❌ ⚠️ ❤️ 🔥 🎉 ⭐ 📦 📄 📞 💰 🕐 🚀 💬 📍 🙌".split(" ");
 
@@ -184,6 +190,33 @@ export function ChatPainel({ atendimento, pessoa, instancia, kanbans, etapas, no
       .subscribe();
     return () => { void supabase.removeChannel(canal); };
   }, [id, qc]);
+
+  // Conversas anteriores do mesmo contato (outros protocolos): contexto para quem atende.
+  const [verAnteriores, setVerAnteriores] = useState(false);
+  useEffect(() => { setVerAnteriores(false); }, [id]);
+  const { data: anteriores = [], isFetching: carregandoAnteriores } = useQuery({
+    queryKey: ["table", "atendimentos_mensagem", "anteriores", id],
+    enabled: verAnteriores && !!id,
+    staleTime: 60_000,
+    queryFn: async (): Promise<Row[]> => {
+      const { data, error } = await supabase.rpc("fn_atendimentos_historico_contato" as never, { p_atendimento_id: id, p_limite: 300 } as never);
+      if (error) {
+        toast.error(/function|schema cache/i.test(error.message) ? "Rode o script de atendimentos (reações e histórico) para ver as conversas anteriores." : "Não foi possível carregar as conversas anteriores.");
+        return [];
+      }
+      return (Array.isArray(data) ? data : []) as Row[];
+    },
+  });
+  const blocosAnteriores = useMemo(() => {
+    const grupos: { protocolo: string; fim: string; msgs: Row[] }[] = [];
+    for (const m of anteriores) {
+      const chave = text(m["atendimento_id"]);
+      let g = grupos[grupos.length - 1];
+      if (!g || text(g.msgs[0]?.["atendimento_id"]) !== chave) { g = { protocolo: text(m["_protocolo"]), fim: text(m["_encerrado_em"]), msgs: [] }; grupos.push(g); }
+      g.msgs.push(m);
+    }
+    return grupos;
+  }, [anteriores]);
 
   // Checklists de etapa entram na linha do tempo como eventos internos (nunca vão ao cliente).
   const { data: checklists = [] } = useChecklistsAtendimento(id);
@@ -441,16 +474,26 @@ export function ChatPainel({ atendimento, pessoa, instancia, kanbans, etapas, no
 
   async function anexar(original: File, legenda = "") {
     const file = await comprimirImagem(original, "chat");
+    if (file.size > LIMITE_ARQUIVO) {
+      toast.error(`O arquivo "${file.name}" tem ${mb(file.size)}. O limite é ${mb(LIMITE_ARQUIVO)}.`);
+      return;
+    }
     setEnviando(true);
     const path = `${empresaId ?? "geral"}/${id}/${Date.now()}-${file.name.replace(/[^\w.-]/g, "_")}`;
     const up = await supabase.storage.from("chat_media").upload(path, file, file.type ? { contentType: file.type } : undefined);
     setEnviando(false);
     if (up.error) {
-      toast.error(`Não foi possível enviar o arquivo: ${up.error.message}`);
+      toast.error(/exceeded|maximum allowed size|too large/i.test(up.error.message)
+        ? `O arquivo tem ${mb(file.size)} e passou do limite do armazenamento. Rode o script de atendimentos (reações e histórico) para liberar até 100 MB.`
+        : `Não foi possível enviar o arquivo: ${up.error.message}`);
       return;
     }
     const url = supabase.storage.from("chat_media").getPublicUrl(path).data.publicUrl;
-    const tipo = file.type.startsWith("image/") ? "imagem" : file.type.startsWith("audio/") ? "audio" : file.type.startsWith("video/") ? "video" : "documento";
+    let tipo = file.type.startsWith("image/") ? "imagem" : file.type.startsWith("audio/") ? "audio" : file.type.startsWith("video/") ? "video" : "documento";
+    if (tipo === "video" && file.size > LIMITE_VIDEO_WHATS) {
+      tipo = "documento"; // o WhatsApp recusa vídeo grande como vídeo; como arquivo chega inteiro, sem perder qualidade
+      toast.info(`Vídeo com ${mb(file.size)}: enviado como arquivo para chegar sem cortes no WhatsApp.`);
+    }
     await enviar(legenda, {
       url_midia: url, midia_url: url, tipo_midia: tipo, tipo, nome_arquivo: file.name,
     });
@@ -656,10 +699,38 @@ export function ChatPainel({ atendimento, pessoa, instancia, kanbans, etapas, no
         {!isLoading && mensagens.length === 0 && (
           <p className="text-center text-sm text-muted-foreground">Nenhuma mensagem nesta conversa.</p>
         )}
+        <div className="flex justify-center">
+          <Button type="button" variant="outline" size="sm" className="h-7 text-xs" onClick={() => setVerAnteriores((v) => !v)} disabled={carregandoAnteriores}>
+            {carregandoAnteriores ? <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" /> : <Clock className="mr-1 h-3.5 w-3.5" />}
+            {verAnteriores ? "Ocultar conversas anteriores" : "Ver conversas anteriores deste contato"}
+          </Button>
+        </div>
+        {verAnteriores && !carregandoAnteriores && blocosAnteriores.length === 0 && (
+          <p className="text-center text-xs text-muted-foreground">Nenhuma conversa anterior deste contato.</p>
+        )}
+        {verAnteriores && blocosAnteriores.map((g, gi) => (
+          <div key={gi} className="space-y-2 opacity-80">
+            <p className="flex items-center gap-2 text-[11px] text-muted-foreground">
+              <span className="h-px flex-1 bg-border" />
+              <Lock className="h-3 w-3" /> Protocolo {g.protocolo ? `#${g.protocolo}` : "anterior"}
+              {g.fim ? ` · encerrado em ${new Date(g.fim).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" })}` : ""}
+              <span className="h-px flex-1 bg-border" />
+            </p>
+            {g.msgs.map((m) => <Balao key={`ant-${text(rowId(m))}`} m={m} autores={autores} colsMsg={colsMsg} usuarioId={usuarioId} onResponder={(c) => setRespondendo(c)} />)}
+          </div>
+        ))}
+        {verAnteriores && blocosAnteriores.length > 0 && (
+          <p className="flex items-center gap-2 text-[11px] font-semibold text-primary">
+            <span className="h-px flex-1 bg-primary/30" /> Atendimento atual <span className="h-px flex-1 bg-primary/30" />
+          </p>
+        )}
         {linhaTempo.map((it) =>
           it.tipo === "ck"
             ? <ChecklistEventoCard key={`ck-${text(rowId(it.row))}`} c={it.row} />
-            : <Balao key={text(rowId(it.row))} m={it.row} autores={autores} onResponder={(c) => setRespondendo(c)} onEditarWhats={(zid, t) => editarMensagemZapi(instancia, telefonePessoa(pessoa), zid, comAssinatura(t))} />,
+            : <Balao key={text(rowId(it.row))} m={it.row} autores={autores} colsMsg={colsMsg} usuarioId={usuarioId} onResponder={(c) => setRespondendo(c)}
+                onEditarWhats={(zid, t) => editarMensagemZapi(instancia, telefonePessoa(pessoa), zid, comAssinatura(t))}
+                onApagarWhats={(zid, owner) => apagarMensagemZapi(instancia, telefonePessoa(pessoa), zid, owner)}
+                onReagirWhats={(zid, e) => reagirMensagemZapi(instancia, telefonePessoa(pessoa), zid, e)} />,
         )}
         <div ref={fimRef} />
       </div>
@@ -882,7 +953,12 @@ function VistoLeitura({ status }: { status: string }) {
   return null;
 }
 
-function Balao({ m, autores, onResponder, onEditarWhats }: { m: Row; autores: Map<string, string>; onResponder: (c: Citacao) => void; onEditarWhats?: (zid: string, t: string) => Promise<unknown> }) {
+function Balao({ m, autores, colsMsg, usuarioId, onResponder, onEditarWhats, onApagarWhats, onReagirWhats }: {
+  m: Row; autores: Map<string, string>; colsMsg: string[] | undefined; usuarioId: string | number | null | undefined; onResponder: (c: Citacao) => void;
+  onEditarWhats?: (zid: string, t: string) => Promise<unknown>;
+  onApagarWhats?: (zid: string, owner: boolean) => Promise<unknown>;
+  onReagirWhats?: (zid: string, emoji: string) => Promise<unknown>;
+}) {
   const pNome = text(m["participante_grupo_nome"]);
   const pTel = text(m["participante_grupo_telefone"]);
   const participante = pNome && pTel ? `${pNome} · ${pTel}` : pNome || pTel;
@@ -915,16 +991,36 @@ function Balao({ m, autores, onResponder, onEditarWhats }: { m: Row; autores: Ma
     toast.success("Mensagem apagada para você.");
   }
   async function apagarParaTodos() {
+    const zid = text(m["message_id_zapi"]);
+    if (!zid) { toast.error("Esta mensagem não tem o código do WhatsApp (foi enviada antes da integração ou falhou). Use \"Apagar para mim\"."); return; }
     setApagando(true);
-    const { data, error } = await supabase.functions.invoke("zapi-delete-msg", {
-      body: { id: mid, message_id_zapi: m["message_id_zapi"] ?? null },
-    });
+    try { await onApagarWhats?.(zid, true); }
+    catch (e) { setApagando(false); toast.error(`O WhatsApp recusou apagar: ${(e as Error).message}`); return; }
+    const marca = colsMsg?.includes("apagada_para_todos") ? { apagada_para_todos: true } : { oculta_para_atendente: true };
+    const { error } = await supabase.from("atendimentos_mensagem").update(marca as never).eq("id", mid as string);
     setApagando(false);
-    const falha = error?.message || (data && typeof data === "object" && (data as Row)["error"] ? text((data as Row)["error"]) : "");
-    if (falha) { toast.error(`Não foi possível apagar para todos: ${falha}`); return; }
+    if (error) console.error(error);
     tirarDaTela();
     toast.success("Mensagem apagada para todos.");
   }
+  const reacoes = (Array.isArray(m["reacoes"]) ? m["reacoes"] : []) as Reacao[];
+  const minha = reacoes.find((r) => r.origem === "equipe" && (r.autor ?? "") === String(usuarioId ?? ""))?.emoji ?? "";
+  async function reagir(emoji: string) {
+    const zid = text(cliente ? m["externo_id"] : m["message_id_zapi"]);
+    const novo = emoji === minha ? "" : emoji;
+    if (zid && onReagirWhats) {
+      try { await onReagirWhats(zid, novo); }
+      catch (e) { toast.error(`O WhatsApp recusou a reação: ${(e as Error).message}`); return; }
+    }
+    const lista = aplicarReacao(reacoes, { emoji: novo, origem: "equipe", autor: usuarioId != null ? String(usuarioId) : null, em: new Date().toISOString() });
+    qc.setQueriesData<Row[]>({ queryKey: ["table", "atendimentos_mensagem", "at"] }, (old) =>
+      Array.isArray(old) ? old.map((x) => (text(rowId(x)) === text(mid) ? { ...x, reacoes: lista } : x)) : old);
+    if (colsMsg?.includes("reacoes")) {
+      const { error } = await supabase.from("atendimentos_mensagem").update({ reacoes: lista } as never).eq("id", mid as string);
+      if (error) console.error(error);
+    }
+  }
+  const podeReagir = !interna && !!text(cliente ? m["externo_id"] : m["message_id_zapi"]);
   async function editar() {
     const novo = await perguntar({ title: "Editar mensagem", description: "O texto será corrigido aqui e no WhatsApp do cliente.", defaultValue: corpo, placeholder: "Mensagem", confirmText: "Salvar", multiline: true });
     if (novo === null || !novo.trim() || novo === corpo) return;
@@ -956,7 +1052,8 @@ function Balao({ m, autores, onResponder, onEditarWhats }: { m: Row; autores: Ma
       <div
         onContextMenu={equipe ? (e) => { e.preventDefault(); setMenu(true); } : undefined}
         className={cn(
-          "group relative max-w-[85%] rounded-lg px-3 py-2 text-sm shadow-sm sm:max-w-[70%]",
+          "group relative min-w-0 max-w-[85%] rounded-lg px-3 py-2 text-sm shadow-sm [overflow-wrap:anywhere] sm:max-w-[70%]",
+          reacoes.length > 0 && "mb-3",
           interna && "border border-warning/40 bg-warning/15 text-foreground",
           !interna && cliente && "rounded-tl-none bg-muted text-foreground",
           !interna && !cliente && "rounded-tr-none bg-primary text-primary-foreground",
@@ -978,7 +1075,7 @@ function Balao({ m, autores, onResponder, onEditarWhats }: { m: Row; autores: Ma
             <DropdownMenuContent align="end">
               {(!url || !tipo || tipo === "texto") && corpo && <DropdownMenuItem onSelect={() => void editar()}><Pencil className="mr-2 h-4 w-4" /> Editar</DropdownMenuItem>}
               <DropdownMenuItem onSelect={apagarParaMim}><Trash2 className="mr-2 h-4 w-4" /> Apagar para mim</DropdownMenuItem>
-              {!interna && (
+              {!interna && onApagarWhats && (
                 <DropdownMenuItem onSelect={apagarParaTodos} className="text-destructive focus:text-destructive">
                   <Trash2 className="mr-2 h-4 w-4" /> Apagar para todos
                 </DropdownMenuItem>
@@ -1023,7 +1120,29 @@ function Balao({ m, autores, onResponder, onEditarWhats }: { m: Row; autores: Ma
           <span className="opacity-70">{hora}</span>
           {!interna && !cliente && <VistoLeitura status={text(m["status_envio"]).toLowerCase()} />}
         </p>
+        {reacoes.length > 0 && (
+          <div className={cn("absolute -bottom-3 flex gap-0.5 rounded-full border border-border bg-card px-1.5 py-0.5 text-xs shadow-sm", cliente ? "left-2" : "right-2")}
+            aria-label={`Reações: ${reacoes.map((r) => r.emoji).join(" ")}`}>
+            {reacoes.map((r, i) => <span key={i} title={r.origem === "cliente" ? "Cliente" : (r.autor && autores.get(r.autor)) || "Equipe"}>{r.emoji}</span>)}
+          </div>
+        )}
       </div>
+      {podeReagir && (
+        <Popover>
+          <PopoverTrigger asChild>
+            <Button type="button" variant="ghost" size="icon" tooltip="Reagir" aria-label="Reagir"
+              className="h-7 w-7 shrink-0 opacity-60 transition sm:opacity-0 sm:group-hover/msg:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100">
+              <Smile className="h-3.5 w-3.5" />
+            </Button>
+          </PopoverTrigger>
+          <PopoverContent className="z-[110] flex w-auto gap-1 p-1.5" side="top">
+            {REACOES.map((e) => (
+              <button key={e} type="button" aria-label={`Reagir com ${e}`} onClick={() => void reagir(e)}
+                className={cn("rounded-full p-1 text-lg transition hover:scale-125 hover:bg-muted", minha === e && "bg-primary/15")}>{e}</button>
+            ))}
+          </PopoverContent>
+        </Popover>
+      )}
       <Button
         type="button" variant="ghost" size="icon" tooltip="Responder" aria-label="Responder"
         className="h-7 w-7 shrink-0 opacity-60 transition sm:opacity-0 sm:group-hover/msg:opacity-100 focus-visible:opacity-100"

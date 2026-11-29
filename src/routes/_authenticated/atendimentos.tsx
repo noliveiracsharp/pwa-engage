@@ -2,6 +2,7 @@ import { usePagePermissions } from "@/hooks/usePagePermissions";
 import { useKanbansPermitidos } from "@/hooks/useKanbansPermitidos";
 import { ProtocoloBadge } from "@/components/atendimentos/ProtocoloBadge";
 import { lazy, Suspense, type ComponentType, useEffect, useMemo, useRef, useState } from "react";
+import { toast } from "sonner";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Bot, MessageSquare, PanelLeftClose, PanelLeftOpen, Plus, Search, Users } from "lucide-react";
@@ -229,7 +230,8 @@ function AtendimentosChat({ comAbas = false }: { comAbas?: boolean }) {
   const meuParticipa = useMemo(() => new Set(participantes.filter((x) => text(x["usuario_id"]) === usuarioId).map((x) => text(x["atendimento_id"]))), [participantes, usuarioId]);
   const visiveis = useMemo(() => {
     const permitidos = new Set(kanbans.map((k) => text(rowId(k))));
-    return atendimentos.filter((a) => isMaster || gerencial || permitidos.has(text(pick(a, A.kanban))) || text(pick(a, A.responsavel)) === usuarioId);
+    // Sem departamento (triagem, ex.: chegou só uma imagem): a equipe precisa ver, senão o chamado fica num limbo.
+    return atendimentos.filter((a) => isMaster || gerencial || !text(pick(a, A.kanban)) || permitidos.has(text(pick(a, A.kanban))) || text(pick(a, A.responsavel)) === usuarioId);
   }, [atendimentos, kanbans, isMaster, gerencial, usuarioId]);
   function naAba(a: Row, aba: Rapido) {
     const enc = isEncerrado(a, etapas);
@@ -259,7 +261,8 @@ function AtendimentosChat({ comAbas = false }: { comAbas?: boolean }) {
     return visiveis
       .filter((a) => instFiltro === "todas" || text(pick(a, A.instancia)) === instFiltro)
       .filter((a) => depFiltro === "todos" || text(pick(a, A.kanban)) === depFiltro)
-      .filter((a) => naAba(a, rapido))
+      // O atendimento aberto continua na lista mesmo depois de transferido (não "some" da tela de quem transferiu).
+      .filter((a) => naAba(a, rapido) || (!!id && text(rowId(a)) === id))
       .filter((a) => sub === "todas" || (sub === "naolidas" ? naoLidasDe(a) > 0 : pessoasMap.get(text(pick(a, A.pessoa)))?.["is_group"] === true))
       .filter((a) => {
         if (!termo) return true;
@@ -275,7 +278,19 @@ function AtendimentosChat({ comAbas = false }: { comAbas?: boolean }) {
       .sort((x, y) => (y.quando?.getTime() ?? 0) - (x.quando?.getTime() ?? 0));
   }, [atendimentos, etapas, kanbans, isMaster, usuarioId, instFiltro, depFiltro, rapido, sub, busca, pessoasMap, participantes, ultimas, visiveis, meuParticipa]);
 
-  const ativo = atendimentos.find((a) => text(rowId(a)) === id);
+  const encontrado = atendimentos.find((a) => text(rowId(a)) === id);
+  // Transferido para um departamento que não vejo: mantém a conversa aberta com o último estado conhecido.
+  const ultimoAtivo = useRef<Row | null>(null);
+  if (encontrado) ultimoAtivo.current = encontrado;
+  else if (ultimoAtivo.current && text(rowId(ultimoAtivo.current)) !== id) ultimoAtivo.current = null;
+  const ativo = encontrado ?? (id ? ultimoAtivo.current ?? undefined : undefined);
+  const sumiuRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (id && !encontrado && ultimoAtivo.current && sumiuRef.current !== id) {
+      sumiuRef.current = id;
+      toast.info("Atendimento transferido para outra fila. Ele continua aberto aqui até você fechar.");
+    }
+  }, [id, encontrado]);
   // Só tira da tela quando o atendimento aberto ACABOU de ser encerrado; abrir um já encerrado (busca/Kanban) deve funcionar.
   const estadoAnterior = useRef<{ id: string; encerrado: boolean } | null>(null);
   useEffect(() => {

@@ -1,0 +1,2 @@
+- WhatsApp actions (react, delete for all, edit) call Z-API from src/lib/atendimentos-envio.ts; incoming reactions arrive via zapi_webhook_reacao into atendimentos_mensagem.reacoes — no Edge Function dependency.
+- zapi-webhook hands the ticket to Humano whenever a flow run ends without fila/encerrar, so no ticket stays hidden in IA.

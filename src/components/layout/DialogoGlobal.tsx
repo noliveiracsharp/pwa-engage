@@ -89,7 +89,7 @@ export function DialogoGlobal() {
           {opts.description && <AlertDialogDescription className="whitespace-pre-line">{opts.description}</AlertDialogDescription>}
         </AlertDialogHeader>
         {atual.kind === "prompt" && (atual.opts.multiline
-          ? <Textarea autoFocus value={texto} placeholder={atual.opts.placeholder} onChange={(e) => setTexto(e.target.value)} />
+          ? <Textarea autoFocus className="min-h-40 max-h-[60vh] resize-y whitespace-pre-wrap break-words [overflow-wrap:anywhere]" value={texto} placeholder={atual.opts.placeholder} onChange={(e) => setTexto(e.target.value)} />
           : <Input autoFocus value={texto} placeholder={atual.opts.placeholder} onChange={(e) => setTexto(e.target.value)}
               onKeyDown={(e) => { if (e.key === "Enter" && !bloqueado) fechar(true); }} />)}
         <AlertDialogFooter>

@@ -119,6 +119,21 @@ export const Route = createFileRoute("/api/public/zapi-webhook")({
           return ok({ presenca: st });
         }
 
+        // Reação (emoji) a uma mensagem: grava no balão correspondente, sem abrir atendimento nem acionar o robô.
+        {
+          const reac = raw0["reaction"] as { value?: unknown; reactionBy?: unknown; referencedMessage?: { messageId?: unknown } } | undefined;
+          const ref = reac && typeof reac === "object" ? reac.referencedMessage?.messageId : undefined;
+          if (typeof ref === "string" && ref && ref.length <= 200) {
+            if (body.isGroup || !body.phone) return ok({ ignorada: true });
+            const emoji = typeof reac!.value === "string" ? reac!.value.slice(0, 16) : "";
+            const { error: eR } = await db.rpc("zapi_webhook_reacao" as never, {
+              p_token: k, p_telefone: body.phone, p_mensagem: ref, p_emoji: emoji, p_de_nos: body.fromMe === true,
+            } as never);
+            if (eR && !/function|schema cache/i.test(eR.message)) console.error("zapi-webhook reacao", eR.message);
+            return ok({ reacao: emoji || "removida" });
+          }
+        }
+
         // Só mensagens recebidas de contatos (ignora grupos e as enviadas por nós).
         if (body.fromMe || body.isGroup || !body.phone) return ok({ ignorada: true });
         if (/delivery|connected|disconnected/.test(tipoEvt)) return ok({ ignorada: true });
@@ -507,6 +522,15 @@ export const Route = createFileRoute("/api/public/zapi-webhook")({
                 .then(({ error: eH }) => { if (eH) console.error("zapi-webhook humano", eH.message); });
             }
           }
+        }
+
+        // Rede de segurança: o fluxo terminou (ou não achou caminho, ex.: conversa aberta só com imagem/encaminhada)
+        // sem transferir nem encerrar. Sem isso o chamado fica preso no robô e ninguém da equipe o vê.
+        const entregou = acoes.some((a) => a.tipo === "fila" || a.tipo === "encerrar" || (a.tipo === "modo" && a.modo === "Humano"));
+        const parou = estado.status === "finalizado" || estado.status === "transbordo" || (!estado.no_atual && estado.status !== "aguardando");
+        if (!entregou && parou) {
+          await db.rpc("fluxo_webhook_acao", { p_token: k, p_atendimento: r.atendimento_id, p_acao: "modo", p_dados: { modo: "Humano" } })
+            .then(({ error: eH }) => { if (eH) console.error("zapi-webhook humano final", eH.message); });
         }
 
         if (fluxoAtual.id !== r.fluxo.id) {

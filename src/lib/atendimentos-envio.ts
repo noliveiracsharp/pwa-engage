@@ -151,8 +151,54 @@ export async function editarMensagemZapi(inst: Row | undefined, telefone: string
   const r = await fetch(`https://api.z-api.io/instances/${instanceId}/token/${token}/send-text`, {
     method: "POST", headers, body: JSON.stringify({ phone: sanitizarTelefone(telefone), message: novoTexto, editMessageId: messageId }),
   });
-  if (!r.ok) throw new Error(`Z-API respondeu ${r.status}`);
+  if (!r.ok) throw new Error(await detalheZapi(r));
   return true;
+}
+
+async function detalheZapi(r: Response): Promise<string> {
+  const corpo = await r.text().catch(() => "");
+  return `Z-API respondeu ${r.status}${corpo ? `: ${corpo.slice(0, 200)}` : ""}`;
+}
+
+function baseZapi(inst: Row): { base: string; headers: Record<string, string> } {
+  const instanceId = text(pick(inst, ["instance_id"]));
+  const token = text(pick(inst, ["token"]));
+  if (!instanceId || !token) throw new Error("Instance ID ou token da Z-API não configurados.");
+  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  const clientToken = text(pick(inst, ["client_token"]));
+  if (clientToken) headers["Client-Token"] = clientToken;
+  return { base: `https://api.z-api.io/instances/${instanceId}/token/${token}`, headers };
+}
+
+/** Apaga para todos no WhatsApp (Z-API DELETE /messages). owner=true quando a mensagem foi enviada por nós. */
+export async function apagarMensagemZapi(inst: Row | undefined, telefone: string, messageId: string, owner = true) {
+  if (!inst || text(pick(inst, ["tipo"])) === "chat") return true;
+  const { base, headers } = baseZapi(inst);
+  const qs = new URLSearchParams({ messageId, phone: sanitizarTelefone(telefone), owner: String(owner) });
+  const r = await fetch(`${base}/messages?${qs.toString()}`, { method: "DELETE", headers });
+  if (!r.ok) throw new Error(await detalheZapi(r));
+  return true;
+}
+
+/** Reage (ou remove a reação, com emoji vazio) a uma mensagem no WhatsApp. */
+export async function reagirMensagemZapi(inst: Row | undefined, telefone: string, messageId: string, emoji: string) {
+  if (!inst || text(pick(inst, ["tipo"])) === "chat") return true;
+  const { base, headers } = baseZapi(inst);
+  const r = await fetch(`${base}/${emoji ? "send-reaction" : "send-remove-reaction"}`, {
+    method: "POST", headers, body: JSON.stringify({ phone: sanitizarTelefone(telefone), messageId, ...(emoji ? { reaction: emoji } : {}) }),
+  });
+  if (!r.ok) throw new Error(await detalheZapi(r));
+  return true;
+}
+
+export type Reacao = { emoji: string; origem: "cliente" | "equipe"; autor?: string | null; em?: string };
+
+/** Uma reação por autor (como no WhatsApp): troca a anterior; emoji vazio remove. */
+export function aplicarReacao(lista: unknown, r: Reacao): Reacao[] {
+  const atual = (Array.isArray(lista) ? lista : []).filter((x): x is Reacao => !!x && typeof x === "object" && typeof (x as Reacao).emoji === "string");
+  const chave = (x: Reacao) => `${x.origem}:${x.autor ?? ""}`;
+  const resto = atual.filter((x) => chave(x) !== chave(r));
+  return r.emoji ? [...resto, r] : resto;
 }
 
 /** Atualiza status_envio da mensagem e guarda o ID da Z-API para receber entregue/lido. */
