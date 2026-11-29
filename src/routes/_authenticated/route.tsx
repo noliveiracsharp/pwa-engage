@@ -1,5 +1,4 @@
 import { AtivarNotificacoes } from "@/components/pwa/AtivarNotificacoes";
-import { PedirLocalizacao } from "@/components/pwa/PedirLocalizacao";
 import { createFileRoute, Outlet, redirect } from "@tanstack/react-router";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
@@ -52,7 +51,6 @@ function AuthenticatedLayout() {
       </SubmenuTabs>
       <FilaEnvioFlutuante />
       <AtivarNotificacoes />
-      <PedirLocalizacao />
     </AppLayout>
   );
 }

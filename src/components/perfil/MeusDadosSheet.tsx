@@ -15,6 +15,7 @@ import { PhoneInput } from "@/components/data-table/PhoneInput";
 import { DocumentInput } from "@/components/data-table/DocumentInput";
 import { PasswordFields } from "@/components/usuarios/PasswordFields";
 import { tabelaLeitura } from "@/lib/procedures-lista";
+import { AparelhoConfig } from "@/components/pwa/AparelhoConfig";
 
 
 export function MeusDadosSheet({ open, onOpenChange }: { open: boolean; onOpenChange: (v: boolean) => void }) {
@@ -128,7 +129,7 @@ export function MeusDadosSheet({ open, onOpenChange }: { open: boolean; onOpenCh
       <SheetContent side="right" className="flex w-full flex-col gap-0 p-0 sm:max-w-[520px]">
         <SheetHeader className="border-b border-border p-4">
           <SheetTitle>Meus Dados</SheetTitle>
-          <SheetDescription>Atualize sua foto, dados de acesso e senha.</SheetDescription>
+          <SheetDescription>Atualize sua foto, dados de acesso, senha e ajustes deste aparelho.</SheetDescription>
         </SheetHeader>
         <div className="flex-1 space-y-6 overflow-y-auto p-4">
       <section className="space-y-4">
@@ -200,6 +201,8 @@ export function MeusDadosSheet({ open, onOpenChange }: { open: boolean; onOpenCh
       <section>
         <PasswordFields senha={pw.senha} confirma={pw.confirma} onChange={(senha, confirma) => setPw({ senha, confirma })} />
       </section>
+
+      <AparelhoConfig />
 
         </div>
         <div className="border-border bg-card border-t p-3">
