@@ -62,3 +62,22 @@ export function dispararPush(): void {
   if (typeof window === "undefined") return;
   void fetch("/api/public/push-enviar", { method: "POST" }).catch(() => undefined);
 }
+
+/** Desliga as notificações só neste aparelho (remove a inscrição local e no banco). */
+export async function desativarPush(): Promise<void> {
+  const reg = await navigator.serviceWorker.getRegistration(SW);
+  const sub = await reg?.pushManager.getSubscription();
+  if (!sub) return;
+  const endpoint = sub.endpoint;
+  await sub.unsubscribe();
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  await (supabase as any).rpc("push_desinscrever", { p_endpoint: endpoint });
+}
+
+/** Coloca um aviso de teste na fila do servidor e pede o envio com atraso, para testar com o app fechado. */
+export async function testarPushServidor(atrasoSeg: number): Promise<void> {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const { error } = await (supabase as any).rpc("push_teste");
+  if (error) throw new Error(/push_teste/.test(error.message) ? "Rode o script conectcon-push-teste.sql no SQL Editor." : error.message);
+  void fetch(`/api/public/push-enviar?atraso=${atrasoSeg}`, { method: "POST", keepalive: true }).catch(() => undefined);
+}

@@ -16,6 +16,8 @@ import { DocumentInput } from "@/components/data-table/DocumentInput";
 import { PasswordFields } from "@/components/usuarios/PasswordFields";
 import { tabelaLeitura } from "@/lib/procedures-lista";
 import { AparelhoConfig } from "@/components/pwa/AparelhoConfig";
+import { PreferenciasConfig } from "@/components/perfil/PreferenciasConfig";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 
 
 export function MeusDadosSheet({ open, onOpenChange }: { open: boolean; onOpenChange: (v: boolean) => void }) {
@@ -129,9 +131,17 @@ export function MeusDadosSheet({ open, onOpenChange }: { open: boolean; onOpenCh
       <SheetContent side="right" className="flex w-full flex-col gap-0 p-0 sm:max-w-[520px]">
         <SheetHeader className="border-b border-border p-4">
           <SheetTitle>Meus Dados</SheetTitle>
-          <SheetDescription>Atualize sua foto, dados de acesso, senha e ajustes deste aparelho.</SheetDescription>
+          <SheetDescription>Atualize sua foto, dados de acesso, senha e ajustes deste aparelho e preferências.</SheetDescription>
         </SheetHeader>
-        <div className="flex-1 space-y-6 overflow-y-auto p-4">
+        <Tabs defaultValue="dados" className="flex min-h-0 flex-1 flex-col gap-0">
+        <TabsList className="mx-4 mt-3 grid grid-cols-3">
+          <TabsTrigger value="dados">Meus dados</TabsTrigger>
+          <TabsTrigger value="aparelho">Este aparelho</TabsTrigger>
+          <TabsTrigger value="preferencias">Preferências</TabsTrigger>
+        </TabsList>
+        <TabsContent value="aparelho" className="mt-0 flex-1 overflow-y-auto p-4"><AparelhoConfig /></TabsContent>
+        <TabsContent value="preferencias" className="mt-0 flex-1 overflow-y-auto p-4"><PreferenciasConfig /></TabsContent>
+        <TabsContent value="dados" className="mt-0 flex-1 space-y-6 overflow-y-auto p-4">
       <section className="space-y-4">
         <h3 className="text-sm font-semibold text-foreground">Informações pessoais</h3>
         <div className="space-y-4">
@@ -202,9 +212,8 @@ export function MeusDadosSheet({ open, onOpenChange }: { open: boolean; onOpenCh
         <PasswordFields senha={pw.senha} confirma={pw.confirma} onChange={(senha, confirma) => setPw({ senha, confirma })} />
       </section>
 
-      <AparelhoConfig />
-
-        </div>
+        </TabsContent>
+        </Tabs>
         <div className="border-border bg-card border-t p-3">
         <div className="flex justify-end gap-2">
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={saving}>Cancelar</Button>
