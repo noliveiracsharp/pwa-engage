@@ -6,6 +6,7 @@ import { createClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL } from "@/integrations/supabase/client";
 import { dispararMensagem } from "@/lib/atendimentos-envio";
+import { enviarPushPendentes } from "@/lib/push-envio.server";
 import { executarExterno } from "@/lib/fluxos-externo";
 import { detectarNota, ehCortesia, notaDaLinha } from "@/lib/csat";
 import { interpretarAgente, transcreverAgente, type IaAgente } from "@/lib/crm-agente.server";
@@ -318,6 +319,8 @@ export const Route = createFileRoute("/api/public/zapi-webhook")({
           return new Response("Erro ao registrar", { status: 500 });
         }
         const r = data as Recebido;
+        // Mensagem do cliente gravada: os gatilhos do banco já enfileiraram o push; envia agora (app fechado).
+        await enviarPushPendentes().catch((e: unknown) => console.error("zapi-webhook push", e));
         // Lead do SDR respondeu: encerra a sequência e marca como Qualificado (ignora se o banco não tiver a função).
         if (!r.interno) {
           const { error: eS } = await db.rpc("sdr_lead_respondeu" as never, { p_token: k, p_telefone: body.phone } as never);
@@ -541,6 +544,8 @@ export const Route = createFileRoute("/api/public/zapi-webhook")({
         } else {
           await acao("execucao", { id: r.execucao?.id ?? null, fluxo_id: r.fluxo.id, ...estado });
         }
+        // Chamado pode ter entrado na fila neste passo: envia o aviso à equipe.
+        await enviarPushPendentes().catch((e: unknown) => console.error("zapi-webhook push fila", e));
         return ok({ acoes: acoes.length });
       },
     },

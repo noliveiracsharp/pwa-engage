@@ -1,4 +1,5 @@
 import { comprimirImagem } from "@/lib/image-compress";
+import { dispararPush } from "@/lib/push";
 import { UploadInfo } from "@/components/ui/upload-info";
 import { Linkify } from "@/components/ui/linkify";
 import { usePagePermissions } from "@/hooks/usePagePermissions";
@@ -912,6 +913,7 @@ export function ChatPainel({ atendimento, pessoa, instancia, kanbans, etapas, no
               { kanban_nome_id: kanbanId, ...etapaPayload(etapaId || null, etapas), ...(alvo?.["is_default_encerrado"] === true ? {} : { encerrado_em: null, modo: "Humano", modo_atendimento: "Humano" }), ...(trocouDep ? { usuario_responsavel_id: null } : {}) },
               trocouDep ? "Atendimento transferido de departamento." : "Atendimento movido.",
             );
+            if (ok && trocouDep) dispararPush(); // avisa a nova equipe no celular, mesmo com o app fechado
             if (ok && trocouDep && usuarioId !== undefined) {
               // Quem transferiu continua acompanhando como participante; a nova equipe assume pela fila.
               await supabase.from("atendimentos_participantes").insert({ atendimento_id: id, usuario_id: usuarioId });
