@@ -1,0 +1,1 @@
+- `fn_lista_*` procedures stay inlinable (SQL, STABLE, INVOKER, no `SET` clause) so company filters use indexes; global badges use counting RPCs, never full-table reads.

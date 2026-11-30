@@ -11,6 +11,7 @@ import { tabelaLeitura } from "@/lib/procedures-lista";
 // "perfil" NÃO é global: cada empresa tem seus perfis (só o Master fica sem empresa).
 const GLOBAL_TABLES = new Set(["empresas", "funcoes", "menu", "planos", "modulos", "planos_funcoes", "modulos_funcoes", "planos_base", "modulos_adicionais"]);
 /** Tabelas de catálogo que a matriz pode compartilhar com as filiais (só leitura nas filiais). */
+const TABELAS_APOIO = new Set(["plano_contas", "centro_custo", "parceiros", "contas_bancarias", "formas_pagamento"]);
 const CATALOG_TABLES = new Set(["itens", "marcas", "categorias", "unidades", "centro_custo"]);
 
 /** Filtro aplicado no banco (ex.: período). `key` entra na chave do cache. */
@@ -32,6 +33,8 @@ export function useTableRows(table: string, enabled = true, orderBy?: string, fi
   return useQuery({
     queryKey: filtro ? [...chave, "f", filtro.key] : chave,
     enabled: enabled && ready,
+    // Cadastros de apoio mudam pouco: ficam 5 min em memória entre telas e abas.
+    ...(TABELAS_APOIO.has(table) ? { staleTime: 5 * 60_000 } : {}),
     queryFn: async (): Promise<Row[]> => {
       // Busca em lotes de 1000 até trazer tudo (o banco corta cada resposta em 1000 linhas).
       type Res = { data: unknown; error: { code?: string } | null };
