@@ -693,7 +693,7 @@ function Titulos({ tipo, perms }: { tipo: TipoTitulo; perms: Perms }) {
     { key: "valor", header: "Valor", fields: ["valor"], render: (t) => (
       <div className="flex flex-col items-start gap-1">
         <span className="font-semibold tabular-nums">{formatBRL(t["valor"])}</span>
-        {!t["__fatura"] && <ItensChip qtd={(itensPorTitulo.get(text(rowId(t))) ?? []).length} onClick={() => setVerItens(t)} />}
+        {!t["__fatura"] && <ItensChip carregando={itensPorTitulo.carregando} qtd={(itensPorTitulo.get(text(rowId(t))) ?? []).length} onClick={() => setVerItens(t)} />}
       </div>
     ) },
     { key: "sit", header: "Situação", fields: [], render: (t) => {

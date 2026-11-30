@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { ListTree } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { lerTabela } from "@/lib/procedures-lista";
@@ -14,11 +14,15 @@ export function useItensPorTitulo(ids: string[]) {
   const q = useQuery({
     queryKey: ["financeiro_titulos_itens", "ids", lista.join(",")],
     enabled: lista.length > 0,
+    staleTime: 60_000,
+    gcTime: 10 * 60_000,
+    placeholderData: keepPreviousData,
+    retry: 2,
     queryFn: async () => {
       const out: Row[] = [];
       for (let i = 0; i < lista.length; i += 150) {
         const { data, error } = await lerTabela("financeiro_titulos_itens", (q) => q.in("titulo_id", lista.slice(i, i + 150)).order("created_at"));
-        if (error) return [] as Row[];
+        if (error) throw error;
         out.push(...((data ?? []) as Row[]));
       }
       return out;
@@ -30,11 +34,12 @@ export function useItensPorTitulo(ids: string[]) {
       const k = text(r["titulo_id"]);
       m.set(k, [...(m.get(k) ?? []), r]);
     }
-    return m;
-  }, [q.data]);
+    return Object.assign(m, { carregando: lista.length > 0 && q.isPending });
+  }, [q.data, q.isPending, lista.length]);
 }
 
-export function ItensChip({ qtd, onClick }: { qtd: number; onClick: () => void }) {
+export function ItensChip({ qtd, onClick, carregando }: { qtd: number; onClick: () => void; carregando?: boolean }) {
+  if (!qtd && carregando) return <span aria-hidden className="bg-muted inline-block h-4 w-12 animate-pulse rounded" />;
   if (!qtd) return null;
   return (
     <button type="button" className="text-primary bg-primary/10 hover:bg-primary/20 inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-semibold"
