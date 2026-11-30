@@ -1,7 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { createFileRoute, redirect, useNavigate } from "@tanstack/react-router";
 import { Building2, ChevronRight, Home, Loader2, Search } from "lucide-react";
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { supabase } from "@/integrations/supabase/client";
@@ -52,12 +51,12 @@ function AcessoPage() {
   return (
     <div className="flex h-dvh items-center justify-center bg-muted/40">
       {!pronto && <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" aria-label="Carregando" />}
-      <Dialog open={pronto} onOpenChange={(o) => { if (!o) void sair(); }}>
-        <DialogContent className="flex max-h-[85vh] max-w-lg flex-col gap-4">
-          <DialogHeader>
-            <DialogTitle>Onde deseja entrar?</DialogTitle>
-            <DialogDescription>Você tem mais de um acesso. Pode trocar depois pelo menu do seu nome, no topo.</DialogDescription>
-          </DialogHeader>
+      {pronto && (
+        <section aria-labelledby="acesso-titulo" className="mx-4 flex max-h-[85vh] w-full max-w-lg flex-col gap-4 rounded-lg border bg-background p-6 shadow-lg">
+          <header className="space-y-1.5">
+            <h1 id="acesso-titulo" className="text-lg font-semibold leading-none tracking-tight">Onde deseja entrar?</h1>
+            <p className="text-sm text-muted-foreground">Você tem mais de um acesso. Pode trocar depois pelo menu do seu nome, no topo.</p>
+          </header>
           <div className="relative">
             <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <Input autoFocus value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar condomínio, torre, unidade ou empresa" className="pl-9" aria-label="Filtrar acessos" />
@@ -80,11 +79,11 @@ function AcessoPage() {
               );
             })}
           </div>
-          <DialogFooter>
+          <footer className="flex justify-end">
             <Button variant="outline" onClick={() => void sair()}>Sair</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+          </footer>
+        </section>
+      )}
     </div>
   );
 }

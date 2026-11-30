@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { getAllowedPathsCached } from "@/lib/access";
@@ -15,6 +15,7 @@ export function useAmbientes() {
     queryKey: ["ambientes", user?.id ?? "", empresaOriginal ? String(empresaOriginal["id"]) : ""],
     enabled: !!user,
     staleTime: 60_000,
+    placeholderData: keepPreviousData,
     queryFn: async (): Promise<Ambiente[]> => {
       const allowed = (await getAllowedPathsCached(user!.id, user!.email ?? undefined)) ?? [];
       const temGestao = isMaster || allowed.some((p) => !SEMPRE.includes(p));
