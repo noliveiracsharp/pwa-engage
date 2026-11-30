@@ -18,6 +18,8 @@ import { X } from "lucide-react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { SearchSelect } from "@/components/data-table/SearchSelect";
 import { PhoneInput } from "@/components/data-table/PhoneInput";
+import { confirmar as confirmarDialogo } from "@/components/layout/DialogoGlobal";
+import { procedureAusente } from "@/lib/procedures-lista";
 
 type Props = {
   open: boolean;
@@ -85,7 +87,25 @@ export function NovoAtendimentoDialog({ open, onOpenChange, instancias, kanbans,
           pid = text(rowId(data as Row));
         }
       }
-      // 2. Atendimento
+      // 2. Evita chamado duplicado: se o contato já tem atendimento aberto, abre o existente.
+      const foneBusca = novo ? fone : telefonePessoa(pessoas.find((p) => text(rowId(p)) === pid) ?? {});
+      const { data: abertos, error: eAb } = await supabase.rpc("fn_atendimento_aberto_contato" as never, {
+        p_empresa_id: empresaId ?? null, p_telefone: foneBusca || null, p_pessoa_id: pid || null,
+      } as never);
+      if (eAb && !procedureAusente("fn_atendimento_aberto_contato", eAb)) console.warn("fn_atendimento_aberto_contato", eAb.message);
+      const aberto = (Array.isArray(abertos) ? abertos : [])[0] as { id: string; protocolo?: string; departamento?: string; modo?: string } | undefined;
+      if (aberto?.id) {
+        const onde = aberto.departamento || (aberto.modo === "IA" ? "Triagem" : "sem departamento");
+        const abrirExistente = await confirmarDialogo({
+          title: "Contato já tem atendimento em andamento",
+          description: `Este contato já está no chamado #${aberto.protocolo ?? ""} (${onde}). Para não duplicar a conversa, abra o chamado existente e transfira se precisar.`,
+          confirmText: "Abrir chamado existente",
+          cancelText: "Voltar",
+        });
+        if (abrirExistente) { reset(); onOpenChange(false); onCriado(aberto.id); }
+        return;
+      }
+      // 3. Atendimento
       const primeira = etapaHumano(etapas, kanban);
       const at: Row = {
         pessoas_id: pid,

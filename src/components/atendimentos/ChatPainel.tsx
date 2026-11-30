@@ -9,6 +9,7 @@ import {
 import { useChecklistGate } from "@/components/kanban/ChecklistGate";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import { toast } from "sonner";
 import {
   ArrowLeft, Ban, Bot, Clock, CornerUpLeft, Link2, Check, CheckCheck, FileText, Hand, Lock, MoreVertical, MoveRight, Paperclip, PanelRightClose, PanelRightOpen, Send, Smile, CheckCircle2, Loader2, Trash2, Users, Video, Phone, Wrench,
@@ -151,6 +152,17 @@ export function ChatPainel({ atendimento, pessoa, instancia, kanbans, etapas, no
     [usuarios],
   );
 
+  // Outros chamados abertos do mesmo contato (cadastro duplicado, abertura manual ou mensagens simultâneas).
+  const { data: duplicados = [] } = useQuery({
+    queryKey: ["atendimentos-duplicados", id, text(pick(atendimento, A.kanban))],
+    enabled: !!id,
+    staleTime: 30_000,
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc("fn_atendimentos_duplicados_contato" as never, { p_atendimento_id: id } as never);
+      if (error) return [];
+      return (Array.isArray(data) ? data : []) as { id: string; protocolo?: string; departamento?: string; modo?: string }[];
+    },
+  });
   const { data: mensagens = [], isLoading } = useQuery({
     queryKey: ["table", "atendimentos_mensagem", "at", id],
     // Realtime entrega na hora; o polling lento fica só como rede de segurança.
@@ -540,6 +552,11 @@ export function ChatPainel({ atendimento, pessoa, instancia, kanbans, etapas, no
       { modo: "Humano", modo_atendimento: "Humano", usuario_responsavel_id: usuarioId, ...(et ? etapaPayload(rowId(et), etapas) : {}) },
       "Você assumiu o atendimento.",
     );
+    // Em Triagem não há departamento: pede o destino para o chamado ganhar etapa, SLA e métricas.
+    if (ok && !text(pick(atendimento, A.kanban))) {
+      toast.info("Escolha o departamento e a etapa deste atendimento.");
+      setMoverAberto(true);
+    }
     if (ok && usuarioId !== undefined) {
       await supabase.from("atendimentos_participantes").insert({ atendimento_id: id, usuario_id: usuarioId });
       qc.invalidateQueries({ queryKey: ["table", "atendimentos_participantes"] }); void qc.invalidateQueries({ queryKey: ["table", "atendimentos", "painel"] });
@@ -745,6 +762,20 @@ export function ChatPainel({ atendimento, pessoa, instancia, kanbans, etapas, no
               ))}
             </span>
             {presenca === "recording" ? "Cliente está a gravar áudio..." : "Cliente está a escrever..."}
+          </div>
+        )}
+        {!encerrado && duplicados.length > 0 && (
+          <div role="alert" className="mb-2 rounded-md border border-amber-400/60 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:bg-amber-950/40 dark:text-amber-200">
+            <span className="font-medium">Atenção: este contato tem outro chamado aberto. </span>
+            {duplicados.map((d, i) => (
+              <span key={d.id}>
+                {i > 0 && ", "}
+                <Link to="/atendimentos" search={{ id: d.id }} className="font-medium underline underline-offset-2">
+                  #{d.protocolo ?? ""} ({d.departamento || (d.modo === "IA" ? "Triagem" : "sem departamento")})
+                </Link>
+              </span>
+            ))}
+            <span>. Abra e encerre o que sobrou para não dividir a conversa.</span>
           </div>
         )}
         {(ia || !souResponsavel) && !encerrado && (
