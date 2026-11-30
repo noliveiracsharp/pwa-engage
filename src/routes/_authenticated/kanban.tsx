@@ -1,6 +1,6 @@
 import { usePagePermissions } from "@/hooks/usePagePermissions";
 import { useKanbansPermitidos } from "@/hooks/useKanbansPermitidos";
-import { CalendarClock, FileText, Search, Settings2, Timer, X } from "lucide-react";
+import { CalendarClock, FileText, Search, Settings2, Star, Timer, X } from "lucide-react";
 import { ROTULO_STATUS_ACAO, TIPOS_ACAO, statusProximaAcao } from "@/lib/crm";
 import { lerJornada, rotuloSla, statusSla, type Jornada } from "@/lib/sla-etapa";
 
@@ -153,7 +153,16 @@ function KanbanPage() {
     return daEmpresa.filter((k) => acesso.pode(k["id"]));
   }, [isMaster, allKanbans, empresaId, acesso]);
   const loadingKanbans = loadingAll || acesso.isLoading;
-  void usuarioId;
+  const chaveFavorito = usuarioId ? `kanban-favorito:${usuarioId}:${empresaId ?? ""}` : null;
+  const [favoritoId, setFavoritoId] = useState<string>("");
+  useEffect(() => {
+    if (!chaveFavorito) return;
+    try {
+      setFavoritoId(window.localStorage.getItem(chaveFavorito) ?? "");
+    } catch {
+      setFavoritoId("");
+    }
+  }, [chaveFavorito]);
   const { data: etapas = [] } = useRows("kanban_etapas");
 
   const [kanbanId, setKanbanId] = useState<string>("");
@@ -168,8 +177,32 @@ function KanbanPage() {
 
   useEffect(() => {
     const valido = kanbans.some((k) => String(k["id"]) === kanbanId);
-    if (!valido) setKanbanId(kanbans.length > 0 ? String(kanbans[0]!["id"]) : "");
-  }, [kanbans, kanbanId]);
+    if (valido) return;
+    let favSalvo = favoritoId;
+    if (chaveFavorito) {
+      try {
+        favSalvo = window.localStorage.getItem(chaveFavorito) ?? "";
+      } catch {
+        /* armazenamento indisponível */
+      }
+    }
+    const fav = kanbans.find((k) => String(k["id"]) === favSalvo);
+    const alvo = fav ?? kanbans[0];
+    setKanbanId(alvo ? String(alvo["id"]) : "");
+  }, [kanbans, kanbanId, favoritoId, chaveFavorito]);
+
+  const alternarFavorito = () => {
+    if (!chaveFavorito || !kanbanId) return;
+    const novo = favoritoId === kanbanId ? "" : kanbanId;
+    try {
+      if (novo) window.localStorage.setItem(chaveFavorito, novo);
+      else window.localStorage.removeItem(chaveFavorito);
+    } catch {
+      /* armazenamento indisponível */
+    }
+    setFavoritoId(novo);
+    toast.success(novo ? "Quadro definido como favorito: ele abrirá primeiro." : "Favorito removido.");
+  };
 
   const boardEtapas = useMemo(
     () =>
@@ -579,6 +612,18 @@ function KanbanPage() {
               ))}
             </SelectContent>
           </Select>
+          {kanbanId && (
+            <Button
+              size="icon"
+              variant="outline"
+              aria-label={favoritoId === kanbanId ? "Remover quadro favorito" : "Definir como quadro favorito"}
+              title={favoritoId === kanbanId ? "Remover quadro favorito" : "Definir como quadro favorito"}
+              aria-pressed={favoritoId === kanbanId}
+              onClick={alternarFavorito}
+            >
+              <Star className={favoritoId === kanbanId ? "h-4 w-4 fill-amber-400 text-amber-500" : "h-4 w-4"} />
+            </Button>
+          )}
           {kanbanId && (isMaster || kanbanPerms.canUpdate) && (
             <Button
               size="icon"
