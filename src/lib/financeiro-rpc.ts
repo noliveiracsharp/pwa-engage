@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { pick, type Row } from "@/lib/row";
 import { useAuth } from "@/hooks/useAuth";
@@ -16,6 +16,10 @@ export function useFinanceiroRpc(fn: FinanceiroRpc, args: Record<string, unknown
   return useQuery({
     queryKey: chave ? [...chave, "rpc", fn, ctx, args] : ["rpc", fn, ctx, args],
     enabled: enabled && !loading && !!usuario,
+    // Mantém os dados em memória ao trocar de tela/período: nunca mostra a lista zerada enquanto recarrega.
+    staleTime: 60_000,
+    gcTime: 10 * 60_000,
+    placeholderData: keepPreviousData,
     queryFn: async (): Promise<Row[]> => {
       const out: Row[] = [];
       for (let de = 0; ; de += 1000) {

@@ -333,7 +333,7 @@ function Titulos({ tipo, perms }: { tipo: TipoTitulo; perms: Perms }) {
   const hoje = hojeISO();
 
   // Só os títulos deste tipo e do período vêm do banco, via procedure (antes vinha todo o histórico).
-  const { data: todos = [], isLoading: loading } = useFinanceiroRpc(
+  const { data: todos = [], isLoading: loading, error: erroLista, refetch: recarregarLista, isFetching: buscandoLista } = useFinanceiroRpc(
     "fn_financeiro_titulos_lista",
     { p_tipo: tipo, p_de: periodoF.de || null, p_ate: periodoF.ate || null },
     true,
@@ -795,14 +795,23 @@ function Titulos({ tipo, perms }: { tipo: TipoTitulo; perms: Perms }) {
           <button key={c.label} type="button" onClick={() => setF((s) => ({ ...s, situacao: s.situacao === c.sit ? "todos" : c.sit }))}
             className={cn("bg-card rounded-lg border border-l-4 p-3 text-left transition hover:shadow-sm", c.cls, f.situacao === c.sit && c.sit !== "todos" && "ring-primary ring-2")}>
             <p className="text-muted-foreground text-xs">{c.label}</p>
-            <p className="text-lg font-bold tabular-nums">{formatBRL(c.valor)}</p>
-            <p className="text-muted-foreground text-xs">{c.qtd} título(s)</p>
+            {loading ? (
+              <><span className="bg-muted mt-1 block h-6 w-28 animate-pulse rounded" /><span className="bg-muted mt-1 block h-3 w-16 animate-pulse rounded" /></>
+            ) : (
+              <><p className="text-lg font-bold tabular-nums">{formatBRL(c.valor)}</p>
+              <p className="text-muted-foreground text-xs">{c.qtd} título(s)</p></>
+            )}
           </button>
         ))}
       </div>
 
       <div className="bg-muted/40 flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2 text-sm">
-        <span><strong>{rows.length}</strong> título(s) encontrado(s) de {doTipo.length} cadastrados • Total filtrado: <strong className="tabular-nums">{formatBRL(totalFiltrado)}</strong></span>
+        {erroLista && !loading ? (
+          <span role="alert" className="text-destructive flex items-center gap-2">Não foi possível carregar os títulos agora.
+            <Button variant="outline" size="sm" disabled={buscandoLista} onClick={() => void recarregarLista()}>Tentar novamente</Button></span>
+        ) : loading ? (
+          <span className="text-muted-foreground">Carregando títulos…</span>
+        ) : <span><strong>{rows.length}</strong> título(s) encontrado(s) de {doTipo.length} cadastrados • Total filtrado: <strong className="tabular-nums">{formatBRL(totalFiltrado)}</strong></span>}
         <Button variant="outline" size="sm" onClick={() => setRelatorio(true)}><FileText className="mr-1 h-4 w-4" />Relatório</Button>
       </div>
       {relatorio && (
