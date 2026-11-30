@@ -2,23 +2,39 @@ import { useMemo } from "react";
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { ListTree } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
-import { lerTabela } from "@/lib/procedures-lista";
+import { lerTabela, procedureAusente } from "@/lib/procedures-lista";
+import { useAuth } from "@/hooks/useAuth";
+import { pick } from "@/lib/row";
+import { empresaDaConsulta } from "@/lib/financeiro-contexto";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { rowId, text, useTableRows } from "@/lib/crud";
 import { formatBRL, num, round2 } from "@/lib/orcamentos";
 import type { Row } from "@/lib/row";
 
+let resumoAusente = false;
+
 /** Itens discriminados apenas dos títulos informados (os da tela), agrupados por título. */
 export function useItensPorTitulo(ids: string[]) {
   const lista = [...new Set(ids.filter(Boolean))].sort();
+  const { isMaster, empresa, usuario, escopoFinanceiro } = useAuth();
+  const own = usuario ? String(pick(usuario, ["empresa_id", "id_empresa", "empresaid"]) ?? "") : "";
+  const ctx = empresaDaConsulta(escopoFinanceiro, isMaster, empresa ? String(empresa["id"] ?? "") : "", own);
   const q = useQuery({
-    queryKey: ["financeiro_titulos_itens", "ids", lista.join(",")],
+    queryKey: ["financeiro_titulos_itens", "ids", ctx, lista.join(",")],
     enabled: lista.length > 0,
     staleTime: 60_000,
     gcTime: 10 * 60_000,
     placeholderData: keepPreviousData,
-    retry: 2,
+    retry: 1,
     queryFn: async () => {
+      // Procedure única e indexada (conectcon-performance-financeiro-avisos.sql); antiga leitura só até o script rodar.
+      if (!resumoAusente) {
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+        const { data, error } = await (supabase.rpc as any)("fn_financeiro_titulos_itens_resumo", { p_empresa_id: ctx || null, p_titulo_ids: lista });
+        if (!error) return (data ?? []) as Row[];
+        if (!procedureAusente("fn_financeiro_titulos_itens_resumo", error)) throw new Error(error.message);
+        resumoAusente = true;
+      }
       const out: Row[] = [];
       for (let i = 0; i < lista.length; i += 150) {
         const { data, error } = await lerTabela("financeiro_titulos_itens", (q) => q.in("titulo_id", lista.slice(i, i + 150)).order("created_at"));

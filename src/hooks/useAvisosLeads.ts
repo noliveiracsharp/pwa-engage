@@ -15,7 +15,7 @@ export function useAvisosLeads(usuarioId: unknown) {
     const desde = new Date(Date.now() - 2 * 864e5).toISOString();
     const checar = async () => {
       const { data, error } = await supabase.from("orcamentos" as never)
-        .select("id, descricao, origem_lead, created_at, parceiro:parceiro_id(nome_fantasia, razao_social)")
+        .select("id, descricao, origem_lead, created_at")
         .eq("usuario_id", uid as never).eq("proxima_acao_obs", "Primeiro contato com o lead" as never)
         .gte("created_at", desde as never).order("created_at", { ascending: false }).limit(20);
       if (parado || error || !data) return;
@@ -23,8 +23,7 @@ export function useAvisosLeads(usuarioId: unknown) {
       for (const o of (data as Row[]).reverse()) {
         const chave = `lead:${String(o["id"])}`;
         if (existentes.has(chave)) continue;
-        const p = (o["parceiro"] ?? {}) as Row;
-        const nome = String(p["nome_fantasia"] || p["razao_social"] || "Cliente");
+        const nome = String(o["descricao"] || "Cliente");
         const texto = `${nome} (${String(o["origem_lead"])})`;
         adicionarAviso({ tipo: "lead", chave, titulo: "Novo lead atribuído a você", texto, link: "/kanban" });
         toast.success(`Novo lead atribuído a você: ${texto}`);

@@ -98,7 +98,7 @@ export function useAvisosAtivacao(usuarioId: unknown) {
     let parado = false;
     const checar = async () => {
       const { data, error } = await supabase.from("orcamentos" as never)
-        .select("id, numero, situacao, ativacao_concluida_em, parceiro:parceiro_id(nome_fantasia, razao_social)")
+        .select("id, numero, descricao, situacao, ativacao_concluida_em")
         .eq("usuario_id", uid as never).is("ativacao_concluida_em", null).ilike("situacao", "%ativa%").limit(30);
       if (parado || error || !data) return;
       const existentes = new Set(listarAvisos().map((a) => a.chave));
@@ -107,8 +107,7 @@ export function useAvisosAtivacao(usuarioId: unknown) {
         if (!situacaoAtivada(o["situacao"])) continue;
         const chave = `ativacao:${String(o["id"])}:${dia}`;
         if (existentes.has(chave)) continue;
-        const p = (o["parceiro"] ?? {}) as Row;
-        const nome = text(p["nome_fantasia"]) || text(p["razao_social"]) || "Cliente";
+        const nome = text(o["descricao"]) || "Cliente";
         adicionarAviso({ tipo: "cliente", chave, titulo: "Oferta pendente de atividades", texto: `Oferta ${text(o["numero"])} · ${nome}: gere pedidos de compra, projeto e financeiro.`, link: "/orcamentos" });
       }
     };
