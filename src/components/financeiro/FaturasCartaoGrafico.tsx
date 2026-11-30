@@ -4,6 +4,7 @@ import { SearchSelect } from "@/components/data-table/SearchSelect";
 import { rowId, text } from "@/lib/crud";
 import { formatBRL, num, round2 } from "@/lib/orcamentos";
 import type { Row } from "@/lib/row";
+import { quantidadeLancamentos } from "@/lib/cartoes-painel";
 
 const MESES = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
 const rotulo = (k: string) => `${MESES[Number(k.slice(5, 7)) - 1]}/${k.slice(2, 4)}`;
@@ -21,7 +22,7 @@ export function FaturasCartaoGrafico({ cartoes, titulos }: { cartoes: Row[]; tit
       const k = text(t["vencimento"]).slice(0, 7);
       if (k.length !== 7) continue;
       const v = por.get(k) ?? { total: 0, aberto: 0, qtd: 0 };
-      v.total += num(t["valor"]); v.qtd++;
+      v.total += num(t["valor"]); v.qtd += quantidadeLancamentos(t);
       if (t["status"] !== "pago") v.aberto += num(t["valor"]);
       por.set(k, v);
     }

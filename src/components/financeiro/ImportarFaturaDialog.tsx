@@ -20,6 +20,9 @@ import { lerFaturaCartao } from "@/lib/fatura-importacao.functions";
 import { lerTextoFatura, chaveItem, ehDespesa, limparDescricao, parcelasDaLinha, type ItemFaturaLido } from "@/lib/fatura-importacao";
 import type { Row } from "@/lib/row";
 import { cn } from "@/lib/utils";
+import { cartaoDaFatura } from "@/lib/cartoes-painel";
+import { empresaDaConsulta } from "@/lib/financeiro-contexto";
+import { pick } from "@/lib/row";
 
 type Linha = ItemFaturaLido & { id: number; marcado: boolean; cartao_id: string; categoria: string; parceiro_id: string; jaLancado: boolean };
 
@@ -47,7 +50,7 @@ export function ImportarFaturaDialog({ cartoes, parceiros, categorias, onClose, 
   cartoes: Row[]; parceiros: Row[]; categorias: string[]; onClose: () => void; onSaved: () => void;
 }) {
   const ler = useServerFn(lerFaturaCartao);
-  const { isMaster, empresa } = useAuth();
+  const { isMaster, empresa, usuario, escopoFinanceiro } = useAuth();
   const { empresaId } = useAudit();
   const [etapa, setEtapa] = useState<"arquivo" | "lendo" | "revisar">("arquivo");
   const [venc, setVenc] = useState("");
@@ -61,7 +64,8 @@ export function ImportarFaturaDialog({ cartoes, parceiros, categorias, onClose, 
   const fornecedores = useMemo(() => parceiros.filter((p) => p["is_fornecedor"] === true)
     .map((p) => ({ value: text(rowId(p)), label: nomeP(p), keywords: [text(p["documento"])] }))
     .sort((a, b) => a.label.localeCompare(b.label)), [parceiros]);
-  const cartaoOpts = cartoes.map((c) => ({ value: text(rowId(c)), label: `${text(c["descricao"])}${c["final4"] ? ` • final ${text(c["final4"])}` : ""}` }));
+  const cartaoOpts = cartoes.map((c) => ({ value: text(rowId(c)), label: `${text(c["descricao"])}${c["final4"] ? ` • final ${text(c["final4"])}` : ""}${c["ativo"] === false ? " • Inativo" : ""}` })).sort((a,b) => a.label.localeCompare(b.label, "pt-BR"));
+  const empresaConsulta = empresaDaConsulta(escopoFinanceiro, isMaster, text(empresa?.["id"]), text(pick(usuario ?? {}, ["empresa_id", "id_empresa", "empresaid"])));
 
   const acharFornecedor = (desc: string) => {
     const d = norm(limparDescricao(desc));
@@ -89,14 +93,21 @@ export function ImportarFaturaDialog({ cartoes, parceiros, categorias, onClose, 
       if (r.erro || !r.itens.length) { setEtapa("arquivo"); return void toast.error(r.erro ? "Não reconhecemos o formato desta fatura." : "Nenhuma compra encontrada no PDF."); }
       const vencimento = r.vencimento ?? "";
       // Compras já lançadas nesta fatura (mesmo vencimento) não entram de novo.
-      const ids = cartoes.map((c) => text(rowId(c)));
-      const { data: existentes } = vencimento && ids.length
-        ? await supabase.from("financeiro_titulos").select("cartao_id, descricao, valor, parcela_n").in("cartao_id", ids).eq("vencimento", vencimento)
-        : { data: [] as Row[] };
+      const existentes: Row[] = [];
+      if (vencimento && cartoes.length) {
+        for (let de = 0; ; de += 1000) {
+          const { data: lote, error } = await supabase.rpc("fn_financeiro_cartao_fatura_existentes" as never,
+            { p_empresa_id: empresaConsulta, p_vencimento: vencimento } as never).range(de, de + 999);
+          if (error) throw new Error("Não foi possível verificar compras já importadas. Execute o script conectcon-cartoes-painel.sql e tente novamente.");
+          const rows = (lote ?? []) as Row[];
+          existentes.push(...rows);
+          if (rows.length < 1000) break;
+        }
+      }
       const ja = new Set(((existentes ?? []) as Row[]).map((t) => `${text(t["cartao_id"])}|${chaveItem(text(t["descricao"]).replace(/\s*\(\d+\/\d+\)\s*$/, ""), Number(t["valor"]), Number(t["parcela_n"]) || 1)}`));
       setVenc(vencimento); setTotalPdf(r.total);
       setLinhas(r.itens.map((i, id) => {
-        const c = cartoes.find((x) => i.final4 && text(x["final4"]) === i.final4) ?? (cartoes.length === 1 ? cartoes[0] : undefined);
+        const c = cartaoDaFatura(cartoes, i.final4);
         const cartao_id = c ? text(rowId(c)) : "";
         const jaLancado = ja.has(`${cartao_id}|${chaveItem(i.descricao, i.valor, i.parcela ?? 1)}`);
         return { ...i, id, cartao_id, categoria: "", parceiro_id: acharFornecedor(i.descricao), jaLancado, marcado: ehDespesa(i) && !jaLancado };

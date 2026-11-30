@@ -1,5 +1,11 @@
 # Roadmap
 
+## Cartões de crédito — ajuste atual
+- [x] Substituir download de títulos por resumo mensal autorizado, sem fallback direto nem zeros em falhas.
+- [x] Validar final de quatro dígitos e permitir importar cartões inativos sem alterar limite compartilhado.
+- [x] Testar regressões SQL e cálculo do limite (32 testes aprovados; script reaplicado em PostgreSQL de teste).
+- [ ] Validar valores e velocidade reais — depende de executar conectcon-cartoes-painel.sql no banco próprio e acesso autenticado.
+
 ## Sem select * — Ofertas e Kanban
 - [x] Cadastros da tela de Ofertas (clientes, usuários, itens, unidades, marcas, empresas) e quadros/etapas do Kanban lidos por procedures.
 - [x] Kanban carrega só os cartões das etapas do quadro aberto.

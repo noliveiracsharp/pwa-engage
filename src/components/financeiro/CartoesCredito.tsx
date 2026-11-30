@@ -10,17 +10,18 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "
 import { SearchSelect } from "@/components/data-table/SearchSelect";
 import { supabase } from "@/integrations/supabase/client";
 import { useAudit } from "@/lib/audit";
-import { rowId, text, useTableRows } from "@/lib/crud";
+import { rowId, text } from "@/lib/crud";
 import { erroFinanceiro } from "@/lib/financeiro-db";
 import { limiteGrupoCartao, melhorDiaCompra } from "@/lib/financeiro";
 import { Badge } from "@/components/ui/badge";
 import { formatBRL, num, round2 } from "@/lib/orcamentos";
 import { cn } from "@/lib/utils";
 import type { Row } from "@/lib/row";
-import { FILTRO_TITULOS_CARTAO } from "@/lib/financeiro-filtros";
 import { FaturasCartaoGrafico } from "@/components/financeiro/FaturasCartaoGrafico";
 import { Carregando } from "@/components/financeiro/Carregando";
 import { confirmar } from "@/components/layout/DialogoGlobal";
+import { usePainelCartoes } from "@/lib/cartoes-painel-query";
+import { finalCartaoSchema } from "@/lib/cartoes-painel";
 
 type Perms = { canCreate: boolean; canUpdate: boolean; canDelete: boolean };
 const TABELA = "despesas_cartoes";
@@ -28,12 +29,15 @@ const limiteDe = (c: Row) => num(c["limite_total"]) || num(c["limite_mensal"]);
 
 export function CartoesCredito({ perms }: { perms: Perms }) {
   const qc = useQueryClient();
-  const { data: cartoes = [] } = useTableRows(TABELA);
-  const { data: contas = [] } = useTableRows("financeiro_contas_bancarias");
-  const { data: titulos = [], isLoading: carregando } = useTableRows("financeiro_titulos", true, undefined, FILTRO_TITULOS_CARTAO);
   const [editar, setEditar] = useState<Row | null | undefined>(undefined);
-  const invalidar = () => qc.invalidateQueries({ queryKey: ["table", TABELA] });
-  const contaNome = (id: unknown) => text(contas.find((c) => text(rowId(c)) === text(id))?.["descricao"]) || "Sem conta vinculada";
+  const { data, isPending: carregando, error, refetch } = usePainelCartoes();
+  const cartoes = data?.cartoes ?? [];
+  const titulos = data?.titulos ?? [];
+  const contas = data?.contas ?? [];
+  const invalidar = () => Promise.all([
+    qc.invalidateQueries({ queryKey: ["table", TABELA] }),
+    qc.invalidateQueries({ queryKey: ["table", "financeiro_titulos"] }),
+  ]);
 
   const excluir = async (c: Row) => {
     if (!await confirmar(`Excluir o cartão "${text(c["descricao"])}"?`)) return;
@@ -49,9 +53,11 @@ export function CartoesCredito({ perms }: { perms: Perms }) {
           <h2 className="text-lg font-semibold">Cartões de crédito</h2>
           <p className="text-muted-foreground text-sm">Limite disponível desconta as parcelas em aberto lançadas no cartão.</p>
         </div>
-        {perms.canCreate && <Button onClick={() => setEditar(null)}><Plus className="mr-1 h-4 w-4" />Novo cartão</Button>}
+        {perms.canCreate && <Button disabled={!data || !!error} onClick={() => setEditar(null)}><Plus className="mr-1 h-4 w-4" />Novo cartão</Button>}
       </div>
-      {carregando ? <Carregando texto="Carregando cartões e faturas…" /> : !cartoes.length ? (
+      {error ? <div role="alert" className="space-y-2 rounded-md border border-destructive p-4 text-sm">
+        <p>{error.message}</p><Button variant="outline" onClick={() => void refetch()}>Tentar novamente</Button>
+      </div> : carregando ? <Carregando texto="Carregando cartões e faturas…" /> : !cartoes.length ? (
         <div className="text-muted-foreground rounded-lg border border-dashed p-8 text-center text-sm">Nenhum cartão cadastrado ainda.</div>
       ) : (
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
@@ -68,7 +74,7 @@ export function CartoesCredito({ perms }: { perms: Perms }) {
                   <CreditCard className="text-primary h-5 w-5" />
                   <div className="min-w-0">
                     <p className="truncate font-semibold">{text(c["descricao"])}</p>
-                    <p className="text-muted-foreground text-xs">{text(c["bandeira"]) || "—"}{c["final4"] ? ` • final ${text(c["final4"])}` : ""} • {contaNome(c["conta_bancaria_id"])}{c["ativo"] === false ? " • Inativo" : ""}</p>
+                    <p className="text-muted-foreground text-xs">{text(c["bandeira"]) || "—"}{c["final4"] ? ` • final ${text(c["final4"])}` : ""} • {text(c["conta_descricao"]) || "Sem conta vinculada"}{c["ativo"] === false ? " • Inativo" : ""}</p>
                     {!g.ehTitular && <Badge variant="secondary" className="mt-1">Limite compartilhado com {text(g.titular?.["descricao"])}</Badge>}
                     {g.ehTitular && g.compartilhado && <Badge variant="outline" className="mt-1">Titular • limite compartilhado</Badge>}
                   </div>
@@ -89,7 +95,7 @@ export function CartoesCredito({ perms }: { perms: Perms }) {
           })}
         </div>
       )}
-      {!carregando && cartoes.length > 0 && <FaturasCartaoGrafico cartoes={cartoes} titulos={titulos} />}
+      {!error && !carregando && cartoes.length > 0 && <FaturasCartaoGrafico cartoes={cartoes} titulos={titulos} />}
       {editar !== undefined && <CartaoCreditoSheet registro={editar} contas={contas} cartoes={cartoes} readOnly={!!editar && !perms.canUpdate} onClose={() => setEditar(undefined)} onSaved={invalidar} />}
     </div>
   );
@@ -111,11 +117,13 @@ function CartaoCreditoSheet({ registro, contas, cartoes, readOnly, onClose, onSa
   const sugerido = melhorDiaCompra(Number(v.fech));
   const salvar = async () => {
     if (!v.descricao.trim()) return void toast.error("Informe o nome do cartão.");
+    const final = v.final4.trim() ? finalCartaoSchema.safeParse(v.final4) : null;
+    if (final && !final.success) return void toast.error(final.error.issues[0]?.message ?? "Final do cartão inválido.");
     if (!v.fech || !v.venc) return void toast.error("Informe o dia de fechamento e o de vencimento da fatura.");
     const dia = (x: string) => (x ? Math.min(31, Math.max(1, Number(x))) : null);
     const limite = titularSel ? limiteDe(titularSel) : round2(num(v.limite));
     const base = {
-      descricao: v.descricao.trim(), bandeira: v.bandeira || null, final4: v.final4.replace(/\D/g, "").slice(0, 4) || null,
+      descricao: v.descricao.trim(), bandeira: v.bandeira || null, final4: final?.success ? final.data : null,
       conta_bancaria_id: v.conta || null, limite_total: limite, limite_mensal: limite, cartao_titular_id: titularSel ? v.titular : null,
       dia_fechamento: dia(v.fech), dia_vencimento: dia(v.venc), melhor_dia_compra: dia(v.melhor) ?? (sugerido || null), ativo: v.ativo,
     };

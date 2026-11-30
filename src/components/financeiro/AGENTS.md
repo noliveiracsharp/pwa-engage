@@ -1,0 +1,2 @@
+- Credit-card dashboard reads company-scoped aggregates via `fn_financeiro_cartoes_painel`, without direct-read fallbacks; this avoids per-title RLS work and prevents errors from masquerading as zero balances.
+- Reuse the existing shared-limit engine and retain inactive cards in invoice imports; cancelling a card must not drop its installments or duplicate its group's limit.
