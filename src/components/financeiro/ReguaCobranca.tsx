@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Eye, Loader2, Mail, MessageCircle, Play, Plus, Send, Trash2 } from "lucide-react";
+import { Eye, Loader2, Play, Plus, Send, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { lerTabela } from "@/lib/procedures-lista";
@@ -19,8 +19,8 @@ import { EXEMPLO_EMAIL, montarEmailCobrancaHtml, ETAPAS_PADRAO, MODELO_EMAIL_ASS
 import { useAuth } from "@/hooks/useAuth";
 import { BannersEmailButton, useBannersEmail } from "@/components/layout/BannersEmail";
 import { escolherBanner } from "@/lib/regua-cobranca";
-import { formatBRL } from "@/lib/orcamentos";
 import { text } from "@/lib/crud";
+import { AuditoriaCobranca } from "./AuditoriaCobranca";
 
 const SEMANA = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
 const PADRAO = {
@@ -262,71 +262,7 @@ export function ReguaCobranca({ canEdit }: { canEdit: boolean }) {
         </Card>
       </TabsContent>
 
-      <TabsContent value="auditoria"><Auditoria /></TabsContent>
+      <TabsContent value="auditoria"><AuditoriaCobranca /></TabsContent>
     </Tabs>
-  );
-}
-
-type Envio = { id: string; titulo_id: string; etapa_dias: number; canal: string; destino: string | null; status: string; erro: string | null; enviado_em: string; aberto_em: string | null; aberturas: number };
-type Leitura = { envio_id: string; documento: string; ip: string | null; lido_em: string };
-
-function Auditoria() {
-  const [envios, setEnvios] = useState<Envio[]>([]);
-  const [leituras, setLeituras] = useState<Leitura[]>([]);
-  const [titulos, setTitulos] = useState<Map<string, { descricao: string; valor: number }>>(new Map());
-  const [busca, setBusca] = useState("");
-  const [aberto, setAberto] = useState<string | null>(null);
-
-  useEffect(() => {
-    void (async () => {
-      const { data } = await lerTabela("cobranca_envios", (q) => q.order("enviado_em", { ascending: false }).limit(300));
-      const env = (data ?? []) as Envio[];
-      setEnvios(env);
-      const ids = [...new Set(env.map((e) => e.titulo_id))];
-      if (ids.length) {
-        const { data: t } = await supabase.from("financeiro_titulos").select("id, descricao, valor").in("id", ids);
-        setTitulos(new Map(((t ?? []) as { id: string; descricao: string; valor: number }[]).map((x) => [x.id, x])));
-        const { data: l } = await supabase.from("cobranca_leituras" as never).select("envio_id, documento, ip, lido_em").in("envio_id", env.map((e) => e.id)).order("lido_em", { ascending: false });
-        setLeituras((l ?? []) as Leitura[]);
-      }
-    })();
-  }, []);
-
-  const lista = useMemo(() => envios.filter((e) => !busca || `${titulos.get(e.titulo_id)?.descricao ?? ""} ${e.destino ?? ""}`.toLowerCase().includes(busca.toLowerCase())), [envios, titulos, busca]);
-  const fmt = (s: string) => new Date(s).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
-  const DOC: Record<string, string> = { email: "Abriu o e-mail", fatura: "Abriu a fatura", boleto: "Baixou o boleto", nota: "Baixou a nota" };
-
-  return (
-    <div className="space-y-3">
-      <Input placeholder="Pesquisar por título ou destino" value={busca} onChange={(e) => setBusca(e.target.value)} className="max-w-sm" />
-      {!lista.length && <p className="text-muted-foreground text-sm">Nenhum envio ainda.</p>}
-      <div className="divide-y rounded-lg border">
-        {lista.map((e) => {
-          const t = titulos.get(e.titulo_id);
-          const ls = leituras.filter((l) => l.envio_id === e.id);
-          return (
-            <div key={e.id} className="p-3 text-sm">
-              <div className="flex flex-wrap items-center gap-2">
-                {e.canal === "whatsapp" ? <MessageCircle className="h-4 w-4" /> : <Mail className="h-4 w-4" />}
-                <span className="font-medium">{t?.descricao ?? "—"}</span>
-                {t && <span className="text-muted-foreground">{formatBRL(t.valor)}</span>}
-                <span className="text-muted-foreground">• {rotuloEtapa(e.etapa_dias)} • {e.destino ?? "sem destino"}</span>
-                <span className="ml-auto flex items-center gap-2">
-                  {e.status === "falhou" ? <Badge variant="destructive">Falhou</Badge> : e.status === "aberto" ? <Badge className="bg-success/15 text-success">Visualizado {e.aberturas}x</Badge> : <Badge variant="secondary">Enviado</Badge>}
-                  <span className="text-muted-foreground text-xs">{fmt(e.enviado_em)}</span>
-                  {!!ls.length && <Button size="icon" variant="ghost" onClick={() => setAberto(aberto === e.id ? null : e.id)}><Eye className="h-4 w-4" /></Button>}
-                </span>
-              </div>
-              {e.erro && <p className="text-destructive mt-1 text-xs">{e.erro}</p>}
-              {aberto === e.id && (
-                <ul className="bg-muted/40 mt-2 space-y-1 rounded p-2 text-xs">
-                  {ls.map((l, i) => <li key={i}>{fmt(l.lido_em)} — {DOC[l.documento] ?? l.documento}{l.ip ? ` • IP ${l.ip}` : ""}</li>)}
-                </ul>
-              )}
-            </div>
-          );
-        })}
-      </div>
-    </div>
   );
 }

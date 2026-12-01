@@ -1,6 +1,6 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import QRCode from "qrcode";
-import { Ban, Copy, FileDown, Landmark, Loader2, MessageCircle, RefreshCw } from "lucide-react";
+import { Ban, Copy, FileDown, Landmark, Loader2, Mail, MessageCircle, RefreshCw } from "lucide-react";
 import { abrirPdfBase64, chamarBanco, STATUS_COBRANCA } from "@/lib/banco-api";
 import { confirmar } from "@/components/layout/DialogoGlobal";
 import { toast } from "sonner";
@@ -15,8 +15,9 @@ import { useAuth } from "@/hooks/useAuth";
 import { rowId, text, useTableRows } from "@/lib/crud";
 import { erroFinanceiro } from "@/lib/financeiro-db";
 import { formatBRL, formatDate, num } from "@/lib/orcamentos";
-import { gerarPixCopiaECola, mensagemCobranca, nomeBanco } from "@/lib/pix";
-import { sanitizarTelefone } from "@/lib/atendimentos-envio";
+import { gerarPixCopiaECola, nomeBanco } from "@/lib/pix";
+import { enviarCobrancaDireta, type CanalCobranca } from "@/lib/cobranca-envio";
+import { SeletorCanalEmail } from "@/components/email/SeletorCanalEmail";
 import { pick, type Row } from "@/lib/row";
 
 /** Cobrança de um título a receber: Pix copia e cola + QR, linha digitável/PDF do boleto e envio por WhatsApp. */
@@ -29,9 +30,15 @@ export function CobrancaDialog({ titulo, parceiro, onClose, onSaved }: { titulo:
   const [boletoUrl, setBoletoUrl] = useState(text(titulo["boleto_url"]));
   const [qr, setQr] = useState("");
   const [salvando, setSalvando] = useState(false);
+  const [enviando, setEnviando] = useState<CanalCobranca | null>(null);
+  const [canalEmail, setCanalEmail] = useState("");
+  const [ultimoEnvio, setUltimoEnvio] = useState(text(titulo["cobranca_enviada_em"]));
+  const travaEnvio = useRef(false);
+  const pedidos = useRef<Partial<Record<CanalCobranca, string>>>({});
 
   useEffect(() => {
-    if (!contaId && ativas.length) setContaId(text(rowId(ativas.find((c) => c["padrao"]) ?? ativas[0]!)));
+    const padrao = ativas.find((c) => c["padrao"]) ?? ativas[0];
+    if (!contaId && padrao) setContaId(text(rowId(padrao)));
   }, [ativas, contaId]);
   const conta = ativas.find((c) => text(rowId(c)) === contaId);
 
@@ -52,7 +59,7 @@ export function CobrancaDialog({ titulo, parceiro, onClose, onSaved }: { titulo:
   const acaoBanco = async (acao: "emitir" | "consultar" | "pdf" | "cancelar") => {
     let motivo = "";
     if (acao === "cancelar") { if (!(await confirmar("Cancelar este boleto no banco?"))) return; motivo = "Cancelado pelo emissor"; }
-    if (acao === "emitir" && contaId !== text(titulo["conta_bancaria_id"])) { if (!(await salvar(false))) return; }
+    if (acao === "emitir" && contaId !== text(titulo["conta_bancaria_id"])) { if (!(await salvar())) return; }
     setBanco(acao);
     try {
       const r = await chamarBanco<Record<string, unknown>>(acao, { titulo_id: text(rowId(titulo)), motivo });
@@ -66,30 +73,33 @@ export function CobrancaDialog({ titulo, parceiro, onClose, onSaved }: { titulo:
     } catch (e) { toast.error((e as Error).message); }
     setBanco(null);
   };
-  const salvar = async (enviado: boolean) => {
+  const salvar = async () => {
     setSalvando(true);
     const upd: Record<string, unknown> = { conta_bancaria_id: contaId || null, linha_digitavel: linha.trim() || null, boleto_url: boletoUrl.trim() || null, pix_copia_cola: pix || null };
-    if (enviado) upd["cobranca_enviada_em"] = new Date().toISOString();
     const { error } = await supabase.from("financeiro_titulos").update(upd as never).eq("id", text(rowId(titulo)));
     setSalvando(false);
     if (error) { toast.error(erroFinanceiro(error)); return false; }
     onSaved(); return true;
   };
-  const enviar = async () => {
-    const fone = sanitizarTelefone(pick(parceiro ?? {}, ["whatsapp", "celular", "telefone", "telefone2"]));
-    if (!fone) return void toast.error("Cliente sem telefone cadastrado.");
+  const enviar = async (canal: CanalCobranca) => {
+    if (travaEnvio.current) return;
     if (!pix && !linha.trim()) return void toast.error("Informe a chave Pix da conta ou a linha digitável do boleto.");
-    if (!(await salvar(true))) return;
-    const msg = mensagemCobranca({
-      cliente: text(pick(parceiro ?? {}, ["nome_fantasia", "razao_social"])), descricao: text(titulo["descricao"]), valor: formatBRL(titulo["valor"]),
-      vencimento: formatDate(titulo["vencimento"]), pix, linha: linha.trim(), boletoUrl: boletoUrl.trim(), empresa: text(pick(empresa ?? {}, ["nome_fantasia", "razao_social"])),
-    });
-    window.open(`https://wa.me/${fone}?text=${encodeURIComponent(msg)}`, "_blank");
-    onClose();
+    travaEnvio.current = true;
+    setEnviando(canal);
+    try {
+      if (!(await salvar())) return;
+      const pedidoId = pedidos.current[canal] ?? crypto.randomUUID();
+      pedidos.current[canal] = pedidoId;
+      await enviarCobrancaDireta(text(rowId(titulo)), canal, pedidoId, canalEmail);
+      setUltimoEnvio(new Date().toISOString());
+      toast.success(canal === "email" ? "Cobrança enviada por e-mail." : "Cobrança enviada pelo WhatsApp da empresa.");
+      onSaved();
+    } catch (e) { toast.error(e instanceof Error ? e.message : "Não foi possível enviar a cobrança."); }
+    finally { travaEnvio.current = false; setEnviando(null); }
   };
 
   return (
-    <Dialog open onOpenChange={(o) => !o && onClose()}>
+    <Dialog open onOpenChange={(o) => !o && !enviando && onClose()}>
       <DialogContent className="max-h-[92vh] max-w-2xl overflow-y-auto">
         <DialogHeader><DialogTitle>Cobrança — Boleto + Pix</DialogTitle></DialogHeader>
         <div className="space-y-4">
@@ -144,12 +154,14 @@ export function CobrancaDialog({ titulo, parceiro, onClose, onSaved }: { titulo:
             <div className="space-y-1 sm:col-span-2"><Label>Linha digitável do boleto</Label><Input value={linha} onChange={(e) => setLinha(e.target.value)} placeholder="Cole aqui a linha gerada no Inter/Santander" /></div>
             <div className="space-y-1 sm:col-span-2"><Label>Link do PDF do boleto (opcional)</Label><Input value={boletoUrl} onChange={(e) => setBoletoUrl(e.target.value)} placeholder="https://..." /></div>
           </div>
-          {titulo["cobranca_enviada_em"] ? <p className="text-muted-foreground text-xs">Última cobrança enviada em {new Date(text(titulo["cobranca_enviada_em"])).toLocaleString("pt-BR")}</p> : null}
+          <SeletorCanalEmail empresaId={text(titulo["empresa_id"])} finalidade="financeiro" value={canalEmail} onChange={setCanalEmail} />
+          {ultimoEnvio ? <p className="text-muted-foreground text-xs">Última cobrança enviada em {new Date(ultimoEnvio).toLocaleString("pt-BR")}</p> : null}
         </div>
         <DialogFooter>
-          <Button variant="outline" onClick={onClose}>Cancelar</Button>
-          <Button variant="outline" disabled={salvando} onClick={async () => { if (await salvar(false)) { toast.success("Cobrança salva."); onClose(); } }}>Salvar</Button>
-          <Button disabled={salvando} onClick={enviar}><MessageCircle className="mr-1 h-4 w-4" />Enviar no WhatsApp</Button>
+          <Button variant="outline" disabled={!!enviando} onClick={onClose}>Cancelar</Button>
+          <Button variant="outline" disabled={salvando || !!enviando || !!banco} onClick={async () => { if (await salvar()) { toast.success("Cobrança salva."); onClose(); } }}>Salvar</Button>
+          <Button variant="outline" disabled={salvando || !!enviando || !!banco} onClick={() => enviar("email")}>{enviando === "email" ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <Mail className="mr-1 h-4 w-4" />}Enviar por e-mail</Button>
+          <Button disabled={salvando || !!enviando || !!banco} onClick={() => enviar("whatsapp")}>{enviando === "whatsapp" ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <MessageCircle className="mr-1 h-4 w-4" />}Enviar no WhatsApp</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

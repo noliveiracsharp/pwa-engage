@@ -1,5 +1,11 @@
 # Roadmap
 
+## Cobrança — envio direto
+- [x] WhatsApp via motor existente e opção de e-mail no modal, sem abrir WhatsApp Web.
+- [x] Registrar envios manuais sem interferir na régua automática e consultar auditoria por procedure.
+- [x] Testar isolamento, duplicidade e confirmação de envio — 21 testes passaram; entregar atualização do motor e SQL em Files.
+- [ ] Validar envio real — depende da instalação do SQL e atualização do motor no banco próprio.
+
 ## Cartões de crédito — ajuste atual
 - [x] Substituir download de títulos por resumo mensal autorizado, sem fallback direto nem zeros em falhas.
 - [x] Validar final de quatro dígitos e permitir importar cartões inativos sem alterar limite compartilhado.
