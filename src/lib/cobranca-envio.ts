@@ -5,7 +5,7 @@ export type CanalCobranca = "whatsapp" | "email";
 /** Reutiliza o motor externo; nunca registra sucesso antes da confirmação do provedor. */
 export async function enviarCobrancaDireta(tituloId: string, canal: CanalCobranca, pedidoId: string, canalEmail: string) {
   const { data, error } = await supabase.functions.invoke("cobranca-regua", {
-    body: { acao: "cobranca_enviar", titulo_id: tituloId, canal, pedido_id: pedidoId, canal_id: canalEmail || null },
+    body: { acao: "cobranca_enviar", titulo_id: tituloId, canal, pedido_id: pedidoId, canal_id: canalEmail || null, origem: typeof window === "undefined" ? null : window.location.origin },
   });
   if (error) {
     let mensagem = error.message;

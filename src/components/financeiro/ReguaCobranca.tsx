@@ -26,7 +26,7 @@ const SEMANA = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
 const PADRAO = {
   ativo: false, canais: ["whatsapp", "email"] as Canal[], hora_disparo: 9, dias_semana: [1, 2, 3, 4, 5] as number[], etapas: ETAPAS_PADRAO as Etapa[],
   boleto_modo: "nao", boleto_dias_antes: 5, boleto_dia_mes: 1, nota_modo: "nao",
-  modelo_whatsapp: MODELO_WHATSAPP_PADRAO, modelo_email_assunto: MODELO_EMAIL_ASSUNTO_PADRAO, link_base: "https://pwa-engage.lovable.app",
+  modelo_whatsapp: MODELO_WHATSAPP_PADRAO, modelo_email_assunto: MODELO_EMAIL_ASSUNTO_PADRAO, link_base: "https://atendeai.co",
   email_modo: "sistema", smtp_host: "", smtp_porta: 465, smtp_usuario: "", remetente_nome: "", remetente_email: "", responder_para: "",
   fiscal_ambiente: "homologacao", fiscal_tipo: "nfse", fiscal_config: {} as any,
 };
@@ -246,6 +246,21 @@ export function ReguaCobranca({ canEdit }: { canEdit: boolean }) {
       </TabsContent>
 
       <TabsContent value="email" className="space-y-4">
+        <Card>
+          <CardHeader><CardTitle className="text-base">Endereço dos links de cobrança</CardTitle><CardDescription>Domínio que abre a fatura (boleto, Pix e nota) quando o cliente clica no link do e-mail ou WhatsApp.</CardDescription></CardHeader>
+          <CardContent className="space-y-2">
+            <Label htmlFor="link-base">Endereço público do sistema</Label>
+            <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2">
+              <Input id="link-base" value={cfg.link_base ?? ""} disabled={!canEdit} placeholder="https://atendeai.co" onChange={(e) => set("link_base", e.target.value.trim())} />
+              {canEdit && typeof window !== "undefined" && !/lovable\.app|lovableproject|localhost|id-preview--/.test(window.location.host) && (
+                <Button type="button" variant="outline" onClick={() => set("link_base", window.location.origin)}>Usar endereço atual</Button>
+              )}
+            </div>
+            {!/^https:\/\/[^/]+$/.test(String(cfg.link_base ?? "").replace(/\/+$/, "")) || /lovable\.app|localhost|id-preview--/.test(String(cfg.link_base ?? "")) ? (
+              <p role="alert" className="text-sm text-destructive">Endereço inválido ou provisório — os links usarão https://atendeai.co. Informe o domínio oficial começando com https://.</p>
+            ) : null}
+          </CardContent>
+        </Card>
         <Card>
           <CardHeader><CardTitle className="text-base">E-mail de envio</CardTitle><CardDescription>O servidor de e-mail (SMTP) agora fica no cadastro da empresa.</CardDescription></CardHeader>
           <CardContent className="space-y-3 text-sm">
