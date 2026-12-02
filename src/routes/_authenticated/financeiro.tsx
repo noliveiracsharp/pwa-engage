@@ -33,6 +33,7 @@ import { VereditoFluxo } from "@/components/financeiro/VereditoFluxo";
 import { ReguaCobranca } from "@/components/financeiro/ReguaCobranca";
 import { CategoriasDialog, useCategoriasFinanceiro } from "@/components/financeiro/CategoriasFinanceiro";
 import { CobrancaDialog } from "@/components/financeiro/CobrancaDialog";
+import { CobrancaSelo, useUltimosEnvios } from "@/components/financeiro/CobrancaSelo";
 import { toast } from "sonner";
 import { DataTable, type Column } from "@/components/data-table/DataTable";
 import { FilterInput, FilterSelect } from "@/components/data-table/FilterField";
@@ -330,6 +331,8 @@ function Titulos({ tipo, perms }: { tipo: TipoTitulo; perms: Perms }) {
   const [novoNoCartao, setNovoNoCartao] = useState<string>("");
   const [baixar, setBaixar] = useState<Row | null>(null);
   const [cobrar, setCobrar] = useState<Row | null>(null);
+  const { empresa: empresaCob } = useAuth();
+  const ultimosEnvios = useUltimosEnvios(text(empresaCob?.["id"]), tipo === "receber");
   const hoje = hojeISO();
 
   // Só os títulos deste tipo e do período vêm do banco, via procedure (antes vinha todo o histórico).
@@ -446,7 +449,7 @@ function Titulos({ tipo, perms }: { tipo: TipoTitulo; perms: Perms }) {
     for (const t of abertos) await supabase.from("financeiro_titulos").update({ valor_pago: num(t["valor"]) } as never).eq("id", text(rowId(t)));
     toast.success("Fatura baixada."); setFatura(null); invalidar();
   };
-  const invalidar = () => qc.invalidateQueries({ queryKey: ["table", "financeiro_titulos"] });
+  const invalidar = () => { void qc.invalidateQueries({ queryKey: ["cobranca-ultimos-envios"] }); return qc.invalidateQueries({ queryKey: ["table", "financeiro_titulos"] }); };
   const estornarFatura = async (itens: Row[]) => {
     if (!await confirmar("Estornar todos os pagamentos desta fatura?")) return;
     const { error } = await supabase.from("financeiro_titulos").update({ status: "aberto", pago_em: null, valor_pago: null, juros: 0, desconto: 0 } as never).in("id", itens.map((t) => text(rowId(t))));
@@ -706,6 +709,7 @@ function Titulos({ tipo, perms }: { tipo: TipoTitulo; perms: Perms }) {
           {s === "parcial" && <p className="text-muted-foreground mt-1 text-xs">Pago {formatBRL(t["valor_pago"])} • saldo {formatBRL(round2(num(t["valor"]) - num(t["valor_pago"])))}</p>}
           {s === "agendado" && <p className="text-muted-foreground mt-1 text-xs">para {formatDate(t["agendado_para"])}</p>}
           {t["reajustado_em"] ? <p className="text-muted-foreground mt-1 text-xs">Reajustado em {formatDate(t["reajustado_em"])}</p> : null}
+          {tipo === "receber" && <CobrancaSelo envios={ultimosEnvios.get(text(rowId(t)))} enviadaEm={text(t["cobranca_enviada_em"])} />}
         </div>
       );
     } },
