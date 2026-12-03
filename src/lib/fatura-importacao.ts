@@ -69,3 +69,34 @@ export function lerTextoFatura(texto: string): { vencimento: string | null; tota
   }
   return { vencimento, total, itens };
 }
+
+/** Crédito que abate a fatura (estorno, crédito de compra, IOF estornado) — pagamento da fatura anterior NÃO entra. */
+export function ehCreditoFatura(i: ItemFaturaLido): boolean {
+  if (!i.credito || !(i.valor > 0)) return false;
+  return !/^p ?agamento\b|^pagto/i.test(i.descricao.trim());
+}
+
+/** Valor líquido que a fatura cobra: despesas menos créditos (deve bater com o "Total a pagar"). */
+export function totalLiquidoFatura(itens: ItemFaturaLido[]): number {
+  const v = itens.reduce((s, i) => s + (ehDespesa(i) ? i.valor : ehCreditoFatura(i) ? -i.valor : 0), 0);
+  return Math.round(v * 100) / 100;
+}
+
+const slug = (s: string) => limparDescricao(s).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]/g, "");
+
+/**
+ * Chave única e determinística de cada parcela importada: grupo do cartão + data da compra + estabelecimento
+ * + total de parcelas + valor + ocorrência (linhas idênticas na mesma fatura) + número da parcela.
+ * A mesma compra lida em faturas de meses diferentes gera as mesmas chaves, então nunca duplica.
+ */
+export function chavesImportacao(grupo: string, itens: ItemFaturaLido[]): string[] {
+  const vistos = new Map<string, number>();
+  return itens.map((i) => {
+    const base = [grupo, i.data ?? "", slug(i.descricao), i.de ?? 1, i.parcela ?? 1, i.credito ? "c" : "d", i.valor.toFixed(2)].join("|");
+    const k = (vistos.get(base) ?? 0) + 1; vistos.set(base, k);
+    return [grupo, i.data ?? "", slug(i.descricao), i.de ?? 1, i.credito ? "c" : "d", i.valor.toFixed(2), k].join("|");
+  });
+}
+
+/** Chave da parcela n de uma linha (a partir da chave da série). */
+export const chaveParcela = (chaveSerie: string, n: number) => `${chaveSerie}|p${n}`;

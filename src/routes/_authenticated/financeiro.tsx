@@ -419,17 +419,19 @@ function Titulos({ tipo, perms }: { tipo: TipoTitulo; perms: Perms }) {
     const out: Row[] = [];
     for (const t of rows) {
       if (!text(t["cartao_id"])) { out.push(t); continue; }
-      const k = `${text(t["cartao_id"])}|${text(t["vencimento"]).slice(0, 10)}`;
+      // Adicionais/virtuais do mesmo limite caem no mesmo débito: uma fatura por cartão titular.
+      const cc = cartoes.find((x) => text(rowId(x)) === text(t["cartao_id"]));
+      const k = `${text(cc?.["cartao_titular_id"]) || text(t["cartao_id"])}|${text(t["vencimento"]).slice(0, 10)}`;
       if (!grupos.has(k)) { grupos.set(k, []); out.push({ id: `fatura:${k}`, __k: k }); }
       grupos.get(k)!.push(t);
     }
     return out.map((r) => {
       if (!r["__k"]) return r;
       const itens = grupos.get(text(r["__k"]))!;
-      const c = cartoes.find((x) => text(rowId(x)) === text(itens[0]!["cartao_id"]));
+      const c = cartoes.find((x) => text(rowId(x)) === text(r["__k"]).split("|")[0]) ?? cartoes.find((x) => text(rowId(x)) === text(itens[0]!["cartao_id"]));
       const todosPagos = itens.every((t) => t["status"] === "pago" || t["status"] === "cancelado") && itens.some((t) => t["status"] === "pago");
       const pagoParcial = round2(itens.reduce((s, t) => s + (t["status"] === "pago" ? num(t["valor_pago"]) || num(t["valor"]) : num(t["valor_pago"])), 0));
-      return { id: r["id"], __fatura: true, __itens: itens, cartao_id: itens[0]!["cartao_id"], vencimento: itens[0]!["vencimento"],
+      return { id: r["id"], __fatura: true, __itens: itens, cartao_id: c ? rowId(c) : itens[0]!["cartao_id"], vencimento: itens[0]!["vencimento"],
         descricao: `Fatura ${nomeCartao(c)}`, categoria: "Cartão de crédito", origem_tipo: "cartao",
         valor: round2(itens.reduce((s, t) => s + num(t["valor"]), 0)),
         status: todosPagos ? "pago" : itens.some((t) => t["status"] === "cancelado") && itens.every((t) => t["status"] === "cancelado") ? "cancelado" : "aberto",
