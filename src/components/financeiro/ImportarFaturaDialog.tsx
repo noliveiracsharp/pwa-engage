@@ -23,6 +23,7 @@ import { cn } from "@/lib/utils";
 import { cartaoDaFatura } from "@/lib/cartoes-painel";
 import { empresaDaConsulta } from "@/lib/financeiro-contexto";
 import { pick } from "@/lib/row";
+import { confirmar } from "@/components/layout/DialogoGlobal";
 
 type Linha = ItemFaturaLido & { id: number; marcado: boolean; cartao_id: string; categoria: string; parceiro_id: string; jaLancado: boolean };
 
@@ -57,7 +58,13 @@ export function ImportarFaturaDialog({ cartoes, parceiros, categorias, onClose, 
   const [totalPdf, setTotalPdf] = useState<number | null>(null);
   const [linhas, setLinhas] = useState<Linha[]>([]);
   const [fornPadrao, setFornPadrao] = useState("");
-  const [incluirAnt, setIncluirAnt] = useState(true);
+  const [incluirAnt, setIncluirAnt] = useState(false);
+  // Fatura única: 1 título com o total a pagar, que bate com o débito no banco.
+  const [modo, setModo] = useState<"consolidada" | "detalhada">("consolidada");
+  const [cartaoFat, setCartaoFat] = useState("");
+  const [valorFat, setValorFat] = useState("");
+  const [categoriaFat, setCategoriaFat] = useState("");
+  const [jaExiste, setJaExiste] = useState(0);
   const [statusAnt, setStatusAnt] = useState<"pago" | "aberto">("pago");
   const [salvando, setSalvando] = useState(false);
 
@@ -106,6 +113,14 @@ export function ImportarFaturaDialog({ cartoes, parceiros, categorias, onClose, 
       }
       const ja = new Set(((existentes ?? []) as Row[]).map((t) => `${text(t["cartao_id"])}|${chaveItem(text(t["descricao"]).replace(/\s*\(\d+\/\d+\)\s*$/, ""), Number(t["valor"]), Number(t["parcela_n"]) || 1)}`));
       setVenc(vencimento); setTotalPdf(r.total);
+      const finais = r.itens.map((i) => cartaoDaFatura(cartoes, i.final4)).filter(Boolean) as Row[];
+      const titularDe = (c: Row) => text(c["cartao_titular_id"]) || text(rowId(c));
+      const principal = finais[0] ? titularDe(finais[0]) : (cartoes.length === 1 ? text(rowId(cartoes[0]!)) : "");
+      setCartaoFat(principal);
+      const somaLida = round2(r.itens.filter((i) => ehDespesa(i)).reduce((s, i) => s + i.valor, 0));
+      setValorFat(String(r.total ?? somaLida).replace(".", ","));
+      const grupo = new Set(cartoes.filter((c) => principal && titularDe(c) === principal).map((c) => text(rowId(c))));
+      setJaExiste(existentes.filter((t) => grupo.has(text(t["cartao_id"]))).length);
       setLinhas(r.itens.map((i, id) => {
         const c = cartaoDaFatura(cartoes, i.final4);
         const cartao_id = c ? text(rowId(c)) : "";
@@ -123,7 +138,31 @@ export function ImportarFaturaDialog({ cartoes, parceiros, categorias, onClose, 
   const conciliada = totalPdf !== null && Math.abs(somaDespesas - totalPdf) < 0.05;
   const semCartao = marcadas.filter((l) => !l.cartao_id).length;
 
+  const salvarConsolidada = async () => {
+    if (!venc) return void toast.error("Informe o vencimento da fatura.");
+    const valor = round2(Number(valorFat.replace(/\./g, "").replace(",", ".")));
+    if (!(valor > 0)) return void toast.error("Informe o total a pagar da fatura.");
+    if (!cartaoFat) return void toast.error("Escolha o cartão da fatura.");
+    if (!fornPadrao) return void toast.error("Escolha o fornecedor (ex.: o banco do cartão).");
+    if (jaExiste > 0 && !await confirmar({ title: "Já existem lançamentos nesta fatura", description: `Há ${jaExiste} lançamento(s) deste cartão com vencimento ${formatDate(venc)}. Lançar a fatura única pode duplicar o valor. Continuar?`, confirmText: "Lançar mesmo assim", destructive: true })) return;
+    const cartao = cartoes.find((c) => text(rowId(c)) === cartaoFat);
+    setSalvando(true);
+    const emp = isMaster && empresa ? rowId(empresa) : empresaId;
+    const { error } = await supabase.from("financeiro_titulos").insert({
+      tipo: "pagar", empresa_id: emp, origem_tipo: "manual", parcela_n: 1,
+      descricao: `Fatura ${text(cartao?.["descricao"]) || "cartão"} — venc. ${formatDate(venc)}`,
+      parceiro_id: fornPadrao, categoria: categoriaFat || null,
+      conta_bancaria_id: cartao?.["conta_bancaria_id"] ?? null, cartao_id: cartaoFat, forma_pagamento: "Cartão de crédito",
+      data_compra: venc, data_competencia: venc, vencimento: venc, valor, status: "aberto",
+    } as never);
+    setSalvando(false);
+    if (error) return void toast.error(erroFinanceiro(error));
+    toast.success(`Fatura de ${formatBRL(valor)} lançada em ${formatDate(venc)}.`);
+    onSaved(); onClose();
+  };
+
   const salvar = async () => {
+    if (modo === "consolidada") return salvarConsolidada();
     if (!venc) return void toast.error("Informe o vencimento da fatura.");
     if (!marcadas.length) return void toast.error("Marque ao menos uma compra.");
     if (semCartao) return void toast.error(`${semCartao} compra(s) sem cartão. Cadastre o cartão em Bancos ou escolha na linha.`);
@@ -172,6 +211,32 @@ export function ImportarFaturaDialog({ cartoes, parceiros, categorias, onClose, 
               <p className="text-xs font-semibold">{conciliada ? "Fatura 100% conciliada" : "Diferença — confira as linhas"}</p>
             </div>
           </div>
+          <div className="grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label="Como lançar">
+            {([["consolidada", "Fatura única (recomendado)", "1 lançamento com o total a pagar — bate com o débito no banco."],
+              ["detalhada", "Compra por compra", "Cada compra vira um lançamento dentro da fatura."]] as const).map(([v, t, d]) => (
+              <button key={v} type="button" role="radio" aria-checked={modo === v} onClick={() => setModo(v)}
+                className={cn("rounded-lg border p-3 text-left text-sm", modo === v ? "border-primary bg-primary/5 ring-1 ring-primary" : "hover:bg-muted")}>
+                <p className="font-medium">{t}</p><p className="text-muted-foreground text-xs">{d}</p></button>))}
+          </div>
+          {modo === "consolidada" ? (
+            <div className="space-y-3 rounded-lg border p-3">
+              <div className="grid gap-3 sm:grid-cols-3">
+                <div className="space-y-1"><Label>Cartão da fatura</Label>
+                  <SearchSelect value={cartaoFat} options={cartaoOpts} placeholder="Escolha o cartão" onChange={setCartaoFat} /></div>
+                <div className="space-y-1"><Label htmlFor="imp-total">Total a pagar (R$)</Label>
+                  <Input id="imp-total" inputMode="decimal" value={valorFat} onChange={(e) => setValorFat(e.target.value)} /></div>
+                <div className="space-y-1"><Label>Categoria</Label>
+                  <Select value={categoriaFat} onValueChange={setCategoriaFat}><SelectTrigger><SelectValue placeholder="Categoria" /></SelectTrigger>
+                    <SelectContent>{[...categorias].sort((a, b) => a.localeCompare(b)).map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}</SelectContent></Select></div>
+              </div>
+              <p className="text-muted-foreground text-xs">Use o "Total a pagar" da fatura (já com antecipações e créditos descontados). Todos os cartões adicionais entram neste único lançamento; nenhuma parcela anterior ou futura é criada.</p>
+              {jaExiste > 0 && <p className="text-warning text-sm">Atenção: já existem {jaExiste} lançamento(s) deste cartão com este vencimento. Exclua-os antes para não duplicar.</p>}
+              <details className="text-sm"><summary className="cursor-pointer">Ver as {linhas.length} linhas lidas do PDF</summary>
+                <ul className="mt-2 max-h-48 space-y-0.5 overflow-auto">{linhas.map((l) => (
+                  <li key={l.id} className="flex justify-between gap-2"><span className="min-w-0 truncate">{formatDate(l.data) || "—"} • {limparDescricao(l.descricao)}{l.final4 ? ` • final ${l.final4}` : ""}</span>
+                    <span className="shrink-0 tabular-nums">{l.credito ? "+ " : ""}{formatBRL(l.valor)}</span></li>))}</ul></details>
+            </div>
+          ) : (<>
           <div className="flex flex-wrap items-center gap-3 rounded-lg border p-2 text-sm">
             <Switch checked={incluirAnt} onCheckedChange={setIncluirAnt} id="imp-ant" />
             <Label htmlFor="imp-ant" className="flex-1">Criar histórico das parcelas anteriores (ex.: 1 a 11 de uma compra 12/12)</Label>
@@ -206,11 +271,12 @@ export function ImportarFaturaDialog({ cartoes, parceiros, categorias, onClose, 
               </tbody>
             </table>
           </div>
+          </>)}
         </>)}
         <DialogFooter className="items-center gap-2">
-          {etapa === "revisar" && <p className="mr-auto text-sm">{marcadas.length} compra(s) • <strong className="tabular-nums">{formatBRL(somaMarcadas)}</strong> nesta fatura</p>}
+          {etapa === "revisar" && modo === "detalhada" && <p className="mr-auto text-sm">{marcadas.length} compra(s) • <strong className="tabular-nums">{formatBRL(somaMarcadas)}</strong> nesta fatura</p>}
           <Button variant="outline" disabled={salvando} onClick={onClose}>Cancelar</Button>
-          {etapa === "revisar" && <Button disabled={salvando} onClick={() => void salvar()}>{salvando ? "Lançando…" : `Lançar ${marcadas.length} compras`}</Button>}
+          {etapa === "revisar" && <Button disabled={salvando} onClick={() => void salvar()}>{salvando ? "Lançando…" : modo === "consolidada" ? "Lançar fatura única" : `Lançar ${marcadas.length} compras`}</Button>}
         </DialogFooter>
       </DialogContent>
     </Dialog>

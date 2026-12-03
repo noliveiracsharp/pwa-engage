@@ -1,3 +1,4 @@
 - Credit-card dashboard reads company-scoped aggregates via `fn_financeiro_cartoes_painel`, without direct-read fallbacks; this avoids per-title RLS work and prevents errors from masquerading as zero balances.
 - Reuse the existing shared-limit engine and retain inactive cards in invoice imports; cancelling a card must not drop its installments or duplicate its group's limit.
 - Manual receivable sends reuse the external cobranca-regua engine and service-only context/finalization RPCs; request-ID claims and separate manual audit rows prevent retries from duplicating sends or blocking automatic reminders.- Billing send status on receivable rows comes from fn_cobranca_ultimos_envios (latest per title+channel), falling back to cobranca_enviada_em before the SQL runs.
+- Card invoices default to one consolidated payable per card group (ImportarFaturaDialog) so it matches the single bank debit; itemized mode never creates past installments by default.
