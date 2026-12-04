@@ -56,6 +56,14 @@ async function ibgeDoCep(cep: string) {
   try { const r = await fetch(`https://viacep.com.br/ws/${cep}/json/`); const d = await r.json(); return /^\d{7}$/.test(String(d?.ibge ?? "")) ? Number(d.ibge) : undefined; } catch { return undefined; }
 }
 
+// E0008: dhEmi nunca pode estar no futuro em relação ao dhProc do Sistema Nacional.
+// Horário de Brasília (-03:00) com recuo de 5 min para absorver diferença de relógio.
+function dataEmissaoDps(recuoMin = 5): string {
+  const d = new Date(Date.now() - recuoMin * 60 * 1000);
+  const p = Object.fromEntries(new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit", hourCycle: "h23" }).formatToParts(d).map((x) => [x.type, x.value]));
+  return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}:${p.second}-03:00`;
+}
+
 // NFS-e Nacional (/v2/nfsen): layout DPS do Ambiente Nacional — Simples Nacional obrigatório desde 11/2026.
 async function corpoNfsen(n: Any, emp: Any, p: Any, fc: Any) {
   const doc = so(p.documento ?? p.cnpj ?? p.cpf);
@@ -64,7 +72,7 @@ async function corpoNfsen(n: Any, emp: Any, p: Any, fc: Any) {
   if (!munTomador) throw new Error("Não foi possível identificar o município (IBGE) do cliente. Confira o CEP no cadastro do cliente.");
   const mun = Number(so(fc.codigo_municipio));
   const lc = so((n.itens ?? []).find((i: Any) => i.lc116)?.lc116 || fc.item_lista_servico);
-  const hoje = new Date().toISOString();
+  const hoje = dataEmissaoDps();
   return {
     data_emissao: hoje,
     data_competencia: String(n.competencia ?? hoje).slice(0, 10),
