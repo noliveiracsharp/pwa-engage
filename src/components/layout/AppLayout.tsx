@@ -12,6 +12,7 @@ import { useWhiteLabel } from "@/hooks/useWhiteLabel";
 import { lerAmbiente } from "@/hooks/useAmbientes";
 import { emModoUnidade } from "@/lib/ambientes";
 import { BannerOffline, ConexaoProvider } from "./Conexao";
+import { FilaNotasFiscais } from '@/components/financeiro/FilaNotasFiscais';
 
 export function AppLayout({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false);
@@ -102,6 +103,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
         <PullToRefresh className={cn("min-w-0 flex-1 overflow-y-auto overscroll-y-contain", telaCondominio ? "p-0" : "p-4 sm:p-6")}>{children}</PullToRefresh>
         <div id="chat-dock-direita" className="hidden shrink-0 md:flex empty:hidden" />
       </div>
+      <FilaNotasFiscais />
     </div>
     </ConexaoProvider>
   );

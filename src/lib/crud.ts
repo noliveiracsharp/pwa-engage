@@ -6,6 +6,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { empresaDaConsulta } from "@/lib/financeiro-contexto";
 import { consultaTabela, procedureAusente } from "@/lib/procedures-lista";
 import { tabelaLeitura } from "@/lib/procedures-lista";
+import { invalidarFiscal } from "@/lib/fiscal-cache";
 
 /** Tabelas globais: nunca filtradas pelo contexto de empresa do Master. */
 // "perfil" NÃO é global: cada empresa tem seus perfis (só o Master fica sem empresa).
@@ -188,8 +189,9 @@ export function useDeleteRecord(table: string) {
       const { error } = await supabase.from(table).delete().eq(key, row[key] as never);
       if (error) throw error;
     },
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["table", table] });
+    onSuccess: async () => {
+      if (table === "notas_fiscais") await invalidarFiscal(queryClient);
+      else await queryClient.invalidateQueries({ queryKey: ["table", table] });
       toast.success("Registro removido.");
     },
     onError: (error: unknown) => {

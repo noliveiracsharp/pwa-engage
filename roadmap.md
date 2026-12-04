@@ -137,3 +137,9 @@
 - [x] Proteger criação/emissão contra duplicidade, conciliar a régua e preservar títulos/boletos.
 - [x] Testar regras e SQL (56 testes); entregar atualização fiscal e SQL para o banco próprio.
 - [ ] Validar emissão autorizada real — depende de instalar SQL/atualização fiscal e autorização do usuário para emissão; a sessão de teste de síndico redireciona a tela fiscal para Condomínios.
+
+## Notas fiscais — atualização e fila
+- [x] Atualizar Notas Fiscais e os selos do recebível após exclusão, criação e mudança de status.
+- [x] Fila fiscal compartilhada entre telas, com progresso, consulta de autorização, pausa e erros individuais, sem reemitir boletos.
+- [x] 21 testes aprovados; fila isolada verificada no computador/celular com navegação, pausa, retomada e respostas simuladas de autorização/rejeição; sem erros de execução. Execução depende de manter o aplicativo aberto.
+- [ ] Validar exclusão e emissão em lote com dados reais no Financeiro — sessão autorizada do banco próprio indisponível; nenhuma nota real foi emitida nesta execução.

@@ -17,6 +17,8 @@ import { pick, type Row } from "@/lib/row";
 import { cn } from "@/lib/utils";
 import { fiscalRpc, acaoFiscal } from "@/lib/fiscal-api";
 import { GerarNotasDialog } from "@/components/financeiro/GerarNotasDialog";
+import { invalidarFiscal } from "@/lib/fiscal-cache";
+import { configurarFilaFiscal, filaFiscal } from "@/lib/fiscal-fila";
 
 export const Route = createFileRoute("/_authenticated/notas_fiscais")({
   staticData: { sitemap: false },
@@ -43,7 +45,7 @@ function NotasFiscaisPage() {
   const [gerar, setGerar] = useState(false);
   const [ocupado, setOcupado] = useState<string | null>(null);
 
-  const recarregar = async () => { await qc.invalidateQueries({ queryKey: ["fiscal-notas"] }); await qc.invalidateQueries({queryKey:["table","financeiro_titulos"]}); };
+  const recarregar = () => invalidarFiscal(qc);
   const rows = useMemo(() => notas.filter(n => matchesAny([n["numero"],n["cliente"],n["documento"],n["oferta_numero"],n["titulo_descricao"]],f.busca) && (f.tipo === "todos" || n["tipo"] === f.tipo) && (f.status === "todos" || n["status"] === f.status)),[notas,f]);
   const acao = async (n: Row, tipo: "emitir" | "consultar" | "cancelar") => {
     const id = String(rowId(n));
@@ -54,6 +56,11 @@ function NotasFiscaisPage() {
         String(pick(p ?? {}, ["documento", "cnpj", "cpf"]) ?? ""));
       if (pend.length) { toast.error(pend.join(" ")); return; }
       if (!(await confirmar({ title: "Emitir nota fiscal?", description: `${n["tipo"] === "nfe" ? "NF-e" : "NFS-e"} de ${formatBRL(n["valor"])} para ${String(n["cliente"] ?? "—")}.` }))) return;
+      configurarFilaFiscal(qc);
+      const quantidade = filaFiscal.enfileirar(String(empresaId ?? ""), [{ id, status: String(n["status"]), rotulo: `${String(n['cliente'] ?? 'Nota')} · ${formatBRL(n['valor'])}` }]);
+      if (quantidade) toast.success("Nota adicionada à fila fiscal.");
+      else toast.info("Esta nota já está na fila ou precisa de consulta de status.");
+      return;
     }
     if (tipo === "cancelar") {
       motivo = await perguntar({ title: "Cancelar nota fiscal", description: "Informe a justificativa (mínimo 15 caracteres).", multiline: true, required: true });
@@ -62,7 +69,7 @@ function NotasFiscaisPage() {
     setOcupado(id);
     try {
       const r = await acaoFiscal(tipo, id, String(empresaId ?? ""), motivo);
-      toast.success(tipo === "emitir" ? "Nota enviada. Use Atualizar status em instantes." : tipo === "cancelar" ? "Nota cancelada." : `Status: ${statusNota(r.status).label}`);
+      toast.success(tipo === "cancelar" ? "Nota cancelada." : `Status: ${statusNota(r.status).label}`);
     } catch (e) { toast.error((e as Error).message); }
     finally { setOcupado(null); void recarregar(); }
   };
@@ -101,7 +108,11 @@ function NotasFiscaisPage() {
         getValue={(row, keys) => pick(row, keys)}
         rowKey={(row, i) => String(rowId(row) ?? i)}
         onAdd={perms.canCreate ? () => setGerar(true) : undefined}
-        onDelete={perms.canDelete ? (r) => (["rascunho", "erro"].includes(String(r["status"])) ? remove.mutate(r) : toast.error("Só é possível excluir rascunhos ou notas com erro.")) : undefined}
+        onDelete={perms.canDelete ? (r) => {
+          if (filaFiscal.snapshot().some(n => n.id === String(rowId(r)) && ['fila', 'enviando', 'processando', 'aguardando'].includes(n.estado))) { toast.error("Retire o rascunho da fila ou confirme o status antes de excluir."); return; }
+          if (["rascunho", "erro"].includes(String(r["status"]))) remove.mutate(r);
+          else toast.error("Só é possível excluir rascunhos ou notas com erro.");
+        } : undefined}
         rowMenu={(r) => {
           const st = String(r["status"] ?? "rascunho");
           return (

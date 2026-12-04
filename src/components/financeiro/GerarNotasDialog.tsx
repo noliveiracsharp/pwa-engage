@@ -10,13 +10,15 @@ import { Sheet, SheetContent, SheetFooter, SheetHeader, SheetTitle } from '@/com
 import { SearchSelect } from '@/components/data-table/SearchSelect';
 import { usePagePermissions } from '@/hooks/usePagePermissions';
 import { confirmar } from '@/components/layout/DialogoGlobal';
-import { fiscalRpc, acaoFiscal } from '@/lib/fiscal-api';
+import { fiscalRpc } from '@/lib/fiscal-api';
+import { invalidarFiscal } from '@/lib/fiscal-cache';
+import { configurarFilaFiscal, filaFiscal } from '@/lib/fiscal-fila';
 import { notasDaOferta, type RascunhoNota, type TipoNota } from '@/lib/notas-fiscais';
 import { notasDoTitulo } from '@/lib/notas-titulo';
 import { formatBRL } from '@/lib/orcamentos';
 import type { Row } from '@/lib/row';
 
-type Previa = RascunhoNota & { titulo_id?: string; orcamento_id?: string; competencia: string|null; recorrente: boolean; discriminacao: string };
+type Previa = RascunhoNota & { rotulo: string; titulo_id?: string; orcamento_id?: string; competencia: string|null; recorrente: boolean; discriminacao: string };
 type Contexto = {origem: Row; linhas: Row[]; catalogo: Row[]; fiscal_config: Row};
 export function GerarNotasDialog({empresaId,titulos=[],onClose,onSaved}: {empresaId:string; titulos?:Row[]; onClose:()=>void;onSaved:()=>void}) {
  const perms=usePagePermissions('/notas_fiscais'); const qc=useQueryClient();
@@ -38,7 +40,7 @@ export function GerarNotasDialog({empresaId,titulos=[],onClose,onSaved}: {empres
  const notas=origem==='titulo'?notasDoTitulo(ctx.origem,ctx.linhas,cat,tipo):notasDaOferta(ctx.origem,ctx.linhas,cat,rec);
  for(const n of notas) {
  if(n.tipo==='nfse') for(const item of n.itens) item.lc116 ||= String(ctx.fiscal_config['item_lista_servico']??'') || undefined;
- out.push({...n,...(origem==='titulo'?{titulo_id:origemId}:{orcamento_id:origemId}),competencia:origem==='titulo'?String(ctx.origem['data_competencia']??ctx.origem['vencimento']??'').slice(0,10)||null:rec?`${mes}-01`:null,recorrente:origem==='oferta'&&rec,discriminacao:n.itens.map(i=>i.descricao).join('; ')});
+ out.push({...n,rotulo:`${String(ctx.origem['descricao']??ctx.origem['numero']??n.itens.map(i=>i.descricao).join('; '))} · ${formatBRL(n.valor)}`,...(origem==='titulo'?{titulo_id:origemId}:{orcamento_id:origemId}),competencia:origem==='titulo'?String(ctx.origem['data_competencia']??ctx.origem['vencimento']??'').slice(0,10)||null:rec?`${mes}-01`:null,recorrente:origem==='oferta'&&rec,discriminacao:n.itens.map(i=>i.descricao).join('; ')});
  }
  }
  if(!out.length) throw new Error('Nenhum item faturável nesta origem.');
@@ -47,15 +49,15 @@ export function GerarNotasDialog({empresaId,titulos=[],onClose,onSaved}: {empres
  };
  const salvar=async(emitir:boolean)=>{
  if(!previa.length || busy || !perms.canCreate || (emitir&&!perms.canUpdate))return;
- if(emitir && !await confirmar({title:'Emitir notas fiscais?',description:`${previa.length} nota(s), total ${formatBRL(previa.reduce((s,n)=>s+n.valor,0))}. A autorização depende da prefeitura/SEFAZ.`}))return;
+ if(emitir && !await confirmar({title:'Emitir notas fiscais?',description:`${previa.length} nota(s), total ${formatBRL(previa.reduce((s,n)=>s+n.valor,0))}, no ambiente fiscal ativo. Boletos não serão reemitidos. A fila continua ao navegar, mas mantenha o aplicativo aberto. A autorização depende da prefeitura/SEFAZ.`}))return;
  setBusy(true);setErro('');
  try{
  const criadas=await fiscalRpc<{id:string;existente:boolean;status:string}[]>('fn_fiscal_rascunhos',{p_empresa_id:empresaId,p_notas:previa});
- let enviadas=0;const falhas:string[]=[];
- if(emitir)for(const n of criadas){if(!['rascunho','erro'].includes(n.status))continue;try{await acaoFiscal('emitir',n.id,empresaId);enviadas++;}catch(e){falhas.push((e as Error).message);}}
- await qc.invalidateQueries({queryKey:['fiscal-notas']}); await qc.invalidateQueries({queryKey:['table','notas_fiscais']});onSaved();
- toast.success(`${criadas.filter(n=>!n.existente).length} rascunho(s) criado(s); ${criadas.filter(n=>n.existente).length} já existente(s).${emitir?` ${enviadas} enviado(s).`:''}`);
- if(falhas.length){setErro(`${falhas.length} nota(s) não enviada(s): ${falhas[0]} Os rascunhos permanecem em Notas Fiscais para revisão.`);setPrevia([]);}else onClose();
+ configurarFilaFiscal(qc);
+ const enfileiradas=emitir?filaFiscal.enfileirar(empresaId,criadas.map((n,i)=>({...n,rotulo:previa[i]?.rotulo??`Nota ${n.id.slice(0,8)}`}))):0;
+ await invalidarFiscal(qc);onSaved();
+ toast.success(`${criadas.filter(n=>!n.existente).length} rascunho(s) criado(s); ${criadas.filter(n=>n.existente).length} já existente(s).${emitir?` ${enfileiradas} adicionado(s) à fila fiscal.`:''}`);
+ onClose();
  }catch(e){setErro((e as Error).message);}finally{setBusy(false);}
  };
  return <Sheet open onOpenChange={o=>{if(!o&&!busy)onClose();}}><SheetContent className="w-full lg:w-[60vw] sm:max-w-none flex flex-col h-full"><SheetHeader><SheetTitle>Gerar notas fiscais{titulos.length?` — ${titulos.length} título(s)`:''}</SheetTitle></SheetHeader>
