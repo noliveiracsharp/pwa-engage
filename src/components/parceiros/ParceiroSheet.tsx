@@ -83,8 +83,10 @@ const TEXT_KEYS = [
   "cep", "endereco", "numero", "complemento", "bairro", "cidade", "uf", "observacoes",
   "data_inicio_atividade", "situacao_cadastral", "motivo_situacao_cadastral", "porte", "natureza_juridica",
   "cnae_principal_codigo", "cnae_principal_descricao", "capital_social", "cobranca_canais", "oferta_canais",
-  "classificacao_id", "latitude", "longitude",
+  "classificacao_id", "latitude", "longitude", "codigo_ibge", "inscricao_municipal", "crt",
 ] as const;
+/** Colunas fiscais criadas por conectcon-parceiros-fiscal.sql: só vão no payload quando preenchidas ou já existentes. */
+const FISCAL_OPCIONAIS = ["codigo_ibge", "inscricao_municipal", "crt"] as const;
 /** Marca própria do condomínio (White Label): gravada direto no cadastro (empresas). */
 const WL_KEYS = ["logo", "logo_escuro", "cor_primaria_claro", "cor_primaria_escuro"] as const;
 type WlKey = (typeof WL_KEYS)[number];
@@ -213,6 +215,7 @@ export function ParceiroSheet({ open, onOpenChange, record, readOnly: roTela, sa
         bairro: d.bairro || p.bairro,
         cidade: d.localidade || p.cidade,
         uf: d.uf || p.uf,
+        codigo_ibge: /^\d{7}$/.test(String(d.ibge ?? "")) ? String(d.ibge) : p.codigo_ibge,
         complemento: p.complemento || d.complemento || "",
       }));
     } catch {
@@ -256,6 +259,8 @@ export function ParceiroSheet({ open, onOpenChange, record, readOnly: roTela, sa
         bairro: d.bairro || p.bairro,
         cidade: d.municipio || p.cidade,
         uf: d.uf || p.uf,
+        codigo_ibge: /^\d{7}$/.test(String(d.codigo_municipio_ibge ?? "")) ? String(d.codigo_municipio_ibge) : p.codigo_ibge,
+        crt: p.crt || (d.opcao_pelo_mei === true ? "4" : d.opcao_pelo_simples === true ? "1" : p.crt),
         data_inicio_atividade: d.data_inicio_atividade ? String(d.data_inicio_atividade).slice(0, 10) : p.data_inicio_atividade,
         situacao_cadastral: d.descricao_situacao_cadastral || "",
         motivo_situacao_cadastral: d.descricao_motivo_situacao_cadastral || "",
@@ -327,6 +332,8 @@ export function ParceiroSheet({ open, onOpenChange, record, readOnly: roTela, sa
     values["cep"] = digitsOnly(f.cep) || null;
     values["uf"] = f.uf.trim().toUpperCase() || null;
     values["classificacao_id"] = f.classificacao_id || null;
+    values["codigo_ibge"] = digitsOnly(f.codigo_ibge).slice(0, 7) || null;
+    for (const k of FISCAL_OPCIONAIS) if (values[k] == null && !(record && k in record)) delete values[k];
     values["latitude"] = coordNum(f.latitude);
     values["longitude"] = coordNum(f.longitude);
     if (!record) { for (const k of ["classificacao_id", "latitude", "longitude"]) if (values[k] == null) delete values[k]; }
@@ -546,6 +553,8 @@ export function ParceiroSheet({ open, onOpenChange, record, readOnly: roTela, sa
                   {field("bairro", "Bairro", "sm:col-span-2")}
                   {field("cidade", "Cidade", "sm:col-span-3")}
                   {field("uf", "UF", "sm:col-span-1", { maxLength: 2, className: "uppercase" })}
+                  {field("codigo_ibge", "Código IBGE do município", "sm:col-span-2", { inputMode: "numeric", maxLength: 7, placeholder: "Preenchido pelo CEP" })}
+                  {field("inscricao_municipal", "Inscrição Municipal (IM)", "sm:col-span-4")}
                   {field("latitude", "Latitude", "sm:col-span-2", { inputMode: "decimal", placeholder: "-23.5505200" })}
                   {field("longitude", "Longitude", "sm:col-span-2", { inputMode: "decimal", placeholder: "-46.6333080" })}
                   <div className="flex items-end gap-2 sm:col-span-2">
@@ -593,6 +602,19 @@ export function ParceiroSheet({ open, onOpenChange, record, readOnly: roTela, sa
                       {f.capital_social && <p className="text-muted-foreground mt-1 text-xs">{brl(f.capital_social)}</p>}
                     </div>
                     {field("natureza_juridica", "Natureza Jurídica", "sm:col-span-2")}
+                    <div className="sm:col-span-2">
+                      <Label className="mb-1.5 block text-sm font-medium">Regime tributário (CRT)</Label>
+                      <Select value={f.crt || "nao"} disabled={readOnly} onValueChange={(v) => set("crt", v === "nao" ? "" : v)}>
+                        <SelectTrigger><SelectValue /></SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="nao">Não informado</SelectItem>
+                          <SelectItem value="1">1 - Simples Nacional</SelectItem>
+                          <SelectItem value="2">2 - Simples Nacional (excesso de sublimite)</SelectItem>
+                          <SelectItem value="3">3 - Regime Normal (Presumido/Real)</SelectItem>
+                          <SelectItem value="4">4 - MEI</SelectItem>
+                        </SelectContent>
+                      </Select>
+                    </div>
                     {([["opcao_pelo_simples", "Optante pelo Simples Nacional"], ["opcao_pelo_mei", "Optante pelo MEI"]] as const).map(([k, l]) => (
                       <label key={k} className="flex cursor-pointer items-center justify-between rounded-lg border px-4 py-3">
                         <span className="text-sm font-medium">{l}</span>
