@@ -78,7 +78,8 @@ async function corpoNfsen(n: Any, emp: Any, p: Any, fc: Any) {
     data_competencia: String(n.competencia ?? hoje).slice(0, 10),
     codigo_municipio_emissora: mun,
     cnpj_prestador: so(emp.cnpj_cpf ?? emp.cnpj ?? emp.documento),
-    inscricao_municipal_prestador: fc.inscricao_municipal || undefined,
+    // E0120: IM só vai na DPS se o município tiver cadastro complementar no CNC; prestador é identificado pelo CNPJ.
+    inscricao_municipal_prestador: fc.enviar_im_nfsen ? (fc.inscricao_municipal || undefined) : undefined,
     codigo_opcao_simples_nacional: Number(fc.codigo_opcao_simples_nacional ?? 3),
     regime_especial_tributacao: Number(fc.regime_especial_tributacao ?? 0),
     ...(doc.length > 11 ? { cnpj_tomador: doc } : { cpf_tomador: doc }),
