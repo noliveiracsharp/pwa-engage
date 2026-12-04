@@ -4,3 +4,5 @@
 - Card invoices default to one consolidated payable per card group (ImportarFaturaDialog) so it matches the single bank debit; itemized mode never creates past installments by default.
 - Card invoice imports dedupe by `chave_importacao` (unique per empresa, from pure chavesImportacao in src/lib/fatura-importacao.ts) via upsert ignoreDuplicates; only current+future installments are created and invoice credits are negative rows, so reimports never duplicate and totals match the bank debit.
 - Contas a Pagar groups card titles by titular card (cartao_titular_id), since additional/virtual cards share one debit.
+
+- Fiscal creation uses company-authorized RPCs and a shared origin dialog; receivable amounts come from saved allocation, never full Offer prices, and manual/automatic NFS-e share a stable provider reference to prevent double issuance.

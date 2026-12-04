@@ -12,7 +12,7 @@ export const STATUS_NOTA: Record<string, { label: string; badge: string }> = {
   erro: { label: "Erro", badge: "bg-destructive/15 text-destructive" },
   cancelada: { label: "Cancelada", badge: "bg-muted text-muted-foreground line-through" },
 };
-export const statusNota = (s: unknown) => STATUS_NOTA[String(s ?? "rascunho")] ?? STATUS_NOTA["rascunho"]!;
+export const statusNota = (s: unknown) => STATUS_NOTA[String(s ?? "rascunho")] ?? (STATUS_NOTA["rascunho"] ?? { label: "Rascunho", badge: "bg-muted text-muted-foreground" });
 
 /** Regra fiscal: produto → NF-e; serviço (avulso ou recorrente) → NFS-e. Nunca misturar na mesma nota. */
 export function tipoDoItem(natureza: unknown): TipoNota {

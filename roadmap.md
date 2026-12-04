@@ -131,3 +131,9 @@
 - [ ] Validar velocidade real — aguarda rodar conectcon-atendimentos-tela-procedures.sql e publicar.
 - [x] Resto dos Atendimentos (conversa, avisos, bloqueios, pesquisa, checklists, oferta no chat, relatório) por procedures.
 - [ ] Eliminar `select *` nos demais módulos — aguarda o usuário escolher o próximo.
+
+## Notas fiscais por Oferta e Contas a Receber
+- [x] Unificar prévia e rascunhos por origem; ações individuais e em lote, status financeiro.
+- [x] Proteger criação/emissão contra duplicidade, conciliar a régua e preservar títulos/boletos.
+- [x] Testar regras e SQL (56 testes); entregar atualização fiscal e SQL para o banco próprio.
+- [ ] Validar emissão autorizada real — depende de instalar SQL/atualização fiscal e autorização do usuário para emissão; a sessão de teste de síndico redireciona a tela fiscal para Condomínios.

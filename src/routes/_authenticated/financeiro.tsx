@@ -32,6 +32,8 @@ import { ControllerPainel } from "@/components/financeiro/ControllerPainel";
 import { VereditoFluxo } from "@/components/financeiro/VereditoFluxo";
 import { ReguaCobranca } from "@/components/financeiro/ReguaCobranca";
 import { CategoriasDialog, useCategoriasFinanceiro } from "@/components/financeiro/CategoriasFinanceiro";
+import { GerarNotasDialog } from "@/components/financeiro/GerarNotasDialog";
+import { NotaFiscalSelo, useNotasTitulos } from "@/components/financeiro/NotaFiscalSelo";
 import { CobrancaDialog } from "@/components/financeiro/CobrancaDialog";
 import { CobrancaSelo, useUltimosEnvios } from "@/components/financeiro/CobrancaSelo";
 import { toast } from "sonner";
@@ -331,6 +333,8 @@ function Titulos({ tipo, perms }: { tipo: TipoTitulo; perms: Perms }) {
   const [novoNoCartao, setNovoNoCartao] = useState<string>("");
   const [baixar, setBaixar] = useState<Row | null>(null);
   const [cobrar, setCobrar] = useState<Row | null>(null);
+  const [notasGerar, setNotasGerar] = useState<Row[] | null>(null);
+  const permsFiscal = usePagePermissions("/notas_fiscais");
   const { empresa: empresaCob } = useAuth();
   const ultimosEnvios = useUltimosEnvios(text(empresaCob?.["id"]), tipo === "receber");
   const hoje = hojeISO();
@@ -342,6 +346,7 @@ function Titulos({ tipo, perms }: { tipo: TipoTitulo; perms: Perms }) {
     true,
     ["table", "financeiro_titulos"],
   );
+  const notasTitulos = useNotasTitulos(text(empresaCob?.["id"]), todos.map(t => text(rowId(t))), tipo === "receber" && permsFiscal.canRead);
   const doTipo = useMemo(() => todos.filter((t) => t["tipo"] === tipo), [todos, tipo]);
   // Série completa (só colunas leves) para numerar n/total mesmo com parcelas fora do período.
   const seriesIds = useMemo(() => [...new Set(doTipo.filter((t) => t["origem_tipo"] === "manual" && t["origem_id"]).map((t) => text(t["origem_id"])))].sort(), [doTipo]);
@@ -711,6 +716,7 @@ function Titulos({ tipo, perms }: { tipo: TipoTitulo; perms: Perms }) {
           {s === "parcial" && <p className="text-muted-foreground mt-1 text-xs">Pago {formatBRL(t["valor_pago"])} • saldo {formatBRL(round2(num(t["valor"]) - num(t["valor_pago"])))}</p>}
           {s === "agendado" && <p className="text-muted-foreground mt-1 text-xs">para {formatDate(t["agendado_para"])}</p>}
           {t["reajustado_em"] ? <p className="text-muted-foreground mt-1 text-xs">Reajustado em {formatDate(t["reajustado_em"])}</p> : null}
+          {tipo === "receber" && permsFiscal.canRead && <NotaFiscalSelo titulo={t} notas={(notasTitulos.data ?? []).filter(n => n["titulo_id"] === rowId(t))} erro={!!notasTitulos.error} carregando={notasTitulos.isFetching} />}
           {tipo === "receber" && <CobrancaSelo envios={ultimosEnvios.get(text(rowId(t)))} enviadaEm={text(t["cobranca_enviada_em"])} />}
         </div>
       );
@@ -756,6 +762,7 @@ function Titulos({ tipo, perms }: { tipo: TipoTitulo; perms: Perms }) {
         {tipo === "receber" && perms.canUpdate && (
           <DropdownMenuItem onClick={() => setVincOferta(t)}><FileText className="h-4 w-4" /> {ofertaDoTitulo(t) ? "Trocar Oferta de referência" : "Gerar / vincular Oferta"}</DropdownMenuItem>
         )}
+        {tipo === "receber" && permsFiscal.canCreate && <DropdownMenuItem onClick={() => setNotasGerar([t])}><FileText className="h-4 w-4" />Emitir nota fiscal</DropdownMenuItem>}
         <DropdownMenuItem onClick={() => setRecibo(t)}><Receipt className="h-4 w-4" /> Emitir recibo</DropdownMenuItem>
         {t["comprovante"] ? (
           <DropdownMenuItem onClick={() => window.open(text(t["comprovante"]), "_blank", "noopener")}><Paperclip className="h-4 w-4" /> Ver comprovante</DropdownMenuItem>
@@ -826,7 +833,7 @@ function Titulos({ tipo, perms }: { tipo: TipoTitulo; perms: Perms }) {
       )}
 
 
-      {(perms.canDelete || perms.canUpdate) && rows.length > 0 && (
+      {(perms.canDelete || perms.canUpdate || (tipo === "receber" && permsFiscal.canCreate)) && rows.length > 0 && (
         <div className={cn("bg-card flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3", selecionados.length > 0 && "border-primary")}>
           <label className="flex items-center gap-2 text-sm">
             <Checkbox checked={todosMarcados} onCheckedChange={() => setSel(todosMarcados ? new Set() : new Set(rows.map((t) => text(rowId(t)))))} />
@@ -837,6 +844,7 @@ function Titulos({ tipo, perms }: { tipo: TipoTitulo; perms: Perms }) {
           {selecionados.length > 0 && (
             <div className="flex flex-wrap gap-2">
               <Button variant="outline" size="sm" onClick={() => setSel(new Set())}>Desmarcar</Button>
+              {tipo === "receber" && permsFiscal.canCreate && <Button variant="outline" size="sm" onClick={() => setNotasGerar(selecionados)}><FileText className="h-4 w-4" />Gerar notas fiscais</Button>}
               {perms.canUpdate && <>
                 <Button variant="outline" size="sm" disabled={!abertosSel.length} onClick={() => abrirLote("pagar", abertosSel)}><CheckCircle2 className="mr-1 h-4 w-4" />{tipo === "receber" ? "Registrar recebimento" : "Registrar pagamento"} ({abertosSel.length})</Button>
                 <Button variant="outline" size="sm" disabled={!abertosSel.length} onClick={() => abrirLote("agendar", abertosSel)}><CalendarClock className="mr-1 h-4 w-4" />Agendar ({abertosSel.length})</Button>
@@ -1128,6 +1136,7 @@ function Titulos({ tipo, perms }: { tipo: TipoTitulo; perms: Perms }) {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+      {notasGerar && <GerarNotasDialog empresaId={text(empresaCob?.["id"])} titulos={notasGerar} onClose={() => setNotasGerar(null)} onSaved={invalidar} />}
       {cobrar && <CobrancaDialog titulo={cobrar} parceiro={parceiroById.get(text(cobrar["parceiro_id"]))} onClose={() => setCobrar(null)} onSaved={invalidar} />}
       {baixar && <BaixaDialog tipo={tipo} titulo={baixar} onClose={() => setBaixar(null)} onSaved={invalidar} />}
     </div>
