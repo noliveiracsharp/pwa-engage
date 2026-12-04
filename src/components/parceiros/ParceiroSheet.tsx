@@ -85,8 +85,24 @@ const TEXT_KEYS = [
   "cnae_principal_codigo", "cnae_principal_descricao", "capital_social", "cobranca_canais", "oferta_canais",
   "classificacao_id", "latitude", "longitude", "codigo_ibge", "inscricao_municipal", "crt",
 ] as const;
-/** Colunas fiscais criadas por conectcon-parceiros-fiscal.sql: só vão no payload quando preenchidas ou já existentes. */
-const FISCAL_OPCIONAIS = ["codigo_ibge", "inscricao_municipal", "crt"] as const;
+/** Colunas fiscais que existem em public.empresas mas não na view parceiros: lidas e gravadas direto em empresas. */
+const FISCAL_EMPRESA = ["codigo_ibge", "inscricao_municipal", "crt"] as const;
+
+/** Grava os campos fiscais do parceiro em empresas (a view parceiros não os expõe). */
+async function gravarFiscalEmpresa(id: string, dados: Record<string, string | null>): Promise<void> {
+  const { error } = await supabase.from("empresas").update(dados as never).eq("id", id as never);
+  if (error) toast.error(`Dados fiscais não salvos: ${error.message}`);
+}
+
+/** Cadastro novo: o id só existe após o insert; localiza pelo documento e grava os campos fiscais. */
+async function gravarFiscalNovo(doc: string, dados: Record<string, string | null>): Promise<void> {
+  for (let i = 0; i < 6; i++) {
+    await new Promise((ok) => setTimeout(ok, 1500));
+    const { data } = await supabase.from("parceiros").select("id").eq("documento", doc as never).order("created_at", { ascending: false }).limit(1);
+    const id = (data as { id?: string }[] | null)?.[0]?.id;
+    if (id) { await gravarFiscalEmpresa(id, dados); return; }
+  }
+}
 /** Marca própria do condomínio (White Label): gravada direto no cadastro (empresas). */
 const WL_KEYS = ["logo", "logo_escuro", "cor_primaria_claro", "cor_primaria_escuro"] as const;
 type WlKey = (typeof WL_KEYS)[number];
@@ -177,6 +193,16 @@ export function ParceiroSheet({ open, onOpenChange, record, readOnly: roTela, sa
   const [wlMudou, setWlMudou] = useState(false);
   const setW = (k: WlKey, v: string) => { setWl((p) => ({ ...p, [k]: v })); setWlMudou(true); };
   const recId = record ? String(rowId(record)) : "";
+  useEffect(() => {
+    if (!open || !recId) return;
+    let vivo = true;
+    void supabase.from("empresas").select(FISCAL_EMPRESA.join(",")).eq("id", recId as never).maybeSingle().then(({ data }) => {
+      if (!vivo || !data) return;
+      const d = data as unknown as Record<string, unknown>;
+      setF((p) => ({ ...p, ...Object.fromEntries(FISCAL_EMPRESA.map((k) => [k, d[k] == null ? "" : String(d[k])])) }));
+    });
+    return () => { vivo = false; };
+  }, [open, recId]);
   useEffect(() => {
     setWl(vazioWl()); setWlMudou(false);
     if (!open || !recId || !condo) return;
@@ -332,8 +358,14 @@ export function ParceiroSheet({ open, onOpenChange, record, readOnly: roTela, sa
     values["cep"] = digitsOnly(f.cep) || null;
     values["uf"] = f.uf.trim().toUpperCase() || null;
     values["classificacao_id"] = f.classificacao_id || null;
-    values["codigo_ibge"] = digitsOnly(f.codigo_ibge).slice(0, 7) || null;
-    for (const k of FISCAL_OPCIONAIS) if (values[k] == null && !(record && k in record)) delete values[k];
+    const fiscal: Record<string, string | null> = {
+      codigo_ibge: digitsOnly(f.codigo_ibge).slice(0, 7) || null,
+      inscricao_municipal: f.inscricao_municipal.trim() || null,
+      crt: pf ? null : f.crt || null,
+    };
+    for (const k of FISCAL_EMPRESA) delete values[k];
+    if (record) void gravarFiscalEmpresa(String(rowId(record)), fiscal);
+    else if (doc && Object.values(fiscal).some(Boolean)) void gravarFiscalNovo(doc, fiscal);
     values["latitude"] = coordNum(f.latitude);
     values["longitude"] = coordNum(f.longitude);
     if (!record) { for (const k of ["classificacao_id", "latitude", "longitude"]) if (values[k] == null) delete values[k]; }
