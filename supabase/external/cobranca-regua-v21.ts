@@ -220,12 +220,17 @@ async function emitirNota(regua: Any, seg: Any, emp: Any, t: Any, p: Any) {
   if(reservaErro) throw new Error(reservaErro.message);
   const fc = regua.fiscal_config ?? {};
   const doc = String(p.documento ?? "").replace(/\D/g, "");
+  // parceiros é view de empresas sem codigo_ibge: lê do cadastro e, se vazio, do CEP (ViaCEP).
+  let ibgeTomador: string | undefined = p.codigo_municipio ?? p.ibge ?? p.codigo_ibge ?? undefined;
+  if (!ibgeTomador && p.id) { const { data: fx } = await admin.from("empresas").select("codigo_ibge").eq("id", p.id).maybeSingle(); ibgeTomador = fx?.codigo_ibge ?? undefined; }
+  const cepTomador = String(p.cep ?? "").replace(/\D/g, "");
+  if (!ibgeTomador && cepTomador.length === 8) { try { const r = await fetch(`https://viacep.com.br/ws/${cepTomador}/json/`); const d = await r.json(); if (/^\d{7}$/.test(String(d?.ibge ?? ""))) ibgeTomador = String(d.ibge); } catch { /* sem IBGE */ } }
   const body = {
     data_emissao: new Date().toISOString(),
     prestador: { cnpj: String(emp.cnpj_cpf ?? emp.cnpj ?? emp.documento ?? "").replace(/\D/g, ""), inscricao_municipal: fc.inscricao_municipal, codigo_municipio: fc.codigo_municipio },
     tomador: {
       ...(doc.length > 11 ? { cnpj: doc } : { cpf: doc }), razao_social: p.razao_social || p.nome_fantasia, email: p.email,
-      endereco: { logradouro: p.endereco, numero: p.numero, bairro: p.bairro, codigo_municipio: p.codigo_municipio ?? p.ibge ?? undefined, uf: p.uf, cep: String(p.cep ?? "").replace(/\D/g, "") },
+      endereco: { logradouro: p.endereco, numero: p.numero, bairro: p.bairro, codigo_municipio: ibgeTomador, uf: p.uf, cep: String(p.cep ?? "").replace(/\D/g, "") },
     },
     servico: {
       valor_servicos: Number(nota.valor), discriminacao: (nota.itens??[]).map((i:Any)=>i.descricao).join("; ") || String(t.descricao ?? "Serviços prestados"), aliquota: Number(fc.aliquota ?? 0),

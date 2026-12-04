@@ -1,0 +1,1 @@
+- `parceiros` is a VIEW over `public.empresas` (legacy table is `parceiros_legado`); never ALTER it. Columns the view lacks (codigo_ibge, inscricao_municipal, crt) are read/written directly on `empresas` by id in ParceiroSheet.

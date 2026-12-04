@@ -32,7 +32,7 @@ async function empresaDoUsuario(req: Request, body: Any) {
 }
 
 function endereco(p: Any) {
-  return { logradouro: p.endereco, numero: p.numero || "S/N", bairro: p.bairro, codigo_municipio: p.codigo_municipio ?? p.ibge ?? undefined, municipio: p.cidade, uf: p.uf, cep: so(p.cep) };
+  return { logradouro: p.endereco, numero: p.numero || "S/N", bairro: p.bairro, codigo_municipio: p.codigo_municipio ?? p.ibge ?? p.codigo_ibge ?? undefined, municipio: p.cidade, uf: p.uf, cep: so(p.cep) };
 }
 
 function corpoNfse(n: Any, emp: Any, p: Any, fc: Any) {
@@ -121,6 +121,8 @@ Deno.serve(async (req) => {
     const {data:ctx,error:ctxError}=await admin.rpc('fiscal_motor_contexto',{p_id:body.id});
     if(ctxError) throw ctxError;
     const n=ctx?.nota, regua=ctx?.regua, emp=ctx?.empresa, p=ctx?.cliente;
+    // parceiros é view de empresas e não expõe codigo_ibge/inscricao_municipal: busca direto no cadastro.
+    if (p?.id && !p.codigo_ibge) { const {data:fx}=await admin.from('empresas').select('codigo_ibge,inscricao_municipal').eq('id',p.id).maybeSingle(); if (fx) Object.assign(p, {codigo_ibge: fx.codigo_ibge, inscricao_municipal: p.inscricao_municipal ?? fx.inscricao_municipal}); }
     if(!n || n.empresa_id!==empresaId) return json({erro:'Nota não encontrada.'},404);
     const seg={fiscal_token:ctx?.token};
     if (!seg.fiscal_token) return json({ erro: "Cadastre o token do Focus NFe em Financeiro → Régua de cobrança." }, 400);
