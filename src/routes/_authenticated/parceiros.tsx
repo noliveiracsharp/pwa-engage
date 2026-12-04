@@ -16,7 +16,7 @@ import { useAudit } from "@/lib/audit";
 import { caminhoClassificacao, useClassificacoes } from "@/components/parceiros/ClassificacaoField";
 import { formatCpfCnpj, formatPhoneDisplay, matchesAny } from "@/lib/input-masks";
 import { Ban, Building2, CheckCircle2, List, Map as MapIcon, MapPin, MessageCircle, Trash2, Upload } from "lucide-react";
-import { BarraAcoesLote, consultarCnpjReceita, geolocalizarRegistro, useAcoesComuns } from "@/components/data-table/AcoesLote";
+import { BarraAcoesLote, atualizarPorCep, consultarCnpjReceita, geolocalizarRegistro, useAcoesComuns } from "@/components/data-table/AcoesLote";
 import { Button } from "@/components/ui/button";
 import { RelatorioLista } from "@/components/relatorios/RelatorioLista";
 import { FileText } from "lucide-react";
@@ -231,6 +231,7 @@ function ParceirosPage() {
             acoes={[
               ...(perms.canUpdate ? [
                 { label: "Consultar CNPJ na Receita", icon: <Building2 className="h-4 w-4" />, intervalo: 1200, executar: (r: Row) => consultarCnpjReceita(r, lote.atualizar) },
+                { label: "Atualizar endereço e IBGE pelo CEP", icon: <MapPin className="h-4 w-4" />, intervalo: 300, executar: (r: Row) => atualizarPorCep(r, lote.atualizar) },
                 { label: "Geolocalizar pelo endereço", icon: <MapPin className="h-4 w-4" />, intervalo: 1100, executar: (r: Row) => geolocalizarRegistro(r, lote.atualizar) },
                 { label: "Ativar", icon: <CheckCircle2 className="h-4 w-4" />, executar: lote.definirStatus(true) },
                 { label: "Inativar", icon: <Ban className="h-4 w-4" />, confirmacao: "Inativar {n} parceiro(s)?", executar: lote.definirStatus(false) },

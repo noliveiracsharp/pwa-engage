@@ -170,3 +170,29 @@ export async function geolocalizarRegistro(row: Row, atualizar: (row: Row, v: Re
   const r = await atualizar(row, { latitude: c.latitude, longitude: c.longitude });
   return r.ok ? { ok: true, mensagem: `${c.latitude.toFixed(5)}, ${c.longitude.toFixed(5)}` } : r;
 }
+
+/** Atualiza logradouro/bairro/cidade/UF pelo CEP (ViaCEP) e grava o Código IBGE direto em empresas (a view parceiros não expõe a coluna). Número e complemento nunca são alterados. */
+export async function atualizarPorCep(row: Row, atualizar: (row: Row, v: Record<string, unknown>) => Promise<ResultadoLote>): Promise<ResultadoLote> {
+  const cep = String(row["cep"] ?? "").replace(/\D/g, "");
+  if (cep.length !== 8) return { ok: false, mensagem: "Sem CEP válido" };
+  let d: Record<string, unknown>;
+  try {
+    const res = await fetch(`https://viacep.com.br/ws/${cep}/json/`);
+    if (!res.ok) return { ok: false, mensagem: "Falha ao consultar o CEP" };
+    d = await res.json();
+  } catch { return { ok: false, mensagem: "Falha ao consultar o CEP" }; }
+  if (d["erro"]) return { ok: false, mensagem: "CEP não encontrado" };
+  const t = (k: string) => String(d[k] ?? "").trim();
+  const ibge = /^\d{7}$/.test(t("ibge")) ? t("ibge") : "";
+  const end: Record<string, unknown> = {};
+  if (t("logradouro")) end["endereco"] = t("logradouro");
+  if (t("bairro")) end["bairro"] = t("bairro");
+  if (t("localidade")) end["cidade"] = t("localidade");
+  if (t("uf")) end["uf"] = t("uf");
+  if (Object.keys(end).length) { const r = await atualizar(row, end); if (!r.ok) return r; }
+  if (!ibge) return { ok: false, mensagem: "CEP sem código IBGE" };
+  const id = row[idColumn(row)];
+  const { error } = await supabase.from("empresas" as never).update({ codigo_ibge: ibge } as never).eq("id", id as never);
+  if (error) return { ok: false, mensagem: error.message };
+  return { ok: true, mensagem: `${t("localidade")}/${t("uf")} (${ibge})` };
+}
