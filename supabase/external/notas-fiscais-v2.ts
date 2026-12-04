@@ -82,6 +82,8 @@ async function corpoNfsen(n: Any, emp: Any, p: Any, fc: Any) {
     complemento_tomador: p.complemento || undefined,
     bairro_tomador: p.bairro || undefined,
     email_tomador: p.email || undefined,
+    // NT 009 (SEFIN): <indDest> obrigatório antes de <serv>; 0 = destinatário é o próprio tomador.
+    indicador_destinatario: 0,
     codigo_municipio_prestacao: mun,
     codigo_tributacao_nacional_iss: lc,
     descricao_servico: n.discriminacao || (n.itens ?? []).map((i: Any) => `${i.quantidade} x ${i.descricao}`).join("; ") || "Serviços prestados",
