@@ -522,7 +522,7 @@ export function periodoVisao(visao: VisaoCaixa, hoje = hojeISO(), de = "", ate =
   return { de: ini, ate: `${fimMes.slice(0, 7)}-${String(ultimoDia(fy!, fm!)).padStart(2, "0")}` };
 }
 
-export type MesFluxo = { mes: string; entradas: number; saidas: number; saldo: number; acumulado: number };
+export type MesFluxo = { mes: string; entradas: number; saidas: number; saldo: number; acumulado: number; entradasVencidas?: number; saidasVencidas?: number };
 
 /**
  * Fluxo mês a mês no período. Realizado = baixas por data de pagamento; previsto = em aberto por vencimento.
@@ -530,7 +530,7 @@ export type MesFluxo = { mes: string; entradas: number; saidas: number; saldo: n
  */
 export function fluxoPeriodo(titulos: Row[], opts: { de: string; ate: string; modo: ModoCaixa; saldoInicial?: number; hoje?: string }): MesFluxo[] {
   if (!opts.de || !opts.ate || opts.de > opts.ate) return [];
-  const mapa = new Map<string, { e: number; s: number }>();
+  const mapa = new Map<string, { e: number; s: number; ev: number; sv: number }>();
   for (const t of titulos) {
     const st = String(t["status"] ?? "aberto");
     if (st === "cancelado") continue;
@@ -538,14 +538,17 @@ export function fluxoPeriodo(titulos: Row[], opts: { de: string; ate: string; mo
     if (pago && opts.modo === "previsto") continue;
     if (!pago && opts.modo === "realizado") continue;
     let data = pago ? iso(t["pago_em"]) : iso(t["vencimento"]);
+    const venc = iso(t["vencimento"]);
     // Vencidos em aberto: liquidação esperada hoje (ou no início do período, se ele começar depois).
     const hj = opts.hoje ?? hojeISO();
     if (!pago && data && data < hj) data = hj < opts.de ? opts.de : hj;
     if (!data || data < opts.de || data > opts.ate) continue;
     const v = pago ? num(t["valor_pago"]) || num(t["valor"]) : st === "parcial" ? Math.max(0, num(t["valor"]) - num(t["valor_pago"])) : num(t["valor"]);
     const k = data.slice(0, 7);
-    const x = mapa.get(k) ?? { e: 0, s: 0 };
-    if (t["tipo"] === "receber") x.e += v; else x.s += v;
+    const x = mapa.get(k) ?? { e: 0, s: 0, ev: 0, sv: 0 };
+    // Vencido antes do mês em que foi lançado no fluxo: não aparece no Contas a Receber/Pagar deste mês.
+    const transportado = !pago && !!venc && venc.slice(0, 7) < k;
+    if (t["tipo"] === "receber") { x.e += v; if (transportado) x.ev += v; } else { x.s += v; if (transportado) x.sv += v; }
     mapa.set(k, x);
   }
   const out: MesFluxo[] = [];
@@ -553,10 +556,10 @@ export function fluxoPeriodo(titulos: Row[], opts: { de: string; ate: string; mo
   let cur = `${opts.de.slice(0, 7)}-01`;
   while (cur.slice(0, 7) <= opts.ate.slice(0, 7) && out.length < 240) {
     const k = cur.slice(0, 7);
-    const x = mapa.get(k) ?? { e: 0, s: 0 };
+    const x = mapa.get(k) ?? { e: 0, s: 0, ev: 0, sv: 0 };
     const saldo = round2(x.e - x.s);
     acc = round2(acc + saldo);
-    out.push({ mes: k, entradas: round2(x.e), saidas: round2(x.s), saldo, acumulado: acc });
+    out.push({ mes: k, entradas: round2(x.e), saidas: round2(x.s), saldo, acumulado: acc, entradasVencidas: round2(x.ev), saidasVencidas: round2(x.sv) });
     cur = addMonthsISO(cur, 1);
   }
   return out;

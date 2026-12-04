@@ -2181,6 +2181,14 @@ function Caixa() {
               </tbody>
             </table>
           </div>
+          {linhas.filter((l) => (l.entradasVencidas ?? 0) > 0 || (l.saidasVencidas ?? 0) > 0).map((l) => (
+            <p key={`v-${l.mes}`} className="text-muted-foreground text-xs">
+              <span className="capitalize">{nomeMes(l.mes)}</span>: inclui contas em aberto vencidas antes deste mês
+              {(l.entradasVencidas ?? 0) > 0 && <> — a receber <strong className="text-success tabular-nums">{formatBRL(l.entradasVencidas ?? 0)}</strong></>}
+              {(l.saidasVencidas ?? 0) > 0 && <> — a pagar <strong className="text-destructive tabular-nums">{formatBRL(l.saidasVencidas ?? 0)}</strong></>}
+              . Elas não aparecem no Contas a Receber/Pagar filtrado só por este mês, pois o vencimento é anterior.
+            </p>
+          ))}
         </>
       )}
     </div>
