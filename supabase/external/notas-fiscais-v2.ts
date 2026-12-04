@@ -105,8 +105,10 @@ Deno.serve(async (req) => {
       catch { return json({erro:'Resposta fiscal indisponível. A nota permanece em processamento; consulte antes de tentar novamente.'},502); }
       const j = await r.json().catch(() => ({}));
       if (!r.ok) {
-        await admin.from("notas_fiscais").update({ status: "erro", erro: j.mensagem ?? `Erro ${r.status}`, ref }).eq("id", n.id);
-        return json({ erro: j.mensagem ?? `Focus NFe: ${r.status}` }, 400);
+        const detalhe = [j.mensagem, ...(Array.isArray(j.erros) ? j.erros.map((e: Any) => [e.codigo, e.mensagem, e.correcao].filter(Boolean).join(" - ")) : [])].filter(Boolean).join(" | ");
+        const msg = `Focus NFe (${r.status}): ${detalhe || j.codigo || "rejeição sem detalhes"}`;
+        await admin.from("notas_fiscais").update({ status: "erro", erro: msg, ref }).eq("id", n.id);
+        return json({ erro: msg }, 400);
       }
       await admin.from("notas_fiscais").update({ status: "processando", ref, erro: null, emitida_em: null }).eq("id", n.id);
       return json({ ok: true, status: "processando" });

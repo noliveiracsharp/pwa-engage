@@ -2,11 +2,11 @@ import { useMemo, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Ban, Download, FileCode2, RefreshCw, Send } from "lucide-react";
+import { AlertCircle, Ban, Download, FileCode2, RefreshCw, Send } from "lucide-react";
 import { DataTable, type Column } from "@/components/data-table/DataTable";
 import { FilterInput, FilterSelect } from "@/components/data-table/FilterField";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
-import { confirmar, perguntar } from "@/components/layout/DialogoGlobal";
+import { avisar, confirmar, perguntar } from "@/components/layout/DialogoGlobal";
 import { usePagePermissions } from "@/hooks/usePagePermissions";
 import { useAudit } from "@/lib/audit";
 import { rowId, useDeleteRecord } from "@/lib/crud";
@@ -67,6 +67,8 @@ function NotasFiscaisPage() {
     finally { setOcupado(null); void recarregar(); }
   };
 
+  const verErro = (r: Row) => void avisar({ title: "Motivo do erro na nota", description: String(r["erro"] ?? "").trim() || "O serviço fiscal não devolveu detalhes. Clique em Emitir novamente para ver a mensagem atualizada." });
+
   const columns: Column[] = [
     { key: "tipo", header: "Tipo", fields: ["tipo"], render: (r) => <span className="font-semibold">{r["tipo"] === "nfe" ? "NF-e (produto)" : "NFS-e (serviço)"}</span> },
     { key: "numero", header: "Número", fields: ["numero"], render: (r) => <span className="tabular-nums">{String(r["numero"] ?? "—")}</span> },
@@ -78,7 +80,10 @@ function NotasFiscaisPage() {
       key: "status", header: "Situação", fields: ["status"],
       render: (r) => {
         const s = statusNota(r["status"]);
-        return <span title={String(r["erro"] ?? "")} className={cn("rounded-full px-2 py-0.5 text-xs font-semibold", s.badge)}>{ocupado === String(rowId(r)) ? "Aguarde…" : s.label}</span>;
+        const rotulo = ocupado === String(rowId(r)) ? "Aguarde…" : s.label;
+        const cls = cn("rounded-full px-2 py-0.5 text-xs font-semibold", s.badge);
+        if (r["status"] === "erro") return <button type="button" title="Ver motivo do erro" className={cn(cls, "inline-flex items-center gap-1 underline-offset-2 hover:underline")} onClick={() => verErro(r)}><AlertCircle className="h-3 w-3" />{rotulo}</button>;
+        return <span className={cls}>{rotulo}</span>;
       },
     },
   ];
@@ -101,6 +106,7 @@ function NotasFiscaisPage() {
           const st = String(r["status"] ?? "rascunho");
           return (
             <>
+              {st === "erro" && <DropdownMenuItem onClick={() => verErro(r)}><AlertCircle className="h-4 w-4" />Ver motivo do erro</DropdownMenuItem>}
               {perms.canUpdate && ["rascunho", "erro"].includes(st) && <DropdownMenuItem onClick={() => void acao(r, "emitir")}><Send className="h-4 w-4" />Emitir</DropdownMenuItem>}
               {st === "processando" && <DropdownMenuItem onClick={() => void acao(r, "consultar")}><RefreshCw className="h-4 w-4" />Atualizar status</DropdownMenuItem>}
               {r["pdf_url"] && <DropdownMenuItem onClick={() => window.open(String(r["pdf_url"]), "_blank", "noopener")}><Download className="h-4 w-4" />{r["tipo"] === "nfe" ? "DANFE (PDF)" : "Nota (PDF)"}</DropdownMenuItem>}
