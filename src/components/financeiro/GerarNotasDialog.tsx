@@ -14,36 +14,46 @@ import { fiscalRpc } from '@/lib/fiscal-api';
 import { invalidarFiscal } from '@/lib/fiscal-cache';
 import { configurarFilaFiscal, filaFiscal } from '@/lib/fiscal-fila';
 import { notasDaOferta, type RascunhoNota, type TipoNota } from '@/lib/notas-fiscais';
-import { notasDoTitulo } from '@/lib/notas-titulo';
-import { formatBRL } from '@/lib/orcamentos';
+import { notasDoTitulo, RateioDivergente } from '@/lib/notas-titulo';
+import { formatBRL, formatDate } from '@/lib/orcamentos';
 import type { Row } from '@/lib/row';
 
 type Previa = RascunhoNota & { rotulo: string; titulo_id?: string; orcamento_id?: string; competencia: string|null; recorrente: boolean; discriminacao: string };
+type Pulado = {id:string; cliente:string; descricao:string; vencimento:string; valor:number|null; soma:number|null; diferenca:number|null; motivo:string};
 type Contexto = {origem: Row; linhas: Row[]; catalogo: Row[]; fiscal_config: Row};
-export function GerarNotasDialog({empresaId,titulos=[],onClose,onSaved}: {empresaId:string; titulos?:Row[]; onClose:()=>void;onSaved:()=>void}) {
+export function GerarNotasDialog({empresaId,titulos=[],nomeParceiro,onClose,onSaved}: {empresaId:string; titulos?:Row[]; nomeParceiro?:(id:unknown)=>string; onClose:()=>void;onSaved:()=>void}) {
  const perms=usePagePermissions('/notas_fiscais'); const qc=useQueryClient();
  const [origem,setOrigem]=useState(titulos.length?'titulo':'oferta'); const [id,setId]=useState('');
  const [busca,setBusca]=useState(''); const [consulta,setConsulta]=useState<string|null>(null);
  const [tipo,setTipo]=useState<TipoNota>('nfse'); const [rec,setRec]=useState(false); const [mes,setMes]=useState(new Date().toISOString().slice(0,7));
  const [previa,setPrevia]=useState<Previa[]>([]); const [busy,setBusy]=useState(false); const [erro,setErro]=useState('');
+ const [pulados,setPulados]=useState<Pulado[]>([]);
  const {data:opcoes=[],isFetching}=useQuery({queryKey:['fiscal-origens',empresaId,origem,consulta,mes],enabled:consulta!==null && !titulos.length,
  queryFn:()=>fiscalRpc('fn_fiscal_origens',{p_empresa_id:empresaId,p_origem:origem,p_busca:consulta??'',p_de:origem==='titulo'?`${mes}-01`:null,p_ate:origem==='titulo'?new Date(Number(mes.slice(0,4)),Number(mes.slice(5,7)),0).toISOString().slice(0,10):null})});
- const limpar=()=>{setPrevia([]);setErro('');};
+ const limpar=()=>{setPrevia([]);setErro('');setPulados([]);};
  const preparar=async()=>{
- setBusy(true);setErro('');setPrevia([]);
+ setBusy(true);setErro('');setPrevia([]);setPulados([]);
  try {
- const out:Previa[]=[];
+ const out:Previa[]=[]; const skip:Pulado[]=[];
  const ids=titulos.length? [...new Set(titulos.map(t=>String(t['id'])))]:[id];
  for(const origemId of ids) {
  const ctx=await fiscalRpc<Contexto>('fn_fiscal_contexto',{p_empresa_id:empresaId,p_origem:origem,p_id:origemId});
  const cat=new Map(ctx.catalogo.map(i=>[String(i['id']),i]));
- const notas=origem==='titulo'?notasDoTitulo(ctx.origem,ctx.linhas,cat,tipo):notasDaOferta(ctx.origem,ctx.linhas,cat,rec);
+ let notas:RascunhoNota[];
+ try { notas=origem==='titulo'?notasDoTitulo(ctx.origem,ctx.linhas,cat,tipo):notasDaOferta(ctx.origem,ctx.linhas,cat,rec); }
+ catch(e){
+ if(origem!=='titulo'||ids.length<2) throw e;
+ const t=titulos.find(x=>String(x['id'])===origemId)??ctx.origem; const r=e instanceof RateioDivergente?e:null;
+ skip.push({id:origemId,cliente:nomeParceiro?.(t['parceiro_id'])??'',descricao:String(ctx.origem['descricao']??t['descricao']??''),vencimento:String(ctx.origem['vencimento']??t['vencimento']??''),valor:r?r.valorTitulo:null,soma:r?r.somaItens:null,diferenca:r?r.diferenca:null,motivo:r?'Rateio não fecha com o valor do título':(e as Error).message});
+ continue;
+ }
  for(const n of notas) {
  if(n.tipo==='nfse') for(const item of n.itens) item.lc116 ||= String(ctx.fiscal_config['item_lista_servico']??'') || undefined;
  out.push({...n,rotulo:`${String(ctx.origem['descricao']??ctx.origem['numero']??n.itens.map(i=>i.descricao).join('; '))} · ${formatBRL(n.valor)}`,...(origem==='titulo'?{titulo_id:origemId}:{orcamento_id:origemId}),competencia:origem==='titulo'?String(ctx.origem['data_competencia']??ctx.origem['vencimento']??'').slice(0,10)||null:rec?`${mes}-01`:null,recorrente:origem==='oferta'&&rec,discriminacao:n.itens.map(i=>i.descricao).join('; ')});
  }
  }
- if(!out.length) throw new Error('Nenhum item faturável nesta origem.');
+ setPulados(skip);
+ if(!out.length) throw new Error(skip.length?'Nenhum título válido: todos precisam de revisão (veja a lista abaixo).':'Nenhum item faturável nesta origem.');
  setPrevia(out);
  }catch(e){setErro((e as Error).message);}finally{setBusy(false);}
  };
@@ -70,6 +80,9 @@ export function GerarNotasDialog({empresaId,titulos=[],onClose,onSaved}: {empres
  {(rec||(!titulos.length&&origem==='titulo'))&&<div><Label>Competência / mês</Label><Input type="month" value={mes} onChange={e=>{setMes(e.target.value);limpar();}}/></div>}
  <Button variant="outline" disabled={busy||(!titulos.length&&!id)} onClick={()=>void preparar()}>{busy?<Loader2 className="h-4 w-4 animate-spin"/>:<Search className="h-4 w-4"/>}Gerar prévia</Button>
  {erro&&<p role="alert" className="text-destructive text-sm">{erro}</p>}
+ {pulados.length>0&&<div role="alert" className="rounded-md border border-warning bg-warning/10 p-3 space-y-2"><p className="text-sm font-semibold">{pulados.length} título(s) fora do lote — revise o rateio destes e gere depois. Os demais seguem normalmente.</p>
+ <div className="overflow-x-auto"><table className="w-full text-xs"><thead><tr className="text-left text-muted-foreground"><th className="p-1">Cliente / descrição</th><th className="p-1">Vencimento</th><th className="p-1 text-right">Valor do título</th><th className="p-1 text-right">Soma dos itens</th><th className="p-1 text-right">Diferença</th></tr></thead>
+ <tbody>{pulados.map(p=><tr key={p.id} className="border-t"><td className="p-1"><div className="font-medium">{p.cliente||'—'}</div><div className="text-muted-foreground">{p.descricao}{p.valor===null?` — ${p.motivo}`:''}</div></td><td className="p-1 whitespace-nowrap">{p.vencimento?formatDate(p.vencimento):'—'}</td><td className="p-1 text-right tabular-nums">{p.valor===null?'—':formatBRL(p.valor)}</td><td className="p-1 text-right tabular-nums">{p.soma===null?'—':formatBRL(p.soma)}</td><td className="p-1 text-right tabular-nums text-destructive">{p.diferenca===null?'—':formatBRL(p.diferenca)}</td></tr>)}</tbody></table></div></div>}
  {previa.map((n,i)=><section key={i} className="border-t pt-3 space-y-2"><div className="flex justify-between font-semibold"><span>{n.tipo==='nfe'?'NF-e':'NFS-e'} • {n.itens.length} item(ns)</span><span>{formatBRL(n.valor)}</span></div>
  {n.itens.map((item,j)=><div key={j} className="grid gap-2 sm:grid-cols-[1fr_100px_100px]"><Input aria-label={`Descrição ${i+1}-${j+1}`} value={item.descricao} onChange={e=>setPrevia(p=>p.map((a,k)=>k!==i?a:{...a,itens:a.itens.map((b,l)=>l!==j?b:{...b,descricao:e.target.value})}))}/>
  {n.tipo==='nfe'?<><Input aria-label={`NCM ${i+1}-${j+1}`} placeholder="NCM" value={item.ncm??''} onChange={e=>setPrevia(p=>p.map((a,k)=>k!==i?a:{...a,itens:a.itens.map((b,l)=>l!==j?b:{...b,ncm:e.target.value})}))}/><Input aria-label={`CFOP ${i+1}-${j+1}`} placeholder="CFOP" value={item.cfop??''} onChange={e=>setPrevia(p=>p.map((a,k)=>k!==i?a:{...a,itens:a.itens.map((b,l)=>l!==j?b:{...b,cfop:e.target.value})}))}/></>:<span className="text-sm tabular-nums self-center">{formatBRL(item.total)}</span>}</div>)}</section>)}

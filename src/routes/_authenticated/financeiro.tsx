@@ -1154,7 +1154,7 @@ function Titulos({ tipo, perms }: { tipo: TipoTitulo; perms: Perms }) {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-      {notasGerar && <GerarNotasDialog empresaId={text(empresaCob?.["id"])} titulos={notasGerar} onClose={() => setNotasGerar(null)} onSaved={invalidar} />}
+      {notasGerar && <GerarNotasDialog empresaId={text(empresaCob?.["id"])} titulos={notasGerar} nomeParceiro={nomeParc} onClose={() => setNotasGerar(null)} onSaved={invalidar} />}
       {cobrar && <CobrancaDialog titulo={cobrar} parceiro={parceiroById.get(text(cobrar["parceiro_id"]))} onClose={() => setCobrar(null)} onSaved={invalidar} />}
       {baixar && <BaixaDialog tipo={tipo} titulo={baixar} onClose={() => setBaixar(null)} onSaved={invalidar} />}
     </div>

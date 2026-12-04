@@ -2,13 +2,20 @@ import { num, round2 } from '@/lib/orcamentos';
 import type { Row } from '@/lib/row';
 import type { ItemNota, RascunhoNota, TipoNota } from '@/lib/notas-fiscais';
 
+export class RateioDivergente extends Error {
+  constructor(public valorTitulo: number, public somaItens: number, public diferenca: number) {
+    super(`Os itens não fecham com o valor do título (título ${valorTitulo.toFixed(2)}, itens ${somaItens.toFixed(2)}). Revise o rateio antes de emitir.`);
+  }
+}
+
 /** Rateio financeiro não prova a natureza fiscal: origem/catalogo ou escolha explícita são necessários. */
 export function notasDoTitulo(t: Row, linhas: Row[], catalogo: Map<string, Row>, tipoManual: TipoNota): RascunhoNota[] {
   if (t['tipo'] !== 'receber' || t['status'] === 'cancelado' || num(t['valor']) <= 0) throw new Error('Selecione um título a receber válido.');
   const parceiro = String(t['parceiro_id'] ?? '') || null;
   const fontes = linhas.length ? linhas : [{ descricao: t['descricao'], quantidade: 1, valor: t['valor'] }];
   const soma = fontes.reduce((s, l) => s + num(l['valor']), 0);
-  if (Math.abs(round2(soma - num(t['valor']))) > 0.01) throw new Error('Os itens não fecham com o valor do título. Revise o rateio antes de emitir.');
+  const dif = round2(soma - num(t['valor']));
+  if (Math.abs(dif) > 0.01) throw new RateioDivergente(num(t['valor']), round2(soma), dif);
   const grupos = new Map<TipoNota, RascunhoNota>();
   for (const l of fontes) {
     const cat = catalogo.get(String(l['item_id'] ?? ''));
