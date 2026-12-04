@@ -51,6 +51,46 @@ function corpoNfse(n: Any, emp: Any, p: Any, fc: Any) {
   };
 }
 
+async function ibgeDoCep(cep: string) {
+  if (cep.length !== 8) return undefined;
+  try { const r = await fetch(`https://viacep.com.br/ws/${cep}/json/`); const d = await r.json(); return /^\d{7}$/.test(String(d?.ibge ?? "")) ? Number(d.ibge) : undefined; } catch { return undefined; }
+}
+
+// NFS-e Nacional (/v2/nfsen): layout DPS do Ambiente Nacional — Simples Nacional obrigatório desde 11/2026.
+async function corpoNfsen(n: Any, emp: Any, p: Any, fc: Any) {
+  const doc = so(p.documento ?? p.cnpj ?? p.cpf);
+  const cep = so(p.cep);
+  const munTomador = Number(so(p.codigo_municipio ?? p.ibge ?? p.codigo_ibge)) || await ibgeDoCep(cep);
+  if (!munTomador) throw new Error("Não foi possível identificar o município (IBGE) do cliente. Confira o CEP no cadastro do cliente.");
+  const mun = Number(so(fc.codigo_municipio));
+  const lc = so((n.itens ?? []).find((i: Any) => i.lc116)?.lc116 || fc.item_lista_servico);
+  const hoje = new Date().toISOString();
+  return {
+    data_emissao: hoje,
+    data_competencia: String(n.competencia ?? hoje).slice(0, 10),
+    codigo_municipio_emissora: mun,
+    cnpj_prestador: so(emp.cnpj_cpf ?? emp.cnpj ?? emp.documento),
+    inscricao_municipal_prestador: fc.inscricao_municipal || undefined,
+    codigo_opcao_simples_nacional: Number(fc.codigo_opcao_simples_nacional ?? 3),
+    regime_especial_tributacao: Number(fc.regime_especial_tributacao ?? 0),
+    ...(doc.length > 11 ? { cnpj_tomador: doc } : { cpf_tomador: doc }),
+    razao_social_tomador: p.razao_social || p.nome_fantasia || p.nome,
+    codigo_municipio_tomador: munTomador,
+    cep_tomador: cep || undefined,
+    logradouro_tomador: p.endereco || undefined,
+    numero_tomador: p.numero || "S/N",
+    complemento_tomador: p.complemento || undefined,
+    bairro_tomador: p.bairro || undefined,
+    email_tomador: p.email || undefined,
+    codigo_municipio_prestacao: mun,
+    codigo_tributacao_nacional_iss: lc,
+    descricao_servico: n.discriminacao || (n.itens ?? []).map((i: Any) => `${i.quantidade} x ${i.descricao}`).join("; ") || "Serviços prestados",
+    valor_servico: Number(n.valor),
+    tributacao_iss: 1,
+    tipo_retencao_iss: 1,
+  };
+}
+
 function corpoNfe(n: Any, emp: Any, p: Any, nc: Any) {
   const doc = so(p.documento ?? p.cnpj ?? p.cpf);
   const e = endereco(p);
@@ -86,7 +126,9 @@ Deno.serve(async (req) => {
     if (!seg.fiscal_token) return json({ erro: "Cadastre o token do Focus NFe em Financeiro → Régua de cobrança." }, 400);
     const base = regua?.fiscal_ambiente === "producao" ? "https://api.focusnfe.com.br" : "https://homologacao.focusnfe.com.br";
     const auth = { Authorization: "Basic " + btoa(`${seg.fiscal_token}:`), "Content-Type": "application/json" };
-    const rota = n.tipo === "nfe" ? "nfe" : "nfse";
+    const fcfg = regua?.fiscal_config ?? {};
+    // NFS-e usa o padrão Nacional por padrão; "municipal" mantém o endpoint antigo da prefeitura.
+    const rota = n.tipo === "nfe" ? "nfe" : (fcfg.padrao_nfse === "municipal" ? "nfse" : "nfsen");
 
     if (body.acao === "emitir") {
       if (n.status === "autorizada" || n.status === "processando") return json({ erro: "Nota já enviada." }, 400);
@@ -97,7 +139,10 @@ Deno.serve(async (req) => {
       if(n.tipo==='nfe' && (!p.endereco || !p.bairro || !p.cidade || !p.uf || so(p.cep).length!==8)) return json({erro:'Complete o endereço do destinatário.'},400);
       const fc=regua?.fiscal_config??{};
       if(n.tipo==='nfse' && (!fc.inscricao_municipal || !fc.codigo_municipio || !(n.itens.some((i:Any)=>i.lc116)||fc.item_lista_servico) || fc.aliquota===undefined || fc.aliquota==='')) return json({erro:'Complete inscrição municipal, município, LC 116 e alíquota ISS na configuração fiscal.'},400);
-      const corpo = n.tipo === 'nfe' ? corpoNfe(n, emp ?? {}, p, regua?.nfe_config ?? {}) : corpoNfse(n, emp ?? {}, p, fc);
+      if(rota==='nfsen' && !/^\d{6}$/.test(so((n.itens.find((i:Any)=>i.lc116)?.lc116)||fc.item_lista_servico))) return json({erro:'No padrão Nacional o código do serviço precisa ter 6 dígitos (ex.: 010801).'},400);
+      let corpo: Any;
+      try { corpo = n.tipo === 'nfe' ? corpoNfe(n, emp ?? {}, p, regua?.nfe_config ?? {}) : rota === 'nfsen' ? await corpoNfsen(n, emp ?? {}, p, fc) : corpoNfse(n, emp ?? {}, p, fc); }
+      catch (e) { return json({ erro: (e as Error).message }, 400); }
       const {data:ref,error:reservaError}=await admin.rpc('fiscal_motor_reservar',{p_id:n.id,p_ambiente:regua?.fiscal_ambiente??'homologacao'});
       if(reservaError) return json({erro:reservaError.message},409);
       let r: Response;
