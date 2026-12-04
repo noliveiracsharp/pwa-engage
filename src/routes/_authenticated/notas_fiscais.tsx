@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { AlertCircle, Ban, Download, FileCode2, RefreshCw, Send } from "lucide-react";
+import { AlertCircle, Ban, RefreshCw, Send } from "lucide-react";
 import { DataTable, type Column } from "@/components/data-table/DataTable";
 import { FilterInput, FilterSelect } from "@/components/data-table/FilterField";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
@@ -19,6 +19,7 @@ import { fiscalRpc, acaoFiscal } from "@/lib/fiscal-api";
 import { GerarNotasDialog } from "@/components/financeiro/GerarNotasDialog";
 import { invalidarFiscal } from "@/lib/fiscal-cache";
 import { configurarFilaFiscal, filaFiscal } from "@/lib/fiscal-fila";
+import { DocumentosNotaFiscal } from '@/components/financeiro/DocumentosNotaFiscal';
 
 export const Route = createFileRoute("/_authenticated/notas_fiscais")({
   staticData: { sitemap: false },
@@ -120,8 +121,7 @@ function NotasFiscaisPage() {
               {st === "erro" && <DropdownMenuItem onClick={() => verErro(r)}><AlertCircle className="h-4 w-4" />Ver motivo do erro</DropdownMenuItem>}
               {perms.canUpdate && ["rascunho", "erro"].includes(st) && <DropdownMenuItem onClick={() => void acao(r, "emitir")}><Send className="h-4 w-4" />Emitir</DropdownMenuItem>}
               {st === "processando" && <DropdownMenuItem onClick={() => void acao(r, "consultar")}><RefreshCw className="h-4 w-4" />Atualizar status</DropdownMenuItem>}
-              {r["pdf_url"] && <DropdownMenuItem onClick={() => window.open(String(r["pdf_url"]), "_blank", "noopener")}><Download className="h-4 w-4" />{r["tipo"] === "nfe" ? "DANFE (PDF)" : "Nota (PDF)"}</DropdownMenuItem>}
-              {r["xml_url"] && <DropdownMenuItem onClick={() => window.open(String(r["xml_url"]), "_blank", "noopener")}><FileCode2 className="h-4 w-4" />XML</DropdownMenuItem>}
+              <DocumentosNotaFiscal nota={r} menu />
               {perms.canUpdate && st === "autorizada" && <DropdownMenuItem className="text-destructive focus:text-destructive" onClick={() => void acao(r, "cancelar")}><Ban className="h-4 w-4" />Cancelar nota</DropdownMenuItem>}
             </>
           );

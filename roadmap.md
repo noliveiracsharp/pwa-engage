@@ -1,5 +1,11 @@
 # Roadmap
 
+## Fila fiscal — nova tentativa e documentos
+- [x] Nova tentativa explícita com leitura do status salvo e sem reemitir notas autorizadas ou em processamento.
+- [x] PDF no modal e XML disponível na fila, Notas Fiscais e Contas a Receber; XML exibido como texto seguro com download.
+- [x] 31 testes aprovados; nova tentativa, PDF e XML/download verificados no computador e celular com dados simulados, sem erros; motor fiscal existente já fornece os links, sem SQL ou atualização externa.
+- [ ] Validar documentos e emissão reais em /financeiro e /notas_fiscais — depende de sessão autorizada no banco próprio; nenhuma nota real foi emitida.
+
 ## Cobrança — envio direto
 - [x] WhatsApp via motor existente e opção de e-mail no modal, sem abrir WhatsApp Web.
 - [x] Registrar envios manuais sem interferir na régua automática e consultar auditoria por procedure.

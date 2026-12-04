@@ -1,10 +1,12 @@
 export type EstadoFiscal = 'fila' | 'enviando' | 'processando' | 'autorizada' | 'erro' | 'aguardando' | 'cancelada';
 export type ItemFiscal = { id: string; empresaId: string; rotulo: string; estado: EstadoFiscal; erro: string; consultas: number };
 type NotaEntrada = { id: string; status: string; rotulo?: string };
+type NotaAtual = { status: string; erro?: string };
 type Dependencias = {
   acao: (acao: 'emitir' | 'consultar', id: string, empresaId: string) => Promise<{ status?: string; erro?: string }>;
   mudou: () => void;
   esperar: (ms: number) => Promise<void>;
+  lerNota?: (id: string, empresaId: string) => Promise<NotaAtual>;
 };
 const chave = (n: { id: string; empresaId: string }) => `${n.empresaId}:${n.id}`;
 const ativos = new Set<EstadoFiscal>(['fila', 'enviando', 'processando']);
@@ -89,6 +91,27 @@ export function criarFilaFiscal(d: Dependencias) {
     },
     pausar(valor: boolean) { pausada = valor; itens = [...itens]; avisar(); if (!valor) void executar(); },
     consultar(n: ItemFiscal) { if (n.estado !== 'aguardando') return; alterar(n, { estado: 'processando', consultas: 0, erro: '' }); void executar(); },
+    async tentarNovamente(n: ItemFiscal) {
+      const atual = itens.find(i => chave(i) === chave(n));
+      if (!atual || !['aguardando', 'erro'].includes(atual.estado) || !d.lerNota) return;
+      const ciclo = geracao;
+      // Reserve locally before awaiting so repeated clicks cannot queue duplicate emissions.
+      alterar(atual, { estado: 'enviando', erro: '' });
+      try {
+        const nota = await d.lerNota(n.id, n.empresaId);
+        if (ciclo !== geracao) return;
+        if (['rascunho', 'erro'].includes(nota.status)) {
+          alterar(atual, { estado: 'fila', consultas: 0, erro: '' });
+        } else {
+          resultado(atual, nota.status, true);
+          if (nota.erro) alterar(atual, { erro: nota.erro });
+        }
+        d.mudou();
+        void executar();
+      } catch (e) {
+        if (ciclo === geracao) alterar(atual, { estado: 'aguardando', erro: e instanceof Error ? e.message : 'Não foi possível confirmar a situação da nota. Nenhum reenvio foi realizado.' });
+      }
+    },
     cancelarPendentes() { itens = itens.map(i => i.estado === 'fila' ? { ...i, estado: 'cancelada', erro: 'Retirada da fila; rascunho preservado.' } : i); avisar(); },
     limparConcluidas() { itens = itens.filter(i => ativos.has(i.estado) || i.estado === 'aguardando'); avisar(); },
     dispensar(n: ItemFiscal) { if (ativos.has(n.estado)) return; itens = itens.filter(i => chave(i) !== chave(n)); avisar(); },

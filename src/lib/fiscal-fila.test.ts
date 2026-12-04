@@ -107,4 +107,47 @@ describe('fila de notas fiscais', () => {
     expect(fila.snapshot().find(n => n.id === '2')?.estado).toBe('aguardando');
     expect(fila.snapshot().some(n => n.estado === 'autorizada')).toBe(false);
   });
+  it('nova tentativa lê rascunho corrigido e emite uma única vez mesmo com clique repetido', async () => {
+    const acao = vi.fn<AcaoTeste>(async (_tipo: string, _id: string, _empresa: string) => { throw new Error('IBGE ausente'); });
+    const lerNota = vi.fn(async (_id: string, _empresa: string) => ({ status: 'rascunho' }));
+    const fila = criarFilaFiscal({ acao, lerNota, mudou: vi.fn(), esperar: ms => new Promise(resolve => setTimeout(resolve, ms)) });
+    fila.enfileirar('empresa', [{ id: 'jp2', status: 'rascunho' }]);
+    await vi.advanceTimersByTimeAsync(1_000);
+    const nota = fila.snapshot()[0];
+    if (!nota) throw new Error('Nota ausente');
+    acao.mockResolvedValue({ status: 'autorizada' });
+    await Promise.all([fila.tentarNovamente(nota), fila.tentarNovamente(nota)]);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(lerNota.mock.calls).toEqual([['jp2', 'empresa']]);
+    expect(acao.mock.calls).toEqual([['emitir', 'jp2', 'empresa'], ['emitir', 'jp2', 'empresa']]);
+    expect(fila.snapshot()[0]?.estado).toBe('autorizada');
+  });
+  it.each(['autorizada', 'processando'])('nova tentativa não reemite nota salva como %s', async status => {
+    const acao = vi.fn(async (tipo: string, _id: string, _empresa: string) => {
+      if (tipo === 'emitir') throw new Error('Resposta indisponível');
+      return { status: 'autorizada' };
+    });
+    const lerNota = vi.fn(async () => ({ status }));
+    const fila = criarFilaFiscal({ acao, lerNota, mudou: vi.fn(), esperar: ms => new Promise(resolve => setTimeout(resolve, ms)) });
+    fila.enfileirar('empresa', [{ id: '1', status: 'rascunho' }]);
+    await vi.advanceTimersByTimeAsync(1_000);
+    const nota = fila.snapshot()[0];
+    if (!nota) throw new Error('Nota ausente');
+    await fila.tentarNovamente(nota);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(acao.mock.calls.filter(c => c[0] === 'emitir')).toHaveLength(1);
+    expect(fila.snapshot()[0]?.estado).toBe('autorizada');
+  });
+  it('não reenvia se a nota foi excluída ou se a leitura falhar', async () => {
+    const acao = vi.fn(async (_tipo: string, _id: string, _empresa: string) => { throw new Error('Falha'); });
+    const fila = criarFilaFiscal({ acao, lerNota: async () => { throw new Error('Nota não encontrada no sistema'); }, mudou: vi.fn(), esperar: ms => new Promise(resolve => setTimeout(resolve, ms)) });
+    fila.enfileirar('empresa', [{ id: '1', status: 'rascunho' }]);
+    await vi.advanceTimersByTimeAsync(1_000);
+    const nota = fila.snapshot()[0];
+    if (!nota) throw new Error('Nota ausente');
+    await fila.tentarNovamente(nota);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(acao).toHaveBeenCalledTimes(1);
+    expect(fila.snapshot()[0]?.erro).toBe('Nota não encontrada no sistema');
+  });
 });

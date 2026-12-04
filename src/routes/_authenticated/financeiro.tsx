@@ -34,6 +34,7 @@ import { ReguaCobranca } from "@/components/financeiro/ReguaCobranca";
 import { CategoriasDialog, useCategoriasFinanceiro } from "@/components/financeiro/CategoriasFinanceiro";
 import { GerarNotasDialog } from "@/components/financeiro/GerarNotasDialog";
 import { NotaFiscalSelo, useNotasTitulos } from "@/components/financeiro/NotaFiscalSelo";
+import { DocumentosNotaFiscal } from '@/components/financeiro/DocumentosNotaFiscal';
 import { CobrancaDialog } from "@/components/financeiro/CobrancaDialog";
 import { CobrancaSelo, useUltimosEnvios } from "@/components/financeiro/CobrancaSelo";
 import { toast } from "sonner";
@@ -777,6 +778,7 @@ function Titulos({ tipo, perms }: { tipo: TipoTitulo; perms: Perms }) {
           <DropdownMenuItem onClick={() => setVincOferta(t)}><FileText className="h-4 w-4" /> {ofertaDoTitulo(t) ? "Trocar Oferta de referência" : "Gerar / vincular Oferta"}</DropdownMenuItem>
         )}
         {tipo === "receber" && permsFiscal.canCreate && !semNotaFiscal(t) && <DropdownMenuItem onClick={() => setNotasGerar([t])}><FileText className="h-4 w-4" />Emitir nota fiscal</DropdownMenuItem>}
+        {tipo === 'receber' && permsFiscal.canRead && (notasTitulos.data ?? []).filter(n => n['titulo_id'] === rowId(t)).map(n => <DocumentosNotaFiscal key={String(n['id'])} nota={n} menu />)}
         <DropdownMenuItem onClick={() => setRecibo(t)}><Receipt className="h-4 w-4" /> Emitir recibo</DropdownMenuItem>
         {t["comprovante"] ? (
           <DropdownMenuItem onClick={() => window.open(text(t["comprovante"]), "_blank", "noopener")}><Paperclip className="h-4 w-4" /> Ver comprovante</DropdownMenuItem>
