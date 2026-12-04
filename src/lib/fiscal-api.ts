@@ -2,7 +2,7 @@ import { supabase } from '@/integrations/supabase/client';
 import type { Row } from '@/lib/row';
 export async function fiscalRpc<T = Row[]>(nome: string, args: Record<string, unknown>): Promise<T> {
  const {data,error} = await (supabase.rpc as any)(nome,args);
- if(error) throw new Error(/schema cache|does not exist|Could not find/i.test(error.message) ? 'Instale o SQL de Notas por Contas a Receber antes de continuar.' : error.message);
+ if(error) throw new Error(/Could not find the function|schema cache/i.test(error.message) && error.message.includes(nome) ? 'Instale o SQL de Notas por Contas a Receber antes de continuar.' : error.message);
  return data as T;
 }
 export async function acaoFiscal(acao: string,id: string,empresaId: string,motivo: string|null = null) {
