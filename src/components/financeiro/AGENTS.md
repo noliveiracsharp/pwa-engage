@@ -8,3 +8,4 @@
 - Fiscal creation uses company-authorized RPCs and a shared origin dialog; receivable amounts come from saved allocation, never full Offer prices, and manual/automatic NFS-e share a stable provider reference to prevent double issuance.
 - Focus NFe keeps one token per environment (cobranca_segredos.fiscal_token_homologacao/_producao); a DB trigger mirrors the active régua environment into fiscal_token, so emission functions stay unchanged.
 - Fiscal changes use invalidarFiscal for notes, receivable badges and origin caches to prevent stale drafts; emission uses a browser-session singleton with serial sending, bounded status polling, signout reset and no automatic retry of uncertain sends, so navigation does not interrupt work but browser closure can.
+- Receivables flagged `nao_emitir_nf` never get notes: batch emission filters them (and titles with legacy note numbers) via elegiveisNota, and a BEFORE INSERT trigger on notas_fiscais blocks every other path.

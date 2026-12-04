@@ -24,3 +24,21 @@ export function rotulosFiscais(t: Row): string[] {
   if (t["nfse_numero"] || t["nfse_rps"]) out.push([t["nfse_numero"] ? `NFS-e: ${String(t["nfse_numero"])}` : "", t["nfse_rps"] ? `RPS: ${String(t["nfse_rps"])}` : ""].filter(Boolean).join(" / "));
   return out;
 }
+
+/** Título que o usuário marcou como "Não emitir nota fiscal". */
+export const semNotaFiscal = (t: Row): boolean => t["nao_emitir_nf"] === true;
+
+/** Já tem nota registrada (sistema antigo ou nota emitida/rascunho na régua). */
+export const temNotaRegistrada = (t: Row): boolean =>
+  !!(t["nfe_numero"] || t["nfse_numero"] || t["nota_numero"] || t["nota_ref"]);
+
+/** Separa a seleção do lote: só vão para emissão os títulos sem flag e sem nota registrada. */
+export function elegiveisNota(titulos: Row[]): { elegiveis: Row[]; semNf: number; jaEmitidas: number } {
+  let semNf = 0; let jaEmitidas = 0; const elegiveis: Row[] = [];
+  for (const t of titulos) {
+    if (semNotaFiscal(t)) semNf++;
+    else if (temNotaRegistrada(t)) jaEmitidas++;
+    else elegiveis.push(t);
+  }
+  return { elegiveis, semNf, jaEmitidas };
+}

@@ -126,7 +126,7 @@ import { Bar, CartesianGrid, ComposedChart, Line, XAxis, YAxis } from "recharts"
 import { ChartContainer, ChartLegend, ChartLegendContent, ChartTooltip, ChartTooltipContent, type ChartConfig } from "@/components/ui/chart";
 import { confirmar, perguntar } from "@/components/layout/DialogoGlobal";
 import { OfertaConsultaSheet, VincularOfertaDialog, ofertaDoTitulo } from "@/components/financeiro/OfertaVinculo";
-import { camposFiscais, rotulosFiscais } from "@/lib/titulo-fiscal";
+import { camposFiscais, rotulosFiscais, elegiveisNota, semNotaFiscal } from "@/lib/titulo-fiscal";
 import { RateioTitulo, type RateioApi } from "@/components/financeiro/RateioTitulo";
 import { ItensChip, ItensTituloDialog, useItensPorTitulo } from "@/components/financeiro/ItensTituloResumo";
 import { ApoioCrud } from "@/components/itens/ApoioCrud";
@@ -598,6 +598,19 @@ function Titulos({ tipo, perms }: { tipo: TipoTitulo; perms: Perms }) {
   const abertosSel = selecionados.filter((t) => ["aberto", "atrasado", "agendado", "parcial"].includes(sit(t)));
   const pagosSel = selecionados.filter((t) => sit(t) === "pago" || sit(t) === "parcial");
   const reajustaveisSel = selecionados.filter((t) => sit(t) !== "pago" && sit(t) !== "cancelado");
+  const gerarNotasLote = () => {
+    const { elegiveis, semNf, jaEmitidas } = elegiveisNota(selecionados);
+    const pulados = [semNf ? `${semNf} marcado(s) "Não emitir nota fiscal"` : "", jaEmitidas ? `${jaEmitidas} já com nota` : ""].filter(Boolean).join(" e ");
+    if (!elegiveis.length) return void toast.info(`Nenhum título para emitir${pulados ? `: ${pulados}` : ""}.`);
+    if (pulados) toast.info(`Ignorados: ${pulados}.`);
+    setNotasGerar(elegiveis);
+  };
+  const marcarSemNf = async (valor: boolean) => {
+    const ids = selecionados.map((t) => text(rowId(t)));
+    const { error } = await supabase.from("financeiro_titulos").update({ nao_emitir_nf: valor } as never).in("id", ids);
+    if (error) return void toast.error(/nao_emitir_nf/.test(error.message) ? "Rode o script conectcon-titulo-nao-emitir-nf.sql no Supabase." : erroFinanceiro(error));
+    toast.success(`${ids.length} título(s) ${valor ? "marcado(s) como Não emitir nota fiscal" : "liberado(s) para nota fiscal"}.`); invalidar();
+  };
   const estornarLote = async () => {
     if (!pagosSel.length) return void toast.error("Nenhum título baixado na seleção.");
     if (!await confirmar(`Estornar a baixa de ${pagosSel.length} título(s)?`)) return;
@@ -691,6 +704,7 @@ function Titulos({ tipo, perms }: { tipo: TipoTitulo; perms: Perms }) {
             <FileText className="h-3.5 w-3.5" /> Oferta #{numOferta(ofertaDoTitulo(t)) || "…"}
           </button>
         ) : null}
+        {!t["__fatura"] && semNotaFiscal(t) ? <span className="bg-muted text-muted-foreground w-fit rounded px-1.5 py-0.5 text-[10px] font-semibold">Sem NF</span> : null}
         {!t["__fatura"] && (t["nfe_numero"] || t["nfse_numero"] || t["nfse_rps"]) ? (
           <div className="flex flex-wrap gap-1">
             {rotulosFiscais(t).map((r) => <span key={r} className="bg-muted text-muted-foreground rounded px-1.5 py-0.5 text-[10px] font-semibold">{r}</span>)}
@@ -762,7 +776,7 @@ function Titulos({ tipo, perms }: { tipo: TipoTitulo; perms: Perms }) {
         {tipo === "receber" && perms.canUpdate && (
           <DropdownMenuItem onClick={() => setVincOferta(t)}><FileText className="h-4 w-4" /> {ofertaDoTitulo(t) ? "Trocar Oferta de referência" : "Gerar / vincular Oferta"}</DropdownMenuItem>
         )}
-        {tipo === "receber" && permsFiscal.canCreate && <DropdownMenuItem onClick={() => setNotasGerar([t])}><FileText className="h-4 w-4" />Emitir nota fiscal</DropdownMenuItem>}
+        {tipo === "receber" && permsFiscal.canCreate && !semNotaFiscal(t) && <DropdownMenuItem onClick={() => setNotasGerar([t])}><FileText className="h-4 w-4" />Emitir nota fiscal</DropdownMenuItem>}
         <DropdownMenuItem onClick={() => setRecibo(t)}><Receipt className="h-4 w-4" /> Emitir recibo</DropdownMenuItem>
         {t["comprovante"] ? (
           <DropdownMenuItem onClick={() => window.open(text(t["comprovante"]), "_blank", "noopener")}><Paperclip className="h-4 w-4" /> Ver comprovante</DropdownMenuItem>
@@ -844,7 +858,11 @@ function Titulos({ tipo, perms }: { tipo: TipoTitulo; perms: Perms }) {
           {selecionados.length > 0 && (
             <div className="flex flex-wrap gap-2">
               <Button variant="outline" size="sm" onClick={() => setSel(new Set())}>Desmarcar</Button>
-              {tipo === "receber" && permsFiscal.canCreate && <Button variant="outline" size="sm" onClick={() => setNotasGerar(selecionados)}><FileText className="h-4 w-4" />Gerar notas fiscais</Button>}
+              {tipo === "receber" && permsFiscal.canCreate && <Button variant="outline" size="sm" onClick={gerarNotasLote}><FileText className="h-4 w-4" />Gerar notas fiscais</Button>}
+              {tipo === "receber" && perms.canUpdate && <>
+                <Button variant="outline" size="sm" onClick={() => void marcarSemNf(true)}>Não emitir NF</Button>
+                <Button variant="outline" size="sm" onClick={() => void marcarSemNf(false)}>Liberar NF</Button>
+              </>}
               {perms.canUpdate && <>
                 <Button variant="outline" size="sm" disabled={!abertosSel.length} onClick={() => abrirLote("pagar", abertosSel)}><CheckCircle2 className="mr-1 h-4 w-4" />{tipo === "receber" ? "Registrar recebimento" : "Registrar pagamento"} ({abertosSel.length})</Button>
                 <Button variant="outline" size="sm" disabled={!abertosSel.length} onClick={() => abrirLote("agendar", abertosSel)}><CalendarClock className="mr-1 h-4 w-4" />Agendar ({abertosSel.length})</Button>
@@ -1207,6 +1225,7 @@ function TituloSheet({ tipo, registro, modelo, presetCartao, parceiros, cartoes,
     nfe_valor: registro?.["nfe_valor"] != null ? moedaDeNumero(num(registro["nfe_valor"])) : "",
     nfse_numero: text(registro?.["nfse_numero"]), nfse_rps: text(registro?.["nfse_rps"]),
     nfse_valor: registro?.["nfse_valor"] != null ? moedaDeNumero(num(registro["nfse_valor"])) : "",
+    nao_emitir_nf: registro?.["nao_emitir_nf"] === true,
     ja_pago: false,
     pago_em: registro ? text(registro["pago_em"]).slice(0, 10) : "",
     valor_pago: registro && registro["valor_pago"] != null ? moedaDeNumero(num(registro["valor_pago"])) : "",
@@ -1490,7 +1509,8 @@ function TituloSheet({ tipo, registro, modelo, presetCartao, parceiros, cartoes,
         codigo_referencia: v.codigo_referencia.trim() || null, conta_bancaria_id: v.conta_bancaria_id || null,
         nsu: v.nsu.trim() || null, ...(v.forma_pagamento ? { forma_pagamento: v.forma_pagamento } : {}),
         ...(registro && text(registro["cartao_id"]) && v.data_compra ? { data_compra: v.data_compra } : {}),
-        ...camposFiscais(v, registro) };
+        ...camposFiscais(v, registro),
+        ...(v.nao_emitir_nf || registro?.["nao_emitir_nf"] === true ? { nao_emitir_nf: v.nao_emitir_nf } : {}) };
       // Compra no cartão: mudar a data da compra recalcula em qual fatura ela cai.
       const diasCartao = cartaoReg && cartaoReg["dia_fechamento"] && cartaoReg["dia_vencimento"] ? { f: num(cartaoReg["dia_fechamento"]), v: num(cartaoReg["dia_vencimento"]) } : null;
       if (registro && diasCartao && !temSerie && v.data_compra && v.data_compra !== text(registro["data_compra"]).slice(0, 10)) {
@@ -1741,6 +1761,10 @@ function TituloSheet({ tipo, registro, modelo, presetCartao, parceiros, cartoes,
                 <p className="text-sm font-semibold">Documentos fiscais</p>
                 <p className="text-muted-foreground text-xs">Um único boleto pode ter NF-e (produtos) e NFS-e (serviços) separadas.</p>
               </div>
+              <label className="flex items-center gap-2 text-sm">
+                <Switch checked={v.nao_emitir_nf} disabled={readOnly} onCheckedChange={(x) => setV({ ...v, nao_emitir_nf: x })} />
+                Não emitir nota fiscal
+              </label>
               <div className="grid gap-3 sm:grid-cols-3">
                 <div className="space-y-1"><Label>NF-e (produtos) nº</Label>
                   <Input value={v.nfe_numero} disabled={readOnly} placeholder="Opcional" onChange={(e) => setV({ ...v, nfe_numero: e.target.value })} /></div>
