@@ -84,6 +84,9 @@ async function corpoNfsen(n: Any, emp: Any, p: Any, fc: Any) {
     email_tomador: p.email || undefined,
     // NT 009 (SEFIN): <indDest> obrigatório antes de <serv>; 0 = destinatário é o próprio tomador.
     indicador_destinatario: 0,
+    // SPED exige <totTrib>; ME/EPP: regApTribSN=1 e pTotTribSN (percentual aproximado).
+    regime_tributario_simples_nacional: 1,
+    percentual_total_tributos_simples_nacional: Number(fc.percentual_tributos_sn ?? fc.aliquota ?? 0) || 2,
     codigo_municipio_prestacao: mun,
     codigo_tributacao_nacional_iss: lc,
     descricao_servico: n.discriminacao || (n.itens ?? []).map((i: Any) => `${i.quantidade} x ${i.descricao}`).join("; ") || "Serviços prestados",
