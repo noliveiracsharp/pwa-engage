@@ -49,7 +49,9 @@ export function ReguaCobranca({ canEdit }: { canEdit: boolean }) {
   const [empresaId, setEmpresaId] = useState<string | null>(null);
   const [segredos, setSegredos] = useState({ tem_smtp: false, tem_fiscal: false });
   const [senha, setSenha] = useState("");
-  const [token, setToken] = useState("");
+  const [tokenHom, setTokenHom] = useState("");
+  const [tokenProd, setTokenProd] = useState("");
+  const [tokens, setTokens] = useState({ homologacao: false, producao: false });
   const [salvando, setSalvando] = useState(false);
   const [rodando, setRodando] = useState(false);
   const [semScript, setSemScript] = useState(false);
@@ -78,6 +80,8 @@ export function ReguaCobranca({ canEdit }: { canEdit: boolean }) {
       setCfg({ ...PADRAO, ...((data as unknown as Partial<Cfg>) ?? {}) });
       const { data: s } = await supabase.rpc("cobranca_segredos_resumo" as never);
       if (s) setSegredos(s as never);
+      const { data: tk } = await supabase.rpc("cobranca_tokens_fiscais_resumo" as never);
+      if (tk) setTokens(tk as never);
     })();
   }, []);
 
@@ -96,10 +100,10 @@ export function ReguaCobranca({ canEdit }: { canEdit: boolean }) {
     const { atualizado_em: _a, ultima_execucao: _u, ...resto } = cfg;
     const etapasOrd = [...etapas].sort((a, b) => a.dias - b.dias);
     const { error } = await supabase.from("cobranca_regua" as never).upsert({ ...resto, etapas: etapasOrd, empresa_id: empresaId, atualizado_em: new Date().toISOString() } as never);
-    if (!error && (senha || token)) {
-      const r = await supabase.rpc("cobranca_salvar_segredos" as never, { p_smtp_senha: "", p_fiscal_token: token } as never);
-      if (r.error) { setSalvando(false); toast.error("Configuração salva, mas a senha/token não foi gravada."); return; }
-      setSegredos((s) => ({ tem_smtp: s.tem_smtp || !!senha, tem_fiscal: s.tem_fiscal || !!token })); setSenha(""); setToken("");
+    if (!error && (tokenHom || tokenProd)) {
+      const r = await supabase.rpc("cobranca_salvar_tokens_fiscais" as never, { p_homologacao: tokenHom, p_producao: tokenProd } as never);
+      if (r.error) { setSalvando(false); toast.error("Configuração salva, mas os tokens não foram gravados. Rode o script de tokens fiscais no banco."); return; }
+      setTokens((t) => ({ homologacao: t.homologacao || !!tokenHom, producao: t.producao || !!tokenProd })); setTokenHom(""); setTokenProd("");
     }
     setSalvando(false);
     if (error) { toast.error("Não foi possível salvar a régua."); return; }
@@ -228,14 +232,16 @@ export function ReguaCobranca({ canEdit }: { canEdit: boolean }) {
                 </SelectContent>
               </Select>
             </div>
-            <div className="space-y-1">
-              <Label>Ambiente</Label>
-              <Select value={cfg.fiscal_ambiente} onValueChange={(v) => set("fiscal_ambiente", v)}>
-                <SelectTrigger><SelectValue /></SelectTrigger>
-                <SelectContent><SelectItem value="homologacao">Homologação (teste)</SelectItem><SelectItem value="producao">Produção</SelectItem></SelectContent>
-              </Select>
+            <div className="space-y-2">
+              <Label>Ambiente ativo</Label>
+              <div className="flex items-center gap-3 rounded-md border px-3 py-2">
+                <Switch id="amb-prod" checked={cfg.fiscal_ambiente === "producao"} onCheckedChange={(v) => set("fiscal_ambiente", v ? "producao" : "homologacao")} />
+                <label htmlFor="amb-prod" className="text-sm">{cfg.fiscal_ambiente === "producao" ? "Produção — notas reais" : "Homologação — notas de teste"}</label>
+              </div>
+              {cfg.fiscal_ambiente === "producao" ? !tokens.producao && !tokenProd && <p className="text-destructive text-xs">Cadastre o token de Produção.</p> : !tokens.homologacao && !tokenHom && <p className="text-destructive text-xs">Cadastre o token de Homologação.</p>}
             </div>
-            <div className="space-y-1 sm:col-span-2"><Label>Token do Focus NFe {segredos.tem_fiscal && <Badge variant="secondary" className="ml-1">cadastrado</Badge>}</Label><Input type="password" placeholder={segredos.tem_fiscal ? "•••••• (deixe em branco para manter)" : "Cole o token"} value={token} onChange={(e) => setToken(e.target.value)} /></div>
+            <div className="space-y-1"><Label>Token de Homologação {tokens.homologacao && <Badge variant="secondary" className="ml-1">cadastrado</Badge>}{cfg.fiscal_ambiente !== "producao" && <Badge className="ml-1">ativo</Badge>}</Label><Input type="password" autoComplete="off" placeholder={tokens.homologacao ? "•••••• (deixe em branco para manter)" : "Cole o token de homologação"} value={tokenHom} onChange={(e) => setTokenHom(e.target.value)} /></div>
+            <div className="space-y-1"><Label>Token de Produção {tokens.producao && <Badge variant="secondary" className="ml-1">cadastrado</Badge>}{cfg.fiscal_ambiente === "producao" && <Badge className="ml-1">ativo</Badge>}</Label><Input type="password" autoComplete="off" placeholder={tokens.producao ? "•••••• (deixe em branco para manter)" : "Cole o token de produção"} value={tokenProd} onChange={(e) => setTokenProd(e.target.value)} /></div>
             <div className="space-y-1"><Label>Inscrição municipal</Label><Input value={text(cfg.fiscal_config?.inscricao_municipal)} onChange={(e) => setFc("inscricao_municipal", e.target.value)} /></div>
             <div className="space-y-1"><Label>Código IBGE do município</Label><Input value={text(cfg.fiscal_config?.codigo_municipio)} onChange={(e) => setFc("codigo_municipio", e.target.value)} /></div>
             <div className="space-y-1"><Label>Item da lista de serviço (LC 116)</Label><Input placeholder="ex.: 01.07" value={text(cfg.fiscal_config?.item_lista_servico)} onChange={(e) => setFc("item_lista_servico", e.target.value)} /></div>

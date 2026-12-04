@@ -6,3 +6,4 @@
 - Contas a Pagar groups card titles by titular card (cartao_titular_id), since additional/virtual cards share one debit.
 
 - Fiscal creation uses company-authorized RPCs and a shared origin dialog; receivable amounts come from saved allocation, never full Offer prices, and manual/automatic NFS-e share a stable provider reference to prevent double issuance.
+- Focus NFe keeps one token per environment (cobranca_segredos.fiscal_token_homologacao/_producao); a DB trigger mirrors the active régua environment into fiscal_token, so emission functions stay unchanged.
