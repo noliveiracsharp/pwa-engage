@@ -27,6 +27,7 @@ import { situacaoAtivada } from "@/lib/oferta-ativacao";
 import { executarHandoff } from "@/lib/kanban-handoff";
 import { OfertaKanbanSheet } from "@/components/kanban/OfertaKanbanSheet";
 import { LeadKanbanSheet } from "@/components/kanban/LeadKanbanSheet";
+import { NovoLeadKanban } from "@/components/kanban/NovoLeadKanban";
 import { temperaturaEfetiva, opcoesQuadro, valorOferta } from "@/lib/temperatura";
 import { Checkbox } from "@/components/ui/checkbox";
 import {
@@ -638,6 +639,9 @@ function KanbanPage() {
             >
               <Settings2 className="h-4 w-4" />
             </Button>
+          )}
+          {kanbanId && (
+            <NovoLeadKanban onCriarOferta={(id) => { setClienteNovaOferta(id); setOfertaAberta({}); }} />
           )}
           {(isMaster || kanbanPerms.canCreate) && (
             <Button

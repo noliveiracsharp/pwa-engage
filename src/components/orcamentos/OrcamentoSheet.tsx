@@ -2,7 +2,6 @@ import { CrmClientePainel } from "@/components/crm/CrmClientePainel";
 import { useIdioma } from "@/lib/i18n";
 import { tx } from "@/lib/i18n-termos";
 import { nomeItemCompleto } from "@/lib/item-nome";
-import { PessoaCampos } from "@/components/pessoas/PessoaCampos";
 import { NovoParceiroRapido } from "@/components/parceiros/NovoParceiroRapido";
 import { VersoesOferta } from "@/components/orcamentos/VersoesOferta";
 import type { Snapshot } from "@/lib/oferta-versoes";
@@ -1146,11 +1145,6 @@ export function OrcamentoSheet({
                   <Input value={h.motivo_perda_obs} disabled={Boolean(readOnly)} placeholder={tx("Detalhes (ex.: concorrente)")}
                     onChange={(e) => patchHeader({ motivo_perda_obs: e.target.value })} />
                 </div>
-              </div>
-            )}
-            {record && (
-              <div className="min-w-0 space-y-1.5 sm:col-span-2 rounded-lg border p-4">
-                <PessoaCampos pessoaId={recordId} templates={["ofertas"]} tabela="orcamentos_camposperson" fk="orcamento_id" titulo="Campos personalizados da Oferta" />
               </div>
             )}
           </div>
