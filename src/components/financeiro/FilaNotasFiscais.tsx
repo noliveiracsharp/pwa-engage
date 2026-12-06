@@ -10,7 +10,7 @@ import { confirmar } from '@/components/layout/DialogoGlobal';
 import type { EstadoFiscal, ItemFiscal } from '@/lib/fiscal-fila-motor';
 import { fiscalRpc } from '@/lib/fiscal-api';
 import { DocumentosNotaFiscal } from './DocumentosNotaFiscal';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 
 const rotulos: Record<EstadoFiscal, string> = { fila: 'Na fila', enviando: 'Enviando', processando: 'Aguardando autorização', autorizada: 'Autorizada', erro: 'Rejeitada', aguardando: 'Verificar status', cancelada: 'Retirada da fila' };
 
@@ -70,7 +70,7 @@ export function FilaNotasFiscais() {
           return <li key={`${n.empresaId}:${n.id}`} className="space-y-1 border-b px-3 py-2 text-xs last:border-0">
             <div className="flex flex-wrap items-center gap-2"><span className="min-w-0 basis-full break-words font-medium">{n.rotulo}</span><span className="mr-auto text-muted-foreground">{rotulos[n.estado]}</span>
               {n.estado === 'aguardando' && <Button variant="ghost" size="icon" aria-label="Consultar nota sem reenviar" onClick={() => filaFiscal.consultar(n)}><RefreshCw /></Button>}
-              {['aguardando', 'erro'].includes(n.estado) && <Tooltip><TooltipTrigger asChild><Button variant="ghost" size="icon" aria-label="Tentar emitir novamente" onClick={() => void tentar(n)}><Send /></Button></TooltipTrigger><TooltipContent>Tentar emitir novamente</TooltipContent></Tooltip>}
+              {['aguardando', 'erro'].includes(n.estado) && <TooltipProvider delayDuration={200}><Tooltip><TooltipTrigger asChild><Button variant="ghost" size="icon" aria-label="Tentar emitir novamente" onClick={() => void tentar(n)}><Send /></Button></TooltipTrigger><TooltipContent>Tentar emitir novamente</TooltipContent></Tooltip></TooltipProvider>}
               {nota && <DocumentosNotaFiscal nota={nota} />}
               {n.estado === 'aguardando' && <Button variant="ghost" size="icon" aria-label="Encerrar acompanhamento da nota" onClick={() => void dispensar(n)}><X /></Button>}
             </div>

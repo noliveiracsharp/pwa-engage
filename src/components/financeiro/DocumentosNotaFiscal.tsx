@@ -1,7 +1,7 @@
 import { Eye, FileCode2 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { abrirArquivo } from '@/components/layout/VisualizadorArquivo';
 import { documentosFiscal } from '@/lib/fiscal-documentos';
 import type { Row } from '@/lib/row';
@@ -20,6 +20,6 @@ export function DocumentosNotaFiscal({ nota, menu = false }: { nota: Row; menu?:
     const Icone = tipo === 'pdf' ? Eye : FileCode2;
     return menu
       ? <DropdownMenuItem key={tipo} onClick={() => abrirDocumentoNota(nota, tipo)}><Icone className="h-4 w-4" />{label}{nota['numero'] ? ` #${nota['numero']}` : ''}</DropdownMenuItem>
-      : <Tooltip key={tipo}><TooltipTrigger asChild><Button variant="ghost" size="icon" aria-label={label} onClick={() => abrirDocumentoNota(nota, tipo)}><Icone /></Button></TooltipTrigger><TooltipContent>{label}</TooltipContent></Tooltip>;
+      : <TooltipProvider key={tipo} delayDuration={200}><Tooltip><TooltipTrigger asChild><Button variant="ghost" size="icon" aria-label={label} onClick={() => abrirDocumentoNota(nota, tipo)}><Icone /></Button></TooltipTrigger><TooltipContent>{label}</TooltipContent></Tooltip></TooltipProvider>;
   })}</>;
 }
