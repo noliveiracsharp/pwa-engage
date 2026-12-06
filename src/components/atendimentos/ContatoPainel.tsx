@@ -3,7 +3,7 @@ import { etiquetasDoQuadro } from "@/lib/etiquetas";
 import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Plus, Tag, X, Pencil, ArrowRightLeft } from "lucide-react";
+import { Plus, Tag, X, Pencil, ArrowRightLeft, UserPlus } from "lucide-react";
 import { perguntar } from "@/components/layout/DialogoGlobal";
 import { supabase } from "@/integrations/supabase/client";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -20,6 +20,9 @@ import { filterPayload, useCols } from "@/lib/projetos";
 import { usePesquisaSatisfacao } from "./Pesquisa";
 import { ChecklistsPainel } from "./ChecklistRespostas";
 import { useAuth } from "@/hooks/useAuth";
+import { useTableRows } from "@/lib/crud";
+import { useAudit } from "@/lib/audit";
+import { clientePorTelefone } from "@/lib/lead-cliente";
 
 type Props = {
   atendimento: Row;
@@ -151,6 +154,20 @@ export function ContatoPainel({ atendimento, pessoa, usuarios, participantes, et
     void qc.invalidateQueries({ queryKey: ["table", "atendimentos"] });
     toast.success(`Transferido para ${para}.`);
   }
+  const { data: parceiros = [] } = useTableRows("parceiros");
+  const { stamp } = useAudit();
+  const clienteVinculado = clientePorTelefone(parceiros, telefonePessoa(pessoa));
+  /** Lead para o comercial: garante o cadastro em Clientes (por telefone) e move o chamado ao funil. */
+  async function enviarComercial(kbId: string) {
+    if (!clienteVinculado) {
+      const { error } = await supabase.from("parceiros")
+        .insert(stamp({ nome, telefone1: telefonePessoa(pessoa) || null, email: text(pessoa?.["email"]) || null, is_cliente: true, status: true }, true) as never);
+      if (error) { toast.error(error.code === "23505" ? "Já existe um cliente com este documento." : error.message); return; }
+      await qc.invalidateQueries({ queryKey: ["table", "parceiros"] });
+      await notaInterna(`👤 Lead cadastrado em Clientes: ${nome}.`);
+    }
+    await transferirKanban(kbId);
+  }
   async function transferirKanban(kbId: string) {
     if (!kbId || kbId === text(pick(atendimento, A.kanban))) return;
     const destino = kanbansDestino.find((k) => text(rowId(k)) === kbId);
@@ -213,6 +230,29 @@ export function ContatoPainel({ atendimento, pessoa, usuarios, participantes, et
             <p className="text-xs font-medium uppercase text-muted-foreground">Observações</p>
             <Textarea value={obs} rows={3} onChange={(e) => setObs(e.target.value)} onBlur={() => obs !== text(pessoa[obsCol]) && salvarPessoa({ [obsCol]: obs })} />
           </div>
+        )}
+
+        {pessoa && (
+          <section className="space-y-2 rounded-lg border p-3">
+            <p className="text-xs font-medium uppercase text-muted-foreground">Funil comercial</p>
+            <p className="text-xs text-muted-foreground">
+              {clienteVinculado ? `Cliente: ${text(pick(clienteVinculado, ["nome", "razao_social"]))}` : "Ainda não está em Clientes; será cadastrado ao enviar."}
+            </p>
+            <Popover>
+              <PopoverTrigger asChild>
+                <Button size="sm" className="w-full"><UserPlus className="mr-1 h-3.5 w-3.5" /> Enviar ao comercial</Button>
+              </PopoverTrigger>
+              <PopoverContent className="max-h-80 w-64 overflow-y-auto p-1" align="end">
+                <p className="px-2 pb-1 pt-1.5 text-[11px] font-medium uppercase text-muted-foreground">Quadro de destino</p>
+                {kanbansDestino.filter((k) => text(rowId(k)) !== text(pick(atendimento, A.kanban)))
+                  .sort((a, b) => text(pick(a, ["nome", "descricao"])).localeCompare(text(pick(b, ["nome", "descricao"])), "pt-BR")).map((k) => (
+                  <button key={`com-${text(rowId(k))}`} type="button" className="block w-full rounded px-2 py-1.5 text-left text-sm hover:bg-accent" onClick={() => void enviarComercial(text(rowId(k)))}>
+                    {text(pick(k, ["nome", "descricao"]))}
+                  </button>
+                ))}
+              </PopoverContent>
+            </Popover>
+          </section>
         )}
 
         <section className="space-y-2">

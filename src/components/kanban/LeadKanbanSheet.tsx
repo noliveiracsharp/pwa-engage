@@ -12,13 +12,7 @@ import { rowId } from "@/lib/crud";
 import { formatPhoneDisplay } from "@/lib/input-masks";
 import type { Row } from "@/lib/row";
 import { cn } from "@/lib/utils";
-
-const digitos = (v: unknown) => String(v ?? "").replace(/\D/g, "");
-/** Compara pelos últimos 8 dígitos (ignora DDI/DDD e o 9º dígito). */
-const mesmoTelefone = (a: unknown, b: unknown) => {
-  const x = digitos(a), y = digitos(b);
-  return x.length >= 8 && y.length >= 8 && x.slice(-8) === y.slice(-8);
-};
+import { clientePorTelefone } from "@/lib/lead-cliente";
 
 /** Painel único do negócio para cartões de atendimento (Lead/Qualificação): resumo, CRM do cliente, conversa e criação da Oferta. */
 export function LeadKanbanSheet({
@@ -38,9 +32,7 @@ export function LeadKanbanSheet({
 
   const cliente = useMemo(() => {
     if (clienteCriadoId) return parceiros.find((p) => String(rowId(p)) === clienteCriadoId) ?? { id: clienteCriadoId, nome };
-    if (!telefone) return null;
-    return parceiros.find((p) => p["is_cliente"] === true &&
-      [p["telefone1"], p["telefone2"], p["telefone"], p["celular"]].some((t) => mesmoTelefone(t, telefone))) ?? null;
+    return clientePorTelefone(parceiros, telefone);
   }, [parceiros, telefone, clienteCriadoId, nome]);
   const clienteId = cliente ? String(rowId(cliente) ?? cliente["id"]) : "";
 
