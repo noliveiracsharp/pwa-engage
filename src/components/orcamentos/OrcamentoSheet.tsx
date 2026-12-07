@@ -85,7 +85,7 @@ import {
   type Situacao,
 } from "@/lib/orcamentos";
 import { pick, type Row } from "@/lib/row";
-import { addMonthsISO, seloEnvio } from "@/lib/orcamentos";
+import { addMonthsISO, seloEnvio, seloAssinatura } from "@/lib/orcamentos";
 import { useQuery } from "@tanstack/react-query";
 import { etapasDoKanban, kanbanDoModuloOrcamentos } from "@/lib/orcamento-kanban";
 import { cn } from "@/lib/utils";
@@ -820,6 +820,7 @@ export function OrcamentoSheet({
             {record ? `Oferta ${numero || ""}`.trim() : "Nova oferta"}
             {record && <SituacaoBadge value={etapaAtual?.descricao ?? h.situacao} cor={etapaAtual?.cor} />}
             {seloEnvio(record) && <span className="rounded-full bg-success/15 px-2 py-0.5 text-xs font-medium text-success">{seloEnvio(record)}</span>}
+            {seloAssinatura(record) && <span className="rounded-full bg-success px-2 py-0.5 text-xs font-semibold text-success-foreground">{seloAssinatura(record)}</span>}
             {record && recordId && (
               <VersoesOferta
                 orcamentoId={recordId}

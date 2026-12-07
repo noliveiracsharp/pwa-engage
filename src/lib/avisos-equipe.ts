@@ -116,3 +116,37 @@ export function useAvisosAtivacao(usuarioId: unknown) {
     return () => { parado = true; clearInterval(t); };
   }, [usuarioId]);
 }
+
+/**
+ * Avisa o vendedor (sininho + WhatsApp) quando o cliente assina a Oferta pelo link público.
+ * A marcação assinatura_avisada_em funciona como trava: só quem conseguir gravá-la dispara o aviso.
+ */
+export function useAvisosAssinatura(usuarioId: unknown) {
+  useEffect(() => {
+    const uid = String(usuarioId ?? "");
+    if (!uid || typeof window === "undefined") return;
+    let parado = false;
+    const checar = async () => {
+      const { data, error } = await supabase.from("orcamentos" as never)
+        .select("id, numero, empresa_id, usuario_id, assinado_em, assinado_nome")
+        .eq("usuario_id", uid as never).not("assinado_em", "is", null).is("assinatura_avisada_em", null).limit(20);
+      if (parado || error || !data) return;
+      for (const o of data as Row[]) {
+        const { data: trava } = await supabase.from("orcamentos" as never)
+          .update({ assinatura_avisada_em: new Date().toISOString() } as never)
+          .eq("id", o["id"] as never).is("assinatura_avisada_em", null).select("id");
+        if (!trava || !(trava as Row[]).length) continue;
+        const quando = new Date(String(o["assinado_em"])).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
+        await notificarEquipe({
+          empresaId: o["empresa_id"], autorId: null, usuarioIds: [uid],
+          titulo: `Oferta ${text(o["numero"])} assinada!`,
+          texto: `Assinada eletronicamente por ${text(o["assinado_nome"]) || "o cliente"} em ${quando}. Siga com a Ativação.`,
+          link: "/orcamentos",
+        });
+      }
+    };
+    void checar();
+    const t = setInterval(() => void checar(), 60 * 1000);
+    return () => { parado = true; clearInterval(t); };
+  }, [usuarioId]);
+}

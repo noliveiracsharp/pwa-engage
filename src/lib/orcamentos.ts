@@ -714,3 +714,14 @@ export function seloEnvio(o: Row | null | undefined): string | null {
   const leitura = v && !isNaN(v.getTime()) ? ` • Aberta ${hm(v)}` : "";
   return `Enviada ${hm(d)}${canal ? ` via ${canal}` : ""}${leitura}`;
 }
+
+/** Texto do selo "Assinada" (data/hora e signatário), ou null se a Oferta não foi assinada. */
+export function seloAssinatura(o: Row | null | undefined): string | null {
+  const em = o?.["assinado_em"];
+  if (!em) return null;
+  const d = new Date(String(em));
+  if (isNaN(d.getTime())) return null;
+  const nome = String(o?.["assinado_nome"] ?? "").trim();
+  const hm = `${d.toLocaleDateString("pt-BR")} ${d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })}`;
+  return `Assinada ${hm}${nome ? ` por ${nome}` : ""}`;
+}

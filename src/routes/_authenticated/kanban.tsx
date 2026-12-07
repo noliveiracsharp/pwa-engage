@@ -815,6 +815,11 @@ function KanbanPage() {
                         >
                           <FileText className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
                           <div className="min-w-0 flex-1 space-y-1">
+                            {!!card["assinado_em"] && (
+                              <span className="inline-flex rounded-full bg-success px-2 py-0.5 text-[11px] font-semibold text-success-foreground">
+                                Assinada {new Date(String(card["assinado_em"])).toLocaleDateString("pt-BR")}
+                              </span>
+                            )}
                             {camposCard.map((c) => (
                               <p key={c.key} className="truncate text-xs text-foreground">
                                 <span className="text-muted-foreground">{c.label}: </span>

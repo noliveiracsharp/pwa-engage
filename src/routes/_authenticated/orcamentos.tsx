@@ -39,7 +39,7 @@ import { rowId, useDeleteRecord, useTableRows } from "@/lib/crud";
 import { useFinanceiroRpc } from "@/lib/financeiro-rpc";
 import { useAudit } from "@/lib/audit";
 import { matchesAny } from "@/lib/input-masks";
-import { daysUntil, formatBRL, formatDate, situacaoMeta, situacaoOf, SITUACOES, yearOf, seloEnvio } from "@/lib/orcamentos";
+import { daysUntil, formatBRL, formatDate, situacaoMeta, situacaoOf, SITUACOES, yearOf, seloEnvio, seloAssinatura } from "@/lib/orcamentos";
 import { pick, type Row } from "@/lib/row";
 import { cn } from "@/lib/utils";
 import { iniciais } from "@/components/projetos/ResponsaveisPicker";
@@ -319,6 +319,11 @@ function OrcamentosPage() {
             <span className="font-medium text-primary">Rev. {Math.max(1, Number(r["versao_atual"] ?? 1) || 1)} vigente</span>
           </div>
           {seloEnvio(r) && <div className="mt-0.5 text-xs font-medium text-success">{seloEnvio(r)}</div>}
+          {seloAssinatura(r) && (
+            <div className="mt-0.5 inline-flex items-center gap-1 rounded-full bg-success px-2 py-0.5 text-xs font-semibold text-success-foreground">
+              <FileSignature className="h-3 w-3" /> {seloAssinatura(r)}
+            </div>
+          )}
         </div>
       ),
     },
