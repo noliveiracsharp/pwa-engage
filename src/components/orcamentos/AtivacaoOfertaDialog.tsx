@@ -21,6 +21,7 @@ import { notificarEquipe } from "@/lib/avisos-equipe";
 import { proximoNumero } from "@/lib/laudos";
 import { COMPRA_MODOS, condicaoCompraFromValue, formatBRL, formatDate, num, parcelasFromValue, round2 } from "@/lib/orcamentos";
 import { tabelaLeitura } from "@/lib/procedures-lista";
+import { C, filterPayload, resolveCol, useCols } from "@/lib/projetos";
 
 type Props = {
   open: boolean;
@@ -53,6 +54,7 @@ export function AtivacaoOfertaDialog({ open, onOpenChange, oferta, cliente, empr
   const { data: usuarios = [] } = useTableRows("usuarios", open);
   const { data: parceiros = [] } = useTableRows("parceiros", open);
   const { data: catalogo = [] } = useTableRows("itens", open);
+  const { data: pCols } = useCols("projetos");
 
   const [gerarPedidos, setGerarPedidos] = useState(true);
   const [linhas, setLinhas] = useState<LinhaCompra[]>([]);
@@ -226,10 +228,13 @@ export function AtivacaoOfertaDialog({ open, onOpenChange, oferta, cliente, empr
       // 2) Projeto: direto no espaço escolhido ou na fila "Aguardando início".
       if (criarProjeto) {
         const naFila = espaco === FILA;
-        const base: Row = {
-          nome, parceiro_id: oferta["parceiro_id"] ?? null, gestor_id: gestora, espaco_id: naFila ? null : espaco,
+        const clienteId = (oferta["parceiro_id"] ?? oferta["parceiros_id"] ?? null) as string | null;
+        // Coluna do cliente varia entre bancos (parceiro_id, parceiros_id, cliente_id).
+        const colCliente = resolveCol(pCols, [], C.projeto.parceiro);
+        const base: Row = filterPayload({
+          nome, [colCliente]: clienteId, gestor_id: gestora, espaco_id: naFila ? null : espaco,
           empresa_id: emp, dt_inicio: new Date().toISOString().slice(0, 10), orcamento_id: id, aguardando_inicio: naFila,
-        };
+        }, pCols);
         let { error } = await supabase.from("projetos").insert(base as never);
         if (error && /aguardando_inicio|orcamento_id|dt_inicio|column/i.test(error.message)) {
           const { orcamento_id: _o, dt_inicio: _d, aguardando_inicio: _a, ...resto } = base;
