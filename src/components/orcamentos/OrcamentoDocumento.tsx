@@ -518,10 +518,10 @@ export function OrcamentoDocumento({ id, orcamento, linhas, empresa, cliente, ve
             </Bloco>
           )}
 
-          <footer className="orc-rodape">
+          {!semAceite && <footer className="orc-rodape">
             {empresaNome} · Oferta {numero} · Válida até{" "}
             {formatDate(orcamento["validade_orcamento"])}
-          </footer>
+          </footer>}
         </div>
   );
 }

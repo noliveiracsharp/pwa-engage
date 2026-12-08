@@ -626,7 +626,7 @@
 /* ------------------------------------------------------------------ */
 /* Proposta digital (montador, link público e impressão)               */
 /* ------------------------------------------------------------------ */
-.prop-doc { display: flex; flex-direction: column; gap: 24px; color: #13263f; }
+.prop-doc { max-width: 794px; margin: 0 auto; width: 100%; display: flex; flex-direction: column; gap: 24px; color: #13263f; }
 .prop-pagina { background: #fff; border-radius: 10px; box-shadow: 0 2px 18px rgb(15 30 60 / 0.08); padding: 48px 56px; min-height: 420px; }
 .prop-pagina-orc { padding: 0; overflow: hidden; }
 .prop-pagina { position: relative; }
@@ -697,7 +697,8 @@
   .orc-print-host .prop-img-sangria { width: 100%; margin: 0; }
   .orc-print-host .prop-pagina { box-shadow: none; border-radius: 0; min-height: 0; padding: 0 0 12px; break-after: page; }
   .orc-print-host .prop-capa { padding: 40px; min-height: 260mm; }
-  .orc-print-host .prop-pagina:not(.prop-pagina-orc):not(.prop-capa) { min-height: 265mm; display: flex; flex-direction: column; justify-content: space-between; }
+  .orc-print-host .prop-pagina:not(.prop-capa) { min-height: 0; display: block; }
+  .orc-print-host .prop-legal { break-inside: avoid; }
   .orc-print-host .prop-doc, .orc-print-host .prop-doc * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .orc-print-host .prop-certificado { break-inside: avoid; }
 }

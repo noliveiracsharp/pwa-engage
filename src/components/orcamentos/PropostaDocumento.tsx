@@ -103,7 +103,6 @@ export function PropostaDocumento({ id, blocos, ...ctx }: Props) {
           );
         return (
           <section key={b.id ?? b.tipo} className={`prop-pagina ${b.semMargem ? "prop-pagina-sem-margem" : ""}`}>
-            <div className="prop-limite-a4" aria-hidden="true"><span>Fim da folha A4 — continue em um novo bloco</span></div>
             <div>
               {!b.semMargem && (
                 <header className="prop-cabecalho">
