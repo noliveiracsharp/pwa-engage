@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
-import { createFileRoute, Link } from "@tanstack/react-router";
-import { ArrowLeft, Info, Loader2, Printer, RefreshCw } from "lucide-react";
+import { createFileRoute } from "@tanstack/react-router";
+import { Info, Loader2, Printer, RefreshCw } from "lucide-react";
 import { useFinanceiroRpc } from "@/lib/financeiro-rpc";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -118,7 +118,6 @@ function KpisPage() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div className="flex items-center gap-2">
-          <Button variant="ghost" size="icon" asChild><Link to="/relatorios" aria-label="Voltar"><ArrowLeft className="h-4 w-4" /></Link></Button>
           <h1 className="text-2xl font-bold text-foreground">Cockpit de KPIs</h1>
         </div>
         <div className="flex flex-wrap items-end gap-2">

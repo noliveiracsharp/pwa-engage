@@ -120,6 +120,7 @@ export const ROTAS_PERMISSAO_PROPRIA = [
   "/relatorios/comercial",
   "/relatorios/board",
   "/relatorios/kpis",
+  "/relatorios/cobertura",
   "/relatorios/dre-gerencial",
 ];
 

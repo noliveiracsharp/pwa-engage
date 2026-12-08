@@ -1,8 +1,8 @@
 import { abrirArquivo } from "@/components/layout/VisualizadorArquivo";
 import { useMemo, useState } from "react";
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft, Loader2, MessageSquare, Printer } from "lucide-react";
+import { Loader2, MessageSquare, Printer } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -107,7 +107,6 @@ function RelatorioAtendimentos() {
     <div className="space-y-4 p-4 sm:p-6">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2">
-          <Button variant="ghost" size="icon" asChild><Link to="/relatorios" aria-label="Voltar"><ArrowLeft className="h-4 w-4" /></Link></Button>
           <h1 className="text-2xl font-bold text-foreground">Relatório de Atendimentos</h1>
         </div>
         <Button onClick={() => setImprimir(true)}><Printer className="mr-1 h-4 w-4" /> Imprimir / PDF</Button>

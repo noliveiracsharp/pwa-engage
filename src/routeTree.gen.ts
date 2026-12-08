@@ -81,6 +81,7 @@ import { Route as AuthenticatedAtendimentosDashboardRouteImport } from './routes
 import { Route as AuthenticatedProjetosTemplatesRouteImport } from './routes/_authenticated/projetos_.templates'
 import { Route as AuthenticatedRelatoriosAtendimentosRouteImport } from './routes/_authenticated/relatorios_.atendimentos'
 import { Route as AuthenticatedRelatoriosBoardRouteImport } from './routes/_authenticated/relatorios_.board'
+import { Route as AuthenticatedRelatoriosCoberturaRouteImport } from './routes/_authenticated/relatorios_.cobertura'
 import { Route as AuthenticatedRelatoriosComercialRouteImport } from './routes/_authenticated/relatorios_.comercial'
 import { Route as AuthenticatedRelatoriosDreGerencialRouteImport } from './routes/_authenticated/relatorios_.dre-gerencial'
 import { Route as AuthenticatedRelatoriosDreOfertasRouteImport } from './routes/_authenticated/relatorios_.dre-ofertas'
@@ -471,6 +472,12 @@ const AuthenticatedRelatoriosBoardRoute =
     path: '/relatorios/board',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const AuthenticatedRelatoriosCoberturaRoute =
+  AuthenticatedRelatoriosCoberturaRouteImport.update({
+    id: '/relatorios_/cobertura',
+    path: '/relatorios/cobertura',
+    getParentRoute: () => AuthenticatedRouteRoute,
+  } as any)
 const AuthenticatedRelatoriosComercialRoute =
   AuthenticatedRelatoriosComercialRouteImport.update({
     id: '/relatorios_/comercial',
@@ -614,6 +621,7 @@ export interface FileRoutesByFullPath {
   '/projetos/templates': typeof AuthenticatedProjetosTemplatesRoute
   '/relatorios/atendimentos': typeof AuthenticatedRelatoriosAtendimentosRoute
   '/relatorios/board': typeof AuthenticatedRelatoriosBoardRoute
+  '/relatorios/cobertura': typeof AuthenticatedRelatoriosCoberturaRoute
   '/relatorios/comercial': typeof AuthenticatedRelatoriosComercialRoute
   '/relatorios/dre-gerencial': typeof AuthenticatedRelatoriosDreGerencialRoute
   '/relatorios/dre-ofertas': typeof AuthenticatedRelatoriosDreOfertasRoute
@@ -700,6 +708,7 @@ export interface FileRoutesByTo {
   '/projetos/templates': typeof AuthenticatedProjetosTemplatesRoute
   '/relatorios/atendimentos': typeof AuthenticatedRelatoriosAtendimentosRoute
   '/relatorios/board': typeof AuthenticatedRelatoriosBoardRoute
+  '/relatorios/cobertura': typeof AuthenticatedRelatoriosCoberturaRoute
   '/relatorios/comercial': typeof AuthenticatedRelatoriosComercialRoute
   '/relatorios/dre-gerencial': typeof AuthenticatedRelatoriosDreGerencialRoute
   '/relatorios/dre-ofertas': typeof AuthenticatedRelatoriosDreOfertasRoute
@@ -788,6 +797,7 @@ export interface FileRoutesById {
   '/_authenticated/projetos_/templates': typeof AuthenticatedProjetosTemplatesRoute
   '/_authenticated/relatorios_/atendimentos': typeof AuthenticatedRelatoriosAtendimentosRoute
   '/_authenticated/relatorios_/board': typeof AuthenticatedRelatoriosBoardRoute
+  '/_authenticated/relatorios_/cobertura': typeof AuthenticatedRelatoriosCoberturaRoute
   '/_authenticated/relatorios_/comercial': typeof AuthenticatedRelatoriosComercialRoute
   '/_authenticated/relatorios_/dre-gerencial': typeof AuthenticatedRelatoriosDreGerencialRoute
   '/_authenticated/relatorios_/dre-ofertas': typeof AuthenticatedRelatoriosDreOfertasRoute
@@ -876,6 +886,7 @@ export interface FileRouteTypes {
     | '/projetos/templates'
     | '/relatorios/atendimentos'
     | '/relatorios/board'
+    | '/relatorios/cobertura'
     | '/relatorios/comercial'
     | '/relatorios/dre-gerencial'
     | '/relatorios/dre-ofertas'
@@ -962,6 +973,7 @@ export interface FileRouteTypes {
     | '/projetos/templates'
     | '/relatorios/atendimentos'
     | '/relatorios/board'
+    | '/relatorios/cobertura'
     | '/relatorios/comercial'
     | '/relatorios/dre-gerencial'
     | '/relatorios/dre-ofertas'
@@ -1049,6 +1061,7 @@ export interface FileRouteTypes {
     | '/_authenticated/projetos_/templates'
     | '/_authenticated/relatorios_/atendimentos'
     | '/_authenticated/relatorios_/board'
+    | '/_authenticated/relatorios_/cobertura'
     | '/_authenticated/relatorios_/comercial'
     | '/_authenticated/relatorios_/dre-gerencial'
     | '/_authenticated/relatorios_/dre-ofertas'
@@ -1608,6 +1621,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedRelatoriosBoardRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/_authenticated/relatorios_/cobertura': {
+      id: '/_authenticated/relatorios_/cobertura'
+      path: '/relatorios/cobertura'
+      fullPath: '/relatorios/cobertura'
+      preLoaderRoute: typeof AuthenticatedRelatoriosCoberturaRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
+    }
     '/_authenticated/relatorios_/comercial': {
       id: '/_authenticated/relatorios_/comercial'
       path: '/relatorios/comercial'
@@ -1748,6 +1768,7 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedProjetosTemplatesRoute: typeof AuthenticatedProjetosTemplatesRoute
   AuthenticatedRelatoriosAtendimentosRoute: typeof AuthenticatedRelatoriosAtendimentosRoute
   AuthenticatedRelatoriosBoardRoute: typeof AuthenticatedRelatoriosBoardRoute
+  AuthenticatedRelatoriosCoberturaRoute: typeof AuthenticatedRelatoriosCoberturaRoute
   AuthenticatedRelatoriosComercialRoute: typeof AuthenticatedRelatoriosComercialRoute
   AuthenticatedRelatoriosDreGerencialRoute: typeof AuthenticatedRelatoriosDreGerencialRoute
   AuthenticatedRelatoriosDreOfertasRoute: typeof AuthenticatedRelatoriosDreOfertasRoute
@@ -1803,6 +1824,7 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedRelatoriosAtendimentosRoute:
     AuthenticatedRelatoriosAtendimentosRoute,
   AuthenticatedRelatoriosBoardRoute: AuthenticatedRelatoriosBoardRoute,
+  AuthenticatedRelatoriosCoberturaRoute: AuthenticatedRelatoriosCoberturaRoute,
   AuthenticatedRelatoriosComercialRoute: AuthenticatedRelatoriosComercialRoute,
   AuthenticatedRelatoriosDreGerencialRoute:
     AuthenticatedRelatoriosDreGerencialRoute,
