@@ -102,9 +102,9 @@ export function PropostaDocumento({ id, blocos, ...ctx }: Props) {
             </section>
           );
         return (
-          <section key={b.tipo} className="prop-pagina">
+          <section key={b.id ?? b.tipo} className={`prop-pagina ${b.semMargem ? "prop-pagina-sem-margem" : ""}`}>
             <div>
-              <h2 className="prop-titulo">{t(b.titulo)}</h2>
+              {b.titulo.trim() && <h2 className={`prop-titulo ${b.semMargem ? "prop-titulo-sem-margem" : ""}`}>{t(b.titulo)}</h2>}
               <Conteudo texto={t(b.conteudo)} />
             </div>
             <Rodape pagina={pag} />

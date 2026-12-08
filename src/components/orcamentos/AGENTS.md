@@ -1,0 +1,1 @@
+- Proposal extra blocks are tipo PERSONALIZADO with their own id inside blocos_selecionados (no schema change); images go compressed to chat_media/propostas and render via htmlSeguro, so the public signing page shows the same document.

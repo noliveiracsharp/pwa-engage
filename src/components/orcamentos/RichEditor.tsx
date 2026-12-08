@@ -7,6 +7,9 @@ import {
   Heading2,
   Heading3,
   Highlighter,
+  ImagePlus,
+  Loader2,
+  Table2,
   Italic,
   List,
   ListOrdered,
@@ -24,7 +27,33 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { toast } from "sonner";
 import { paraHtml, TAGS } from "@/lib/propostas";
+import { supabase } from "@/integrations/supabase/client";
+import { comprimirImagem } from "@/lib/image-compress";
+
+type ModoImagem = "total" | "metade" | "sangria";
+const IMAGENS: { modo: ModoImagem; label: string }[] = [
+  { modo: "total", label: "Imagem na largura do texto" },
+  { modo: "metade", label: "Imagem média centralizada" },
+  { modo: "sangria", label: "Imagem de borda a borda (sem margens)" },
+];
+
+const QUADRO_COMPARATIVO =
+  '<table class="prop-comparativo"><thead><tr><th>Recurso</th><th>Nossa solução</th><th>Alternativa</th></tr></thead><tbody>' +
+  '<tr><td>Descreva o recurso</td><td>✔ Incluído</td><td>✘ Não incluído</td></tr>' +
+  '<tr><td>Descreva o recurso</td><td>✔ Incluído</td><td>Parcial</td></tr>' +
+  '<tr><td>Suporte</td><td>24h por dia</td><td>Horário comercial</td></tr></tbody></table><p></p>';
+
+/** Envia a imagem otimizada e devolve a URL pública. */
+async function enviarImagemProposta(f: File): Promise<string> {
+  const c = await comprimirImagem(f, "laudo");
+  const ext = c.name.split(".").pop() || "webp";
+  const path = `propostas/${crypto.randomUUID()}.${ext}`;
+  const { error } = await supabase.storage.from("chat_media").upload(path, c, { contentType: c.type, upsert: false });
+  if (error) throw new Error(error.message);
+  return supabase.storage.from("chat_media").getPublicUrl(path).data.publicUrl;
+}
 
 /* Cores neutras/da marca: ficam no HTML salvo e precisam ser fixas para sair iguais no PDF. */
 const CORES = ["#0b2545", "#13426f", "#0ea5e9", "#0e7490", "#16a34a", "#d97706", "#dc2626", "#7c3aed", "#13263f", "#64748b"];
@@ -52,6 +81,37 @@ export function RichEditor({ value, onChange, minHeight = 160 }: Props) {
   const ref = useRef<HTMLDivElement>(null);
   const [modo, setModo] = useState<"visual" | "html">("visual");
   const ultimo = useRef<string>("");
+  const arquivo = useRef<HTMLInputElement>(null);
+  const modoImg = useRef<ModoImagem>("total");
+  const faixa = useRef<Range | null>(null);
+  const [subindo, setSubindo] = useState(false);
+
+  const guardarCursor = () => {
+    const sel = window.getSelection();
+    if (sel && sel.rangeCount && ref.current?.contains(sel.anchorNode)) faixa.current = sel.getRangeAt(0).cloneRange();
+  };
+
+  const inserirImagens = async (files: File[], modo: ModoImagem) => {
+    const imgs = files.filter((f) => /^image\/(jpeg|png|webp|gif)$/.test(f.type));
+    if (!imgs.length) return;
+    if (imgs.some((f) => f.size > 15 * 1024 * 1024)) return void toast.error("Imagem maior que 15 MB.");
+    setSubindo(true);
+    try {
+      for (const f of imgs) {
+        const url = (await enviarImagemProposta(f)).replace(/"/g, "%22");
+        const el = ref.current;
+        if (!el) return;
+        el.focus();
+        const sel = window.getSelection();
+        if (sel && faixa.current) { sel.removeAllRanges(); sel.addRange(faixa.current); }
+        document.execCommand("insertHTML", false, `<img src="${url}" alt="" class="prop-img prop-img-${modo}"><p></p>`);
+        guardarCursor();
+        emitir();
+      }
+    } catch (x) {
+      toast.error(x instanceof Error ? x.message : "Não foi possível enviar a imagem.");
+    } finally { setSubindo(false); }
+  };
 
   // Sincroniza conteúdo externo (carregar modelo, troca de orçamento) sem perder o cursor ao digitar.
   useEffect(() => {
@@ -155,6 +215,21 @@ export function RichEditor({ value, onChange, minHeight = 160 }: Props) {
                 ))}
               </DropdownMenuContent>
             </DropdownMenu>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button type="button" variant="ghost" size="icon" className="h-7 w-7" title="Inserir imagem" aria-label="Inserir imagem"
+                  disabled={subindo} onMouseDown={(e) => { e.preventDefault(); guardarCursor(); }}>
+                  {subindo ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <ImagePlus className="h-3.5 w-3.5" />}
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent onCloseAutoFocus={(e) => e.preventDefault()}>
+                {IMAGENS.map((m) => (
+                  <DropdownMenuItem key={m.modo} onSelect={() => { modoImg.current = m.modo; arquivo.current?.click(); }}>{m.label}</DropdownMenuItem>
+                ))}
+                <p className="px-2 pb-1 pt-2 text-[11px] text-muted-foreground">Também dá para colar (Ctrl+V) ou arrastar. A imagem é otimizada antes do envio.</p>
+              </DropdownMenuContent>
+            </DropdownMenu>
+            <B t="Inserir quadro comparativo" on={() => cmd("insertHTML", QUADRO_COMPARATIVO)}><Table2 className="h-3.5 w-3.5" /></B>
             <B t="Limpar formatação" on={() => cmd("removeFormat")}><Eraser className="h-3.5 w-3.5" /></B>
           </>
         )}
@@ -167,12 +242,24 @@ export function RichEditor({ value, onChange, minHeight = 160 }: Props) {
           <Code2 className="mr-1 h-3.5 w-3.5" /> {modo === "visual" ? "HTML" : "Visual"}
         </Button>
       </div>
+      <input ref={arquivo} type="file" accept="image/jpeg,image/png,image/webp,image/gif" multiple className="hidden"
+        onChange={(e) => { const fs = Array.from(e.target.files ?? []); e.target.value = ""; void inserirImagens(fs, modoImg.current); }} />
       {modo === "visual" ? (
         <div
           ref={ref}
           contentEditable
           suppressContentEditableWarning
           onInput={emitir}
+          onKeyUp={guardarCursor}
+          onMouseUp={guardarCursor}
+          onPaste={(e) => {
+            const fs = Array.from(e.clipboardData.files);
+            if (fs.some((f) => f.type.startsWith("image/"))) { e.preventDefault(); guardarCursor(); void inserirImagens(fs, "total"); }
+          }}
+          onDrop={(e) => {
+            const fs = Array.from(e.dataTransfer.files);
+            if (fs.some((f) => f.type.startsWith("image/"))) { e.preventDefault(); guardarCursor(); void inserirImagens(fs, "total"); }
+          }}
           className="prop-rich max-h-[420px] overflow-y-auto p-3 text-sm outline-none"
           style={{ minHeight }}
         />

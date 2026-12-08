@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useModelosContrato } from "@/lib/contrato-modelos";
-import { Copy, Eye, Link2, Mail, MessageCircle, Printer, Save, X } from "lucide-react";
+import { ArrowDown, ArrowUp, Copy, Eye, Link2, Mail, MessageCircle, Plus, Printer, Save, Trash2, X } from "lucide-react";
 import { toast } from "sonner";
 import { Dialog, DialogClose, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
@@ -16,6 +16,8 @@ import { rowId } from "@/lib/crud";
 import {
   BLOCO_LABEL,
   blocosDe,
+  chaveBloco,
+  novoBloco,
   ANEXOS_CONTRATO,
   ANEXOS_PADRAO,
   contratoPadraoPendente,
@@ -99,6 +101,22 @@ export function PropostaDialog(props: Props) {
 
   const set = (i: number, patch: Partial<Bloco>) =>
     setBlocos((bs) => bs.map((b, j) => (j === i ? { ...b, ...patch } : b)));
+
+  const mover = (i: number, d: -1 | 1) =>
+    setBlocos((bs) => {
+      const j = i + d;
+      const a = bs[i];
+      const b = bs[j];
+      if (!a || !b) return bs;
+      const n = [...bs];
+      n[i] = b;
+      n[j] = a;
+      return n;
+    });
+  const remover = async (i: number) => {
+    if (!(await confirmar({ title: "Remover bloco", description: "O bloco e suas imagens sairão desta Oferta. Continuar?" }))) return;
+    setBlocos((bs) => bs.filter((_, j) => j !== i));
+  };
 
   const salvar = async (silencioso = false) => {
     setSalvando(true);
@@ -230,10 +248,17 @@ export function PropostaDialog(props: Props) {
             {blocos.map((b, i) => {
               const tpls = (templates.data ?? []).filter((t) => t["tipo"] === b.tipo);
               return (
-                <div key={b.tipo} className="space-y-2 rounded-lg border p-3">
-                  <div className="flex items-center justify-between">
-                    <span className="font-medium">{BLOCO_LABEL[b.tipo]}</span>
-                    <Switch checked={b.ativo} onCheckedChange={(v) => set(i, { ativo: v })} />
+                <div key={chaveBloco(b)} className="space-y-2 rounded-lg border p-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="min-w-0 truncate font-medium">{b.tipo === "PERSONALIZADO" ? b.titulo || BLOCO_LABEL[b.tipo] : BLOCO_LABEL[b.tipo]}</span>
+                    <div className="flex shrink-0 items-center gap-0.5">
+                      <Button type="button" variant="ghost" size="icon" className="h-7 w-7" title="Mover para cima" aria-label="Mover para cima" disabled={i === 0} onClick={() => mover(i, -1)}><ArrowUp className="h-3.5 w-3.5" /></Button>
+                      <Button type="button" variant="ghost" size="icon" className="h-7 w-7" title="Mover para baixo" aria-label="Mover para baixo" disabled={i === blocos.length - 1} onClick={() => mover(i, 1)}><ArrowDown className="h-3.5 w-3.5" /></Button>
+                      {b.tipo === "PERSONALIZADO" && (
+                        <Button type="button" variant="ghost" size="icon" className="h-7 w-7 text-destructive" title="Remover bloco" aria-label="Remover bloco" onClick={() => void remover(i)}><Trash2 className="h-3.5 w-3.5" /></Button>
+                      )}
+                      <Switch className="ml-1" checked={b.ativo} onCheckedChange={(v) => set(i, { ativo: v })} />
+                    </div>
                   </div>
                   {b.ativo && b.tipo !== "ORCAMENTO" && (
                     <>
@@ -241,6 +266,12 @@ export function PropostaDialog(props: Props) {
                         <CapaEstiloEditor estilo={b.estilo} onChange={(estilo) => set(i, { estilo })} />
                       )}
                       <Input value={b.titulo} onChange={(e) => set(i, { titulo: e.target.value })} placeholder="Título" />
+                      {b.tipo !== "CAPA" && (
+                        <label className="flex items-center justify-between gap-2 text-xs">
+                          <span>Página sem margens (imagens de borda a borda)</span>
+                          <Switch checked={!!b.semMargem} onCheckedChange={(v) => set(i, { semMargem: v })} />
+                        </label>
+                      )}
                       <RichEditor
                         value={b.conteudo}
                         onChange={(html) => set(i, { conteudo: html })}
@@ -309,9 +340,11 @@ export function PropostaDialog(props: Props) {
                             </SelectContent>
                           </Select>
                         )}
-                        <Button variant="ghost" size="sm" className="h-8 text-xs" onClick={() => salvarModelo(b)}>
-                          Salvar como modelo
-                        </Button>
+                        {b.tipo !== "PERSONALIZADO" && (
+                          <Button variant="ghost" size="sm" className="h-8 text-xs" onClick={() => salvarModelo(b)}>
+                            Salvar como modelo
+                          </Button>
+                        )}
                       </div>
                     </>
                   )}
@@ -321,6 +354,14 @@ export function PropostaDialog(props: Props) {
                 </div>
               );
             })}
+            <Button type="button" variant="outline" className="w-full" onClick={() => setBlocos((bs) => {
+              const n = [...bs];
+              const pos = n.findIndex((b) => b.tipo === "CONTRATO");
+              n.splice(pos < 0 ? n.length : pos, 0, novoBloco());
+              return n;
+            })}>
+              <Plus className="mr-1 h-4 w-4" /> Adicionar bloco
+            </Button>
           </aside>
           <div className="overflow-y-auto bg-muted/40 p-4 md:p-8">
             <div className="mx-auto max-w-[850px]">

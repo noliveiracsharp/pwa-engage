@@ -3,7 +3,7 @@ import DOMPurify from "dompurify";
 import { formatBRL, formatDate, modalidadeLabel, modalidadeOf, naturezaOf, num, textoDetalhe } from "@/lib/orcamentos";
 import { pick, type Row } from "@/lib/row";
 
-export type BlocoTipo = "CAPA" | "APRESENTACAO" | "ORCAMENTO" | "FECHAMENTO" | "CONTRATO";
+export type BlocoTipo = "CAPA" | "APRESENTACAO" | "ORCAMENTO" | "FECHAMENTO" | "CONTRATO" | "PERSONALIZADO";
 
 export type CampoRodape = { rotulo: string; valor: string; ativo: boolean };
 
@@ -27,7 +27,23 @@ export type Bloco = {
   estilo?: EstiloCapa;
   /** Anexos do contrato marcados pelo vendedor (ausente = todos). */
   anexos?: AnexoContrato[];
+  /** Identificador dos blocos extras (PERSONALIZADO); os fixos usam o próprio tipo. */
+  id?: string;
+  /** Página sem margens internas: imagens ocupam a folha inteira. */
+  semMargem?: boolean;
 };
+
+/** Chave estável de um bloco (os extras podem se repetir). */
+export const chaveBloco = (b: Bloco) => b.id ?? b.tipo;
+
+/** Novo bloco extra pronto para editar. */
+export const novoBloco = (): Bloco => ({
+  tipo: "PERSONALIZADO",
+  id: `bx-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
+  ativo: true,
+  titulo: "Novo bloco",
+  conteudo: "",
+});
 
 export const FUNDOS_CAPA: Record<string, { nome: string; css: string; texto: "claro" | "escuro" }> = {
   azul: { nome: "Azul", css: "linear-gradient(160deg, #0b2545 0%, #13426f 60%, #0ea5e9 140%)", texto: "claro" },
@@ -66,6 +82,7 @@ export const BLOCO_LABEL: Record<BlocoTipo, string> = {
   ORCAMENTO: "Tabela de custos",
   FECHAMENTO: "Fechamento e garantia",
   CONTRATO: "Contrato",
+  PERSONALIZADO: "Bloco adicional",
 };
 
 export const TAGS = [
@@ -86,6 +103,7 @@ export const TAGS = [
 ];
 
 const ORDEM: BlocoTipo[] = ["CAPA", "APRESENTACAO", "ORCAMENTO", "FECHAMENTO", "CONTRATO"];
+const TIPOS_VALIDOS: BlocoTipo[] = [...ORDEM, "PERSONALIZADO"];
 
 /** Texto jurídico exibido no rodapé de todas as páginas da proposta. */
 export const BASE_LEGAL =
@@ -117,6 +135,7 @@ const PADRAO: Record<BlocoTipo, Omit<Bloco, "tipo">> = {
     conteudo:
       "CONTRATANTE: {{cliente_nome}}, inscrito sob {{cliente_documento}}.\nCONTRATADA: {{empresa_nome}}, inscrita sob {{empresa_documento}}.\n\nCláusula 1ª — Objeto: fornecimento dos itens e serviços descritos na proposta nº {{numero}}.\nCláusula 2ª — Valor: {{valor_total}}, pago conforme {{forma_pagamento}}.\nCláusula 3ª — Garantia: conforme seção de prazos e garantia desta proposta.\nCláusula 4ª — Foro: fica eleito o foro da comarca da CONTRATADA.",
   },
+  PERSONALIZADO: { ativo: true, titulo: "Novo bloco", conteudo: "" },
 };
 
 /** Normaliza o JSON salvo, completando blocos ausentes na ordem padrão. */
@@ -136,17 +155,21 @@ export function blocosDe(valor: unknown): Bloco[] {
   const salvos = Array.isArray(arr) ? (arr as Partial<Bloco>[]) : [];
   const out: Bloco[] = [];
   for (const s of salvos) {
-    if (s && ORDEM.includes(s.tipo as BlocoTipo) && !out.some((b) => b.tipo === s.tipo)) {
-      const p = PADRAO[s.tipo as BlocoTipo];
-      out.push({
-        tipo: s.tipo as BlocoTipo,
-        ativo: s.ativo ?? p.ativo,
-        titulo: s.titulo ?? p.titulo,
-        conteudo: s.conteudo ?? p.conteudo,
-        ...(s.estilo && typeof s.estilo === "object" ? { estilo: s.estilo } : {}),
-        ...(Array.isArray(s.anexos) ? { anexos: s.anexos } : {}),
-      });
-    }
+    if (!s || !TIPOS_VALIDOS.includes(s.tipo as BlocoTipo)) continue;
+    const tipo = s.tipo as BlocoTipo;
+    const extra = tipo === "PERSONALIZADO";
+    if (extra ? !s.id || out.some((b) => b.id === s.id) : out.some((b) => b.tipo === tipo)) continue;
+    const p = PADRAO[tipo];
+    out.push({
+      tipo,
+      ativo: s.ativo ?? p.ativo,
+      titulo: s.titulo ?? p.titulo,
+      conteudo: s.conteudo ?? p.conteudo,
+      ...(extra && s.id ? { id: s.id } : {}),
+      ...(s.semMargem ? { semMargem: true } : {}),
+      ...(s.estilo && typeof s.estilo === "object" ? { estilo: s.estilo } : {}),
+      ...(Array.isArray(s.anexos) ? { anexos: s.anexos } : {}),
+    });
   }
   for (const t of ORDEM) if (!out.some((b) => b.tipo === t)) out.push({ tipo: t, ...PADRAO[t] });
   return out;
@@ -212,7 +235,11 @@ export function imprimirElemento(id: string) {
     window.removeEventListener("afterprint", limpar);
   };
   window.addEventListener("afterprint", limpar);
-  setTimeout(() => window.print(), 80);
+  // Espera as imagens do documento carregarem para não saírem em branco no PDF.
+  const imgs = Array.from(host.querySelectorAll("img"));
+  const prontas = imgs.map((im) => (im.complete ? Promise.resolve() : new Promise<void>((r) => { im.onload = im.onerror = () => r(); })));
+  const limite = new Promise<void>((r) => setTimeout(r, 4000));
+  void Promise.race([Promise.all(prontas), limite]).then(() => setTimeout(() => window.print(), 80));
 }
 
 const escapar = (s: string) =>
@@ -234,7 +261,7 @@ export function paraHtml(s: string): string {
 /** Remove scripts/eventos do HTML antes de exibir (o link público é aberto por terceiros). */
 export function htmlSeguro(html: string): string {
   if (typeof window === "undefined" || typeof DOMPurify.sanitize !== "function") return "";
-  return DOMPurify.sanitize(html, { USE_PROFILES: { html: true }, FORBID_TAGS: ["style", "form", "input", "script", "iframe"] });
+  return DOMPurify.sanitize(html, { USE_PROFILES: { html: true }, FORBID_TAGS: ["style", "form", "input", "script", "iframe"], ADD_ATTR: ["style", "class", "width", "height", "colspan", "rowspan"] });
 }
 
 /* ------------------------------------------------------------------ */
