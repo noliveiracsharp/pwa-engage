@@ -105,6 +105,12 @@ export function PropostaDocumento({ id, blocos, ...ctx }: Props) {
           <section key={b.id ?? b.tipo} className={`prop-pagina ${b.semMargem ? "prop-pagina-sem-margem" : ""}`}>
             <div className="prop-limite-a4" aria-hidden="true"><span>Fim da folha A4 — continue em um novo bloco</span></div>
             <div>
+              {!b.semMargem && (
+                <header className="prop-cabecalho">
+                  {logo ? <img src={logo} alt={empresaNome} /> : <strong>{empresaNome}</strong>}
+                  <span>Proposta {numero}</span>
+                </header>
+              )}
               {b.titulo.trim() && <h2 className={`prop-titulo ${b.semMargem ? "prop-titulo-sem-margem" : ""}`}>{t(b.titulo)}</h2>}
               <Conteudo texto={t(b.conteudo)} />
             </div>

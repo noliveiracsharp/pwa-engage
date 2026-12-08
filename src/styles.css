@@ -649,6 +649,13 @@
 .prop-rich.prop-texto { white-space: normal; }
 .prop-rich h2 { font-size: 1.35em; font-weight: 700; margin: 0.9em 0 0.4em; }
 .prop-rich h3 { font-size: 1.12em; font-weight: 700; margin: 0.8em 0 0.3em; }
+.prop-rich h2, .prop-rich h3 { display: inline-block; padding-bottom: 4px; border-bottom: 2px solid var(--prop-destaque, #0ea5e9); }
+.prop-rich h2 { border-bottom-width: 3px; }
+.prop-rich h2, .prop-rich h3, .prop-titulo { break-after: avoid; page-break-after: avoid; break-inside: avoid; }
+.prop-rich img, .prop-rich figure, .prop-rich p:has(> img) { break-inside: avoid; page-break-inside: avoid; }
+.prop-cabecalho { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 18px; padding-bottom: 8px; border-bottom: 1px solid #e3ecf4; font-size: 10px; color: #6b7f96; }
+.prop-cabecalho img { max-height: 28px; max-width: 140px; object-fit: contain; }
+.prop-cabecalho strong { font-size: 12px; color: #0f3b5c; }
 .prop-rich p { margin: 0 0 0.6em; }
 .prop-rich small { display: block; font-size: 12px; line-height: 1.4; color: #475569; margin-top: 6px; }
 .prop-rich ul { list-style: disc; padding-left: 1.4em; margin: 0 0 0.6em; }
@@ -690,6 +697,7 @@
   .orc-print-host .prop-img-sangria { width: 100%; margin: 0; }
   .orc-print-host .prop-pagina { box-shadow: none; border-radius: 0; min-height: 0; padding: 0 0 12px; break-after: page; }
   .orc-print-host .prop-capa { padding: 40px; min-height: 260mm; }
+  .orc-print-host .prop-pagina:not(.prop-pagina-orc):not(.prop-capa) { min-height: 265mm; display: flex; flex-direction: column; justify-content: space-between; }
   .orc-print-host .prop-doc, .orc-print-host .prop-doc * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .orc-print-host .prop-certificado { break-inside: avoid; }
 }
