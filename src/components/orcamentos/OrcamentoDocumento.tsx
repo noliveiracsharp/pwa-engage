@@ -322,22 +322,17 @@ export function OrcamentoDocumento({ id, orcamento, linhas, empresa, cliente, ve
             </div>
 
             <div className="orc-identificacao">
-              <span className="orc-rotulo">Oferta</span>
-              <span className="orc-numero">{numero}</span>
-              <span
-                className={`orc-situacao orc-situacao-${situacao.replace(/\s+/g, "-").toLowerCase()}`}
-              >
-                {situacao}
-              </span>
+              <div className="orc-id-linha">
+                <span className="orc-numero">Oferta {numero}</span>
+                <span
+                  className={`orc-situacao orc-situacao-${situacao.replace(/\s+/g, "-").toLowerCase()}`}
+                >
+                  {situacao}
+                </span>
+              </div>
               <div className="orc-datas">
-                <div>
-                  <span>Emissão</span>
-                  <strong>{formatDate(orcamento["dt_orcamento"])}</strong>
-                </div>
-                <div>
-                  <span>Válido até</span>
-                  <strong>{formatDate(orcamento["validade_orcamento"])}</strong>
-                </div>
+                Emissão: <strong>{formatDate(orcamento["dt_orcamento"])}</strong>
+                {" · "}Válido até: <strong>{formatDate(orcamento["validade_orcamento"])}</strong>
               </div>
             </div>
           </header>

@@ -266,7 +266,8 @@
   display: flex;
   justify-content: space-between;
   gap: 24px;
-  padding-bottom: 16px;
+  align-items: flex-start;
+  padding-bottom: 10px;
   border-bottom: 3px solid #0e7490;
 }
 
@@ -315,16 +316,21 @@
   text-transform: uppercase;
   color: #5b7290;
 }
+.orc-id-linha {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+}
 .orc-numero {
   display: block;
-  font-size: 24px;
+  font-size: 18px;
   font-weight: 700;
   color: #0e7490;
   font-variant-numeric: tabular-nums;
 }
 .orc-situacao {
   display: inline-block;
-  margin-top: 4px;
   padding: 2px 10px;
   border-radius: 999px;
   font-size: 10px;
@@ -342,17 +348,13 @@
 }
 
 .orc-datas {
-  display: flex;
-  gap: 16px;
-  justify-content: flex-end;
-  margin-top: 10px;
-}
-.orc-datas span {
-  display: block;
-  font-size: 9px;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
+  margin-top: 6px;
+  font-size: 10px;
   color: #5b7290;
+  white-space: nowrap;
+}
+.orc-datas strong {
+  color: #0f3b5c;
 }
 
 .orc-partes {
