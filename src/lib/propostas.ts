@@ -51,7 +51,11 @@ export const FUNDOS_CAPA: Record<string, { nome: string; css: string; texto: "cl
   verde: { nome: "Verde", css: "linear-gradient(160deg, #052e1f 0%, #0f5132 60%, #22c55e 150%)", texto: "claro" },
   vinho: { nome: "Vinho", css: "linear-gradient(160deg, #2a0a12 0%, #5c1426 60%, #e11d48 150%)", texto: "claro" },
   claro: { nome: "Claro", css: "linear-gradient(160deg, #ffffff 0%, #f1f5f9 100%)", texto: "escuro" },
+  transparente: { nome: "Transparente", css: "transparent", texto: "escuro" },
 };
+
+/** Fundo sem cor ou branco: o logo dispensa a moldura branca. */
+export const capaSemMoldura = (fundo: string) => /^(transparent|#fff(fff)?)$/i.test(fundo.trim());
 
 export const RODAPE_PADRAO: CampoRodape[] = [
   { rotulo: "Emissão", valor: "{{data}}", ativo: true },

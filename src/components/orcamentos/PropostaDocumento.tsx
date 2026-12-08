@@ -1,6 +1,6 @@
 import type React from "react";
 import { formatCpfCnpj } from "@/lib/input-masks";
-import { aplicarTags, BASE_LEGAL, ehHtml, estiloCapa, htmlSeguro, type Bloco } from "@/lib/propostas";
+import { aplicarTags, BASE_LEGAL, capaSemMoldura, ehHtml, estiloCapa, htmlSeguro, type Bloco } from "@/lib/propostas";
 
 /** Texto legado (pre-wrap) ou HTML do editor, sempre sanitizado. */
 function Conteudo({ texto }: { texto: string }) {
@@ -61,7 +61,7 @@ export function PropostaDocumento({ id, blocos, ...ctx }: Props) {
           return (
             <section
               key={b.tipo}
-              className={`prop-pagina prop-capa ${e.texto === "escuro" ? "prop-capa-escura" : ""} ${e.alinhamento === "centro" ? "prop-capa-centralizada" : ""}`}
+              className={`prop-pagina prop-capa ${e.texto === "escuro" ? "prop-capa-escura" : ""} ${e.alinhamento === "centro" ? "prop-capa-centralizada" : ""} ${capaSemMoldura(e.fundo) ? "prop-capa-transparente" : ""}`}
               style={{ background: e.fundo }}
             >
               {e.logo === "oculto" ? (

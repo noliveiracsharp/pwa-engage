@@ -34,7 +34,12 @@ export function CapaEstiloEditor({ estilo, onChange }: Props) {
                 title={f.nome}
                 onClick={() => up({ fundo: k, texto: f.texto })}
                 className={cn("h-8 w-8 rounded-md border-2", fundoKey === k ? "border-primary" : "border-border")}
-                style={{ background: f.css }}
+                style={{
+                  background:
+                    f.css === "transparent"
+                      ? "repeating-conic-gradient(#e2e8f0 0 25%, #fff 0 50%) 50% / 10px 10px"
+                      : f.css,
+                }}
               />
             ))}
             <label
@@ -52,6 +57,18 @@ export function CapaEstiloEditor({ estilo, onChange }: Props) {
                 className="absolute inset-0 cursor-pointer opacity-0"
               />
             </label>
+            <Input
+              aria-label="Código da cor de fundo"
+              className="h-8 w-28 font-mono text-xs"
+              placeholder="#FFFFFF"
+              defaultValue={HEX.test(fundoKey) ? fundoKey : ""}
+              key={fundoKey}
+              onBlur={(ev) => {
+                const v = ev.target.value.trim();
+                const hex = v.startsWith("#") ? v : `#${v}`;
+                if (HEX.test(hex)) up({ fundo: hex.toLowerCase() });
+              }}
+            />
           </div>
         </div>
 

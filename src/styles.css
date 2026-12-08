@@ -708,6 +708,7 @@
 .prop-capa-escura .prop-capa-logo { box-shadow: 0 1px 6px rgb(15 30 60 / 0.12); }
 .prop-logo-centro { align-self: center !important; }
 .prop-logo-direita { align-self: flex-end !important; }
+.prop-capa-transparente .prop-capa-logo { background: transparent; padding: 0; border-radius: 0; box-shadow: none; }
 .prop-capa-centralizada .prop-capa-centro, .prop-capa-centralizada .prop-capa-rodape { text-align: center; }
 
 table img { cursor: zoom-in; }
