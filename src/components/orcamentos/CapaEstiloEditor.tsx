@@ -42,21 +42,6 @@ export function CapaEstiloEditor({ estilo, onChange }: Props) {
                 }}
               />
             ))}
-            <label
-              title="Cor personalizada"
-              className={cn(
-                "relative h-8 w-8 cursor-pointer overflow-hidden rounded-md border-2",
-                HEX.test(fundoKey) ? "border-primary" : "border-border",
-              )}
-              style={{ background: corLivre }}
-            >
-              <input
-                type="color"
-                value={corLivre}
-                onChange={(ev) => up({ fundo: ev.target.value })}
-                className="absolute inset-0 cursor-pointer opacity-0"
-              />
-            </label>
             <Input
               aria-label="Código da cor de fundo"
               className="h-8 w-28 font-mono text-xs"
@@ -69,6 +54,16 @@ export function CapaEstiloEditor({ estilo, onChange }: Props) {
                 if (HEX.test(hex)) up({ fundo: hex.toLowerCase() });
               }}
             />
+          </div>
+          <div className="flex items-center gap-2">
+            <input
+              type="color"
+              aria-label="Cor personalizada do fundo"
+              value={corLivre}
+              onChange={(ev) => up({ fundo: ev.target.value })}
+              className={cn("h-8 w-10 cursor-pointer rounded border-2 bg-transparent", HEX.test(fundoKey) ? "border-primary" : "border-border")}
+            />
+            <span className="text-muted-foreground text-xs">Cor personalizada (paleta livre)</span>
           </div>
         </div>
 

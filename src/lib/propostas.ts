@@ -230,7 +230,23 @@ export function imprimirElemento(id: string) {
   const host = document.createElement("div");
   host.className = "orc-print-host";
   host.style.display = "none";
-  host.appendChild(src.cloneNode(true));
+  const clone = src.cloneNode(true) as HTMLElement;
+  const fixo = clone.querySelector(".prop-legal-fixo");
+  if (fixo) {
+    // Rodapé fixo repete em toda folha; o tfoot reserva o espaço dele em cada página.
+    host.appendChild(fixo);
+    const tab = document.createElement("table");
+    tab.className = "prop-print-tab";
+    const td = document.createElement("td");
+    td.appendChild(clone);
+    tab.innerHTML = '<tfoot><tr><td><div class="prop-print-reserva"></div></td></tr></tfoot>';
+    const tb = document.createElement("tbody");
+    const tr = document.createElement("tr");
+    tr.appendChild(td);
+    tb.appendChild(tr);
+    tab.insertBefore(tb, tab.firstChild);
+    host.appendChild(tab);
+  } else host.appendChild(clone);
   document.body.appendChild(host);
   document.documentElement.classList.add("orc-printing");
   const limpar = () => {

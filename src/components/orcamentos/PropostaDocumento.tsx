@@ -53,6 +53,10 @@ export function PropostaDocumento({ id, blocos, ...ctx }: Props) {
 
   return (
     <div id={id} className="prop-doc" style={varsDoc}>
+      <footer className="prop-legal prop-legal-fixo" aria-hidden="true">
+        <span>{BASE_LEGAL}</span>
+        <span className="prop-legal-pag">Proposta {numero}</span>
+      </footer>
       {ativos.map((b, i) => {
         const pag = i + 1;
         if (b.tipo === "CAPA") {
