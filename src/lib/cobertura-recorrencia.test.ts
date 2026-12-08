@@ -56,4 +56,14 @@ describe("cobertura da recorrência", () => {
     expect(margemContratacao(m, 10)).toBe(2000);
     expect(grupoReceita("Instalação de catraca")).toBe("pontual");
   });
+
+  it("compra de produto e terceiros não entram nas despesas fixas", () => {
+    const [m] = coberturaMensal([
+      T({ id: "1", tipo: "receber", valor: 1000, valor_pago: 1000, pago_em: "2026-12-05", categoria: "Mensalidade" }),
+      T({ id: "2", tipo: "pagar", valor: 400, valor_pago: 400, pago_em: "2026-12-05", categoria: "Fornecedores" }),
+      T({ id: "3", tipo: "pagar", valor: 100, valor_pago: 100, pago_em: "2026-12-05", categoria: "Serviços de terceiros" }),
+      T({ id: "4", tipo: "pagar", valor: 500, valor_pago: 500, pago_em: "2026-12-05", categoria: "Aluguel" }),
+    ], [], [], ["2026-12"], "realizado");
+    expect(m).toMatchObject({ demais: 500, custoProduto: 400, custoPontual: 100, cobertura: 200, demaisCat: { Aluguel: 500 } });
+  });
 });

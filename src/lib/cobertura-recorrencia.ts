@@ -23,6 +23,16 @@ export function grupoReceita(texto: string, natureza = ""): GrupoReceita {
 export const ehFolha = (t: Row) => /folha|salári|salario|pró-labore|pro-labore|prolabore|encargo|fgts|inss|férias|ferias|13º|decimo|vale[- ]?(transporte|refei|alimenta)/
   .test(txt(t["categoria"], t["descricao"]));
 
+/** Pagamento ligado a uma venda (não é custo fixo): compra de produto ou terceiro de serviço pontual. */
+export function custoVariavel(t: Row): "produto" | "pontual" | null {
+  const s = txt(t["categoria"], t["descricao"]);
+  if (/servi[cç]os? de terceiros|terceiriz/.test(s)) return "pontual";
+  if (t["pedido_id"] || /fornecedor|mercadoria|equipamento|revenda|compra de produto|cmv|estoque|pedido de compra|\bpc-/.test(s)) return "produto";
+  return null;
+}
+
+const rotulo = (t: Row) => String(t["categoria"] || "Sem categoria").trim();
+
 export interface MesCobertura {
   mes: string;
   recorrente: number;
@@ -31,6 +41,12 @@ export interface MesCobertura {
   pontual: number;
   folha: number;
   demais: number;
+  /** Abertura da folha e das demais despesas fixas por categoria. */
+  folhaCat: Record<string, number>;
+  demaisCat: Record<string, number>;
+  /** Pagamentos a fornecedores de produtos e terceiros de serviços pontuais (abatem o caixa extra). */
+  custoProduto: number;
+  custoPontual: number;
   /** Recorrente − (folha + demais). */
   saldoRecorrente: number;
   /** % da folha + demais coberto pela recorrência (null sem custos). */
@@ -57,6 +73,7 @@ export function coberturaMensal(
 ): MesCobertura[] {
   const base = new Map(meses.map((m) => [m, {
     mes: m, recorrente: 0, planos: {} as Record<string, number>, produto: 0, pontual: 0, folha: 0, demais: 0,
+    folhaCat: {} as Record<string, number>, demaisCat: {} as Record<string, number>, custoProduto: 0, custoPontual: 0,
   }]));
   const itemPorId = new Map(itens.map((i) => [String(i["id"]), i]));
   const linhasPorTitulo = new Map<string, Row[]>();
@@ -72,7 +89,11 @@ export function coberturaMensal(
     const m = v ? base.get(v.mes) : undefined;
     if (!v || !m || v.valor <= 0) continue;
     if (t["tipo"] === "pagar") {
-      if (ehFolha(t)) m.folha += v.valor; else m.demais += v.valor;
+      const cv = custoVariavel(t);
+      if (cv === "produto") m.custoProduto += v.valor;
+      else if (cv === "pontual") m.custoPontual += v.valor;
+      else if (ehFolha(t)) { m.folha += v.valor; m.folhaCat[rotulo(t)] = (m.folhaCat[rotulo(t)] ?? 0) + v.valor; }
+      else { m.demais += v.valor; m.demaisCat[rotulo(t)] = (m.demaisCat[rotulo(t)] ?? 0) + v.valor; }
       continue;
     }
     if (t["tipo"] !== "receber") continue;
@@ -92,14 +113,15 @@ export function coberturaMensal(
   }
   return [...base.values()].map((x) => {
     const custos = x.folha + x.demais;
-    const planos = Object.fromEntries(Object.entries(x.planos).map(([k, val]) => [k, r2(val)]));
+    const arred = (o: Record<string, number>) => Object.fromEntries(Object.entries(o).map(([k, val]) => [k, r2(val)]));
     return {
-      mes: x.mes, planos,
+      mes: x.mes, planos: arred(x.planos), folhaCat: arred(x.folhaCat), demaisCat: arred(x.demaisCat),
+      custoProduto: r2(x.custoProduto), custoPontual: r2(x.custoPontual),
       recorrente: r2(x.recorrente), produto: r2(x.produto), pontual: r2(x.pontual),
       folha: r2(x.folha), demais: r2(x.demais),
       saldoRecorrente: r2(x.recorrente - custos),
       cobertura: custos > 0 ? r2((x.recorrente / custos) * 100) : null,
-      resultadoTotal: r2(x.recorrente + x.produto + x.pontual - custos),
+      resultadoTotal: r2(x.recorrente + x.produto + x.pontual - custos - x.custoProduto - x.custoPontual),
     };
   });
 }

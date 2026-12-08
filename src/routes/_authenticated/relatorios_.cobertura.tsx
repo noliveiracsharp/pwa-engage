@@ -51,24 +51,37 @@ function CoberturaPage() {
   const erro = (e1 || e2) as Error | null;
   const mesAtual = new Date().toISOString().slice(0, 7);
   const [aberto, setAberto] = useState(false);
+  const [abertoFolha, setAbertoFolha] = useState(false);
+  const [abertoDemais, setAbertoDemais] = useState(false);
+  const [regime, setRegime] = useState<"misto" | "previsto" | "realizado">("misto");
 
   const meses = useMemo(() => {
     const lista = mesesEntre(desde, ate);
-    // Passado e mês corrente: realizado; meses futuros: previsto (vencimento).
-    const real = coberturaMensal(titulos, linhas, itens, lista.filter((m) => m <= mesAtual), "realizado");
-    const prev = coberturaMensal(titulos, linhas, itens, lista.filter((m) => m > mesAtual), "previsto");
+    if (regime !== "misto") return coberturaMensal(titulos, linhas, itens, lista, regime);
+    // Meses fechados: realizado; mês atual e futuros: previsto (vencimento), para o mês corrente não aparecer zerado.
+    const real = coberturaMensal(titulos, linhas, itens, lista.filter((m) => m < mesAtual), "realizado");
+    const prev = coberturaMensal(titulos, linhas, itens, lista.filter((m) => m >= mesAtual), "previsto");
     return [...real, ...prev];
-  }, [titulos, linhas, itens, desde, ate, mesAtual]);
+  }, [titulos, linhas, itens, desde, ate, mesAtual, regime]);
+  const regimeMes = (m: string) => (regime !== "misto" ? regime : m < mesAtual ? "realizado" : "previsto");
 
   const fechados = meses.filter((m) => m.mes < mesAtual).slice(-3);
   const ref = meses.find((m) => m.mes === mesAtual) ?? meses.filter((m) => m.mes <= mesAtual).at(-1);
-  const prevAtual = useMemo(
-    () => coberturaMensal(titulos, linhas, itens, [mesAtual], "previsto")[0],
-    [titulos, linhas, itens, mesAtual],
-  );
-  const base = prevAtual && prevAtual.recorrente + prevAtual.folha + prevAtual.demais > 0 ? prevAtual : ref;
+  const base = ref;
   const farol = farolCobertura(base?.cobertura ?? null);
   const margem = margemContratacao(fechados.length ? fechados : base ? [base] : [], seguranca);
+  const catsFolha = [...new Set(meses.flatMap((m) => Object.keys(m.folhaCat)))].sort((a, b) => a.localeCompare(b, "pt-BR"));
+  const catsDemais = [...new Set(meses.flatMap((m) => Object.keys(m.demaisCat)))].sort((a, b) => a.localeCompare(b, "pt-BR"));
+  const expansivel = (rotulo: string, ab: boolean, set: (f: (v: boolean) => boolean) => void, valor: (m: (typeof meses)[number]) => number, cls = "") => (
+    <tr className={cn("border-b border-border", cls)}>
+      <td className="py-1.5 pr-3">
+        <button type="button" className="inline-flex items-center gap-1" aria-expanded={ab} onClick={() => set((v) => !v)}>
+          {ab ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}{rotulo}
+        </button>
+      </td>
+      {meses.map((m) => <td key={m.mes} className="py-1.5 px-2 text-right tabular-nums">{formatBRL(valor(m))}</td>)}
+    </tr>
+  );
   const planos = [...new Set(meses.flatMap((m) => Object.keys(m.planos)))].sort((a, b) => a.localeCompare(b, "pt-BR"));
 
   const linhaTabela = (rotulo: string, valor: (m: (typeof meses)[number]) => number, cls = "") => (
@@ -88,6 +101,14 @@ function CoberturaPage() {
         <div className="flex flex-wrap items-end gap-2">
           <div><Label htmlFor="cob-de" className="text-xs">De</Label><Input id="cob-de" type="date" value={desdeEd} onChange={(e) => setDesde(e.target.value)} /></div>
           <div><Label htmlFor="cob-ate" className="text-xs">Até</Label><Input id="cob-ate" type="date" value={ateEd} onChange={(e) => setAte(e.target.value)} /></div>
+          <div>
+            <Label htmlFor="cob-regime" className="text-xs">Visão</Label>
+            <select id="cob-regime" className="h-9 rounded-md border border-input bg-background px-2 text-sm" value={regime} onChange={(e) => setRegime(e.target.value as typeof regime)}>
+              <option value="previsto">Previsto (vencimento)</option>
+              <option value="misto">Previsto e realizado</option>
+              <option value="realizado">Realizado (pagamento)</option>
+            </select>
+          </div>
           <div><Label htmlFor="cob-seg" className="text-xs">Folga de segurança (%)</Label><Input id="cob-seg" type="number" min={0} max={100} className="w-28" value={seguranca} onChange={(e) => setSeguranca(Math.min(100, Math.max(0, Number(e.target.value) || 0)))} /></div>
           <Button variant="outline" disabled={processando || !desdeEd || !ateEd || desdeEd > ateEd} onClick={() => setAplicado((a) => ({ desde: desdeEd, ate: ateEd, rodada: a.rodada + 1 }))}>
             {processando ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <RefreshCw className="mr-1 h-4 w-4" />}Processar
@@ -102,7 +123,7 @@ function CoberturaPage() {
       {ok && (
         <div id="cobertura-print" className="space-y-6">
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <Kpi titulo="Receita recorrente (mês atual)" valor={formatBRL(base?.recorrente ?? 0)} nota="Mensalidades previstas no mês" />
+            <Kpi titulo="Receita recorrente (mês atual)" valor={formatBRL(base?.recorrente ?? 0)} nota={`Mensalidades do mês (${base ? regimeMes(base.mes) : "previsto"})`} />
             <Kpi titulo="Folha + despesas fixas" valor={formatBRL((base?.folha ?? 0) + (base?.demais ?? 0))} nota={`Folha ${formatBRL(base?.folha ?? 0)}`} />
             <Kpi titulo="Índice de cobertura" valor={pct(base?.cobertura ?? null)} nota={farol === "verde" ? "A recorrência paga a estrutura" : farol === "amarelo" ? "No limite do equilíbrio" : farol === "vermelho" ? "Depende de vendas pontuais" : "Sem custos no mês"} farol={farol} />
             <Kpi titulo="Margem para contratar" valor={formatBRL(margem)} nota={`Por mês, com ${seguranca}% de folga${fechados.length ? ` • média de ${fechados.length} mês(es) fechado(s)` : ""}`} farol={margem > 0 ? "verde" : "vermelho"} />
@@ -115,7 +136,7 @@ function CoberturaPage() {
                   <th className="py-2 pr-3 text-left font-medium">Mês a mês</th>
                   {meses.map((m) => (
                     <th key={m.mes} className="px-2 py-2 text-right font-medium capitalize">
-                      {mesLabel(m.mes)}<div className="text-[10px] font-normal">{m.mes > mesAtual ? "previsto" : m.mes === mesAtual ? "parcial" : "realizado"}</div>
+                      {mesLabel(m.mes)}<div className="text-[10px] font-normal">{regimeMes(m.mes)}</div>
                     </th>
                   ))}
                 </tr>
@@ -132,8 +153,11 @@ function CoberturaPage() {
                 {aberto && planos.map((p) => (
                   <Fragment key={p}>{linhaTabela(`• ${p}`, (m) => m.planos[p] ?? 0, "text-muted-foreground")}</Fragment>
                 ))}
-                {linhaTabela("Folha de pagamento", (m) => -m.folha)}
-                {linhaTabela("Demais despesas", (m) => -m.demais)}
+                {expansivel("Folha de pagamento", abertoFolha, setAbertoFolha, (m) => -m.folha)}
+                {abertoFolha && catsFolha.map((c) => <Fragment key={`f-${c}`}>{linhaTabela(`• ${c}`, (m) => -(m.folhaCat[c] ?? 0), "text-muted-foreground")}</Fragment>)}
+                {expansivel("Demais despesas fixas", abertoDemais, setAbertoDemais, (m) => -m.demais)}
+                {abertoDemais && catsDemais.map((c) => <Fragment key={`d-${c}`}>{linhaTabela(`• ${c}`, (m) => -(m.demaisCat[c] ?? 0), "text-muted-foreground")}</Fragment>)}
+                {linhaTabela("(-) Total de custos e despesas fixas", (m) => -(m.folha + m.demais), "font-semibold")}
                 <tr className="border-b-2 border-border font-semibold">
                   <td className="py-1.5 pr-3">Sobra da recorrência</td>
                   {meses.map((m) => <td key={m.mes} className={cn("py-1.5 px-2 text-right tabular-nums", m.saldoRecorrente < 0 ? "text-destructive" : "text-success")}>{formatBRL(m.saldoRecorrente)}</td>)}
@@ -144,7 +168,11 @@ function CoberturaPage() {
                 </tr>
                 <tr><td colSpan={meses.length + 1} className="pt-4 pb-1 text-xs font-semibold uppercase text-muted-foreground">Caixa extra (não paga custo fixo)</td></tr>
                 {linhaTabela("Venda de produtos", (m) => m.produto)}
+                {linhaTabela("(-) Fornecedores / compra de produtos", (m) => -m.custoProduto, "text-muted-foreground")}
+                {linhaTabela("(=) Margem dos produtos", (m) => m.produto - m.custoProduto, "font-medium")}
                 {linhaTabela("Serviços pontuais", (m) => m.pontual)}
+                {linhaTabela("(-) Serviços de terceiros", (m) => -m.custoPontual, "text-muted-foreground")}
+                {linhaTabela("(=) Margem dos serviços pontuais", (m) => m.pontual - m.custoPontual, "font-medium")}
                 <tr className="font-semibold">
                   <td className="py-1.5 pr-3">Resultado total do mês</td>
                   {meses.map((m) => <td key={m.mes} className={cn("py-1.5 px-2 text-right tabular-nums", m.resultadoTotal < 0 && "text-destructive")}>{formatBRL(m.resultadoTotal)}</td>)}
@@ -153,7 +181,7 @@ function CoberturaPage() {
             </table>
           </div>
           <p className="text-xs text-muted-foreground print:hidden">
-            Recorrente: itens ou títulos com categoria/descrição de mensalidade, recorrente, locação, comodato ou monitoramento. Produto: itens de natureza Produto ou categoria de venda. Folha: despesas com folha, salários, pró-labore e encargos. {emp.nome ? `Empresa: ${emp.nome}.` : ""}
+            Recorrente: itens ou títulos com categoria/descrição de mensalidade, recorrente, locação, comodato ou monitoramento. Produto: itens de natureza Produto ou categoria de venda. Folha: despesas com folha, salários, pró-labore e encargos. Pagamentos a fornecedores de produtos e serviços de terceiros abatem o caixa extra, não as despesas fixas. Folga de segurança: reserva sobre a recorrência que não é usada para novas contratações. {emp.nome ? `Empresa: ${emp.nome}.` : ""}
           </p>
         </div>
       )}
