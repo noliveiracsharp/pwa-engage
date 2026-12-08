@@ -62,4 +62,3 @@
 - Chained reads use tabelaLeitura(tabela) (src/lib/procedures-lista.ts): records filters, runs fn_lista_<tabela>, falls back to the table until the SQL runs; every cond_* table has a procedure.
 - tabelaLeitura tries fn_lista_<tabela> for any table and retries the table on any RPC error (RLS still applies either way); browser-only — server functions keep their own clients.
 
-- Recurring-coverage report (relatorios/cobertura): classification rules live in pure tested src/lib/cobertura-recorrencia.ts; only recurring revenue covers payroll+fixed costs, products/one-off services are shown as extra cash.
