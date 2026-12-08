@@ -310,16 +310,14 @@ export function OrcamentoDocumento({ id, orcamento, linhas, empresa, cliente, ve
                   txt(pick(empresa ?? {}, ["razao_social"])) !== empresaNome && (
                     <div>{txt(pick(empresa ?? {}, ["razao_social"]))}</div>
                   )}
-                {txt(pick(empresa ?? {}, ["cnpj_cpf", "cnpj", "documento"])) && (
-                  <div>CNPJ {formatCpfCnpj(txt(pick(empresa ?? {}, ["cnpj_cpf", "cnpj", "documento"])))}</div>
-                )}
-                {txt(pick(empresa ?? {}, ["telefone1", "telefone", "fone", "celular"])) && (
-                  <div>{formatPhoneDisplay(txt(pick(empresa ?? {}, ["telefone1", "telefone", "fone", "celular"])))}</div>
-                )}
-                {txt(pick(empresa ?? {}, ["email"])) && (
-                  <div>{txt(pick(empresa ?? {}, ["email"]))}</div>
-                )}
-                {enderecoDe(empresa) && <div>{enderecoDe(empresa)}</div>}
+                {(() => {
+                  const doc = txt(pick(empresa ?? {}, ["cnpj_cpf", "cnpj", "documento"]));
+                  const tel = txt(pick(empresa ?? {}, ["telefone1", "telefone", "fone", "celular"]));
+                  const mail = txt(pick(empresa ?? {}, ["email"]));
+                  const partes = [doc && `CNPJ ${formatCpfCnpj(doc)}`, tel && formatPhoneDisplay(tel), mail].filter(Boolean);
+                  return partes.length ? <div className="orc-emitente-info">{partes.join(" · ")}</div> : null;
+                })()}
+                {enderecoDe(empresa) && <div className="orc-emitente-info">{enderecoDe(empresa)}</div>}
               </div>
             </div>
 
