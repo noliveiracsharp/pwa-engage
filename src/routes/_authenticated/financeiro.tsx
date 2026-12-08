@@ -9,7 +9,7 @@ import { periodoPreset, type Periodo } from "@/lib/periodo-vencimento";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { CalendarClock, CheckCircle2, ChevronDown, ChevronRight, Copy, CreditCard, FileText, FileUp, TrendingUp, Paperclip, Plus, QrCode, Receipt, Trash2, Undo2 , Loader2, RefreshCw } from "lucide-react";
+import { CalendarClock, CheckCircle2, ChevronDown, ChevronRight, Copy, CreditCard, FileText, FileUp, TrendingUp, Paperclip, Plus, QrCode, Receipt, Trash2, Undo2 , Loader2, RefreshCw, Send } from "lucide-react";
 import { ImportarFaturaDialog } from "@/components/financeiro/ImportarFaturaDialog";
 import { ImportarContaDialog } from "@/components/financeiro/ImportarContaDialog";
 import { DdaInbox } from "@/components/financeiro/DdaInbox";
@@ -35,6 +35,7 @@ import { CategoriasDialog, useCategoriasFinanceiro } from "@/components/financei
 import { GerarNotasDialog } from "@/components/financeiro/GerarNotasDialog";
 import { NotaFiscalSelo, useNotasTitulos } from "@/components/financeiro/NotaFiscalSelo";
 import { DocumentosNotaFiscal } from '@/components/financeiro/DocumentosNotaFiscal';
+import { ReenviarNotaDialog } from '@/components/financeiro/ReenviarNotaDialog';
 import { CobrancaDialog } from "@/components/financeiro/CobrancaDialog";
 import { CobrancaSelo, useUltimosEnvios } from "@/components/financeiro/CobrancaSelo";
 import { toast } from "sonner";
@@ -334,6 +335,7 @@ function Titulos({ tipo, perms }: { tipo: TipoTitulo; perms: Perms }) {
   const [novoNoCartao, setNovoNoCartao] = useState<string>("");
   const [baixar, setBaixar] = useState<Row | null>(null);
   const [cobrar, setCobrar] = useState<Row | null>(null);
+  const [reenviarNota, setReenviarNota] = useState<Row | null>(null);
   const [notasGerar, setNotasGerar] = useState<Row[] | null>(null);
   const permsFiscal = usePagePermissions("/notas_fiscais");
   const { empresa: empresaCob } = useAuth();
@@ -779,6 +781,7 @@ function Titulos({ tipo, perms }: { tipo: TipoTitulo; perms: Perms }) {
         )}
         {tipo === "receber" && permsFiscal.canCreate && !semNotaFiscal(t) && <DropdownMenuItem onClick={() => setNotasGerar([t])}><FileText className="h-4 w-4" />Emitir nota fiscal</DropdownMenuItem>}
         {tipo === 'receber' && permsFiscal.canRead && (notasTitulos.data ?? []).filter(n => n['titulo_id'] === rowId(t)).map(n => <DocumentosNotaFiscal key={String(n['id'])} nota={n} menu />)}
+        {tipo === 'receber' && permsFiscal.canRead && perms.canUpdate && (notasTitulos.data ?? []).filter(n => n['titulo_id'] === rowId(t) && n['status'] === 'autorizada').slice(0, 1).map(n => <DropdownMenuItem key={`reenv-${String(n['id'])}`} onClick={() => setReenviarNota(n)}><Send className="h-4 w-4" /> Reenviar nota ao cliente</DropdownMenuItem>)}
         <DropdownMenuItem onClick={() => setRecibo(t)}><Receipt className="h-4 w-4" /> Emitir recibo</DropdownMenuItem>
         {t["comprovante"] ? (
           <DropdownMenuItem onClick={() => window.open(text(t["comprovante"]), "_blank", "noopener")}><Paperclip className="h-4 w-4" /> Ver comprovante</DropdownMenuItem>
@@ -1157,6 +1160,7 @@ function Titulos({ tipo, perms }: { tipo: TipoTitulo; perms: Perms }) {
         </DialogContent>
       </Dialog>
       {notasGerar && <GerarNotasDialog empresaId={text(empresaCob?.["id"])} titulos={notasGerar} nomeParceiro={nomeParc} onClose={() => setNotasGerar(null)} onSaved={invalidar} />}
+      {reenviarNota && <ReenviarNotaDialog nota={reenviarNota} empresaId={text(empresaCob?.["id"])} onClose={() => setReenviarNota(null)} />}
       {cobrar && <CobrancaDialog titulo={cobrar} parceiro={parceiroById.get(text(cobrar["parceiro_id"]))} onClose={() => setCobrar(null)} onSaved={invalidar} />}
       {baixar && <BaixaDialog tipo={tipo} titulo={baixar} onClose={() => setBaixar(null)} onSaved={invalidar} />}
     </div>

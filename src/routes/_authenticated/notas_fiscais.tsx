@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { AlertCircle, Ban, RefreshCw, Send } from "lucide-react";
+import { AlertCircle, Ban, Forward, RefreshCw, Send } from "lucide-react";
 import { DataTable, type Column } from "@/components/data-table/DataTable";
 import { FilterInput, FilterSelect } from "@/components/data-table/FilterField";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
@@ -20,6 +20,7 @@ import { GerarNotasDialog } from "@/components/financeiro/GerarNotasDialog";
 import { invalidarFiscal } from "@/lib/fiscal-cache";
 import { configurarFilaFiscal, filaFiscal } from "@/lib/fiscal-fila";
 import { DocumentosNotaFiscal } from '@/components/financeiro/DocumentosNotaFiscal';
+import { ReenviarNotaDialog } from '@/components/financeiro/ReenviarNotaDialog';
 
 export const Route = createFileRoute("/_authenticated/notas_fiscais")({
   staticData: { sitemap: false },
@@ -45,6 +46,7 @@ function NotasFiscaisPage() {
   const [f, setF] = useState({ busca: "", tipo: "todos", status: "todos" });
   const [gerar, setGerar] = useState(false);
   const [ocupado, setOcupado] = useState<string | null>(null);
+  const [reenviar, setReenviar] = useState<Row | null>(null);
 
   const recarregar = () => invalidarFiscal(qc);
   const rows = useMemo(() => notas.filter(n => matchesAny([n["numero"],n["cliente"],n["documento"],n["oferta_numero"],n["titulo_descricao"]],f.busca) && (f.tipo === "todos" || n["tipo"] === f.tipo) && (f.status === "todos" || n["status"] === f.status)),[notas,f]);
@@ -122,6 +124,7 @@ function NotasFiscaisPage() {
               {perms.canUpdate && ["rascunho", "erro"].includes(st) && <DropdownMenuItem onClick={() => void acao(r, "emitir")}><Send className="h-4 w-4" />Emitir</DropdownMenuItem>}
               {st === "processando" && <DropdownMenuItem onClick={() => void acao(r, "consultar")}><RefreshCw className="h-4 w-4" />Atualizar status</DropdownMenuItem>}
               <DocumentosNotaFiscal nota={r} menu />
+              {st === "autorizada" && <DropdownMenuItem onClick={() => setReenviar(r)}><Forward className="h-4 w-4" />Reenviar nota ao cliente</DropdownMenuItem>}
               {perms.canUpdate && st === "autorizada" && <DropdownMenuItem className="text-destructive focus:text-destructive" onClick={() => void acao(r, "cancelar")}><Ban className="h-4 w-4" />Cancelar nota</DropdownMenuItem>}
             </>
           );
@@ -134,6 +137,7 @@ function NotasFiscaisPage() {
           </>
         }
       />
+      {reenviar && empresaId && <ReenviarNotaDialog nota={reenviar} empresaId={String(empresaId)} onClose={() => setReenviar(null)} />}
       {gerar && empresaId && <GerarNotasDialog empresaId={String(empresaId)} onClose={() => setGerar(false)} onSaved={() => void recarregar()} />}
     </>
   );
