@@ -17,6 +17,7 @@ import {
   Pilcrow,
   SquareDashed,
   Underline,
+  ArrowUpDown,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -73,6 +74,16 @@ const CAIXAS: { label: string; html: string }[] = [
     html: '<div class="prop-box prop-box-alerta"><strong>Importante</strong><p>Descreva a condição.</p></div><p></p>',
   },
 ];
+
+const ENTRELINHAS: { v: string; label: string }[] = [
+  { v: "1", label: "Simples (1,0)" },
+  { v: "1.15", label: "1,15" },
+  { v: "1.35", label: "Compacto (1,35)" },
+  { v: "1.5", label: "1,5" },
+  { v: "1.75", label: "Padrão (1,75)" },
+  { v: "2", label: "Duplo (2,0)" },
+];
+const BLOCOS = "p,h2,h3,li,div,small,td,th,blockquote";
 
 type Props = { value: string; onChange: (html: string) => void; minHeight?: number };
 
@@ -136,6 +147,32 @@ export function RichEditor({ value, onChange, minHeight = 160 }: Props) {
     emitir();
   };
 
+  /** Aplica line-height aos blocos da seleção (inline style: sai igual na prévia, PDF e link público). */
+  const entrelinha = (v: string) => {
+    const el = ref.current;
+    if (!el) return;
+    el.focus();
+    const sel = window.getSelection();
+    if (sel && faixa.current && !(sel.rangeCount && el.contains(sel.anchorNode))) { sel.removeAllRanges(); sel.addRange(faixa.current); }
+    const r = sel && sel.rangeCount ? sel.getRangeAt(0) : null;
+    const alvos = new Set<HTMLElement>();
+    const bloco = (n: Node | null) => {
+      const e = (n instanceof HTMLElement ? n : n?.parentElement)?.closest(BLOCOS) as HTMLElement | null;
+      return e && e !== el && el.contains(e) ? e : null;
+    };
+    if (r && el.contains(r.commonAncestorContainer)) {
+      const a = bloco(r.startContainer); if (a) alvos.add(a);
+      const b = bloco(r.endContainer); if (b) alvos.add(b);
+      el.querySelectorAll<HTMLElement>(BLOCOS).forEach((n) => { if (r.intersectsNode(n) && !n.querySelector(BLOCOS)) alvos.add(n); });
+    }
+    if (!alvos.size) {
+      if (r && el.contains(r.startContainer)) { document.execCommand("formatBlock", false, "p"); const p = bloco(sel!.anchorNode); if (p) alvos.add(p); }
+      else return void toast.info("Posicione o cursor no texto ou selecione os parágrafos.");
+    }
+    alvos.forEach((n) => { n.style.lineHeight = v === "1.75" ? "" : v; if (!n.getAttribute("style")) n.removeAttribute("style"); });
+    emitir();
+  };
+
   const B = ({ t, on, children }: { t: string; on: () => void; children: React.ReactNode }) => (
     <Button type="button" variant="ghost" size="icon" className="h-7 w-7" title={t} aria-label={t}
       onMouseDown={(e) => e.preventDefault()} onClick={on}>
@@ -156,6 +193,20 @@ export function RichEditor({ value, onChange, minHeight = 160 }: Props) {
             <B t="Parágrafo" on={() => cmd("formatBlock", "p")}><Pilcrow className="h-3.5 w-3.5" /></B>
             <B t="Lista" on={() => cmd("insertUnorderedList")}><List className="h-3.5 w-3.5" /></B>
             <B t="Lista numerada" on={() => cmd("insertOrderedList")}><ListOrdered className="h-3.5 w-3.5" /></B>
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button type="button" variant="ghost" size="icon" className="h-7 w-7" title="Espaçamento entre linhas" aria-label="Espaçamento entre linhas"
+                  onMouseDown={(e) => { e.preventDefault(); guardarCursor(); }}>
+                  <ArrowUpDown className="h-3.5 w-3.5" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent onCloseAutoFocus={(e) => e.preventDefault()}>
+                {ENTRELINHAS.map((o) => (
+                  <DropdownMenuItem key={o.v} onSelect={() => entrelinha(o.v)}>{o.label}</DropdownMenuItem>
+                ))}
+                <p className="px-2 pb-1 pt-2 text-[11px] text-muted-foreground">Aplica aos parágrafos selecionados ou onde está o cursor.</p>
+              </DropdownMenuContent>
+            </DropdownMenu>
             <Popover>
               <PopoverTrigger asChild>
                 <Button type="button" variant="ghost" size="icon" className="h-7 w-7" title="Cor do texto" onMouseDown={(e) => e.preventDefault()}>
