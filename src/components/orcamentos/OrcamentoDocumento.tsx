@@ -1,6 +1,6 @@
 import { rowId } from "@/lib/crud";
 import { formatCpfCnpj, formatPhoneDisplay } from "@/lib/input-masks";
-import { textoDetalhe, agruparPorBloco, formatBRL, formatDate, formatQtd, modalidadeLabel, modalidadeOf, naturezaOf, num, parcelasFromValue, situacaoOf } from "@/lib/orcamentos";
+import { textoDetalhe, agruparPorBloco, formatBRL, formatDate, formatQtd, modalidadeLabel, modalidadeOf, naturezaOf, num, parcelasFromValue } from "@/lib/orcamentos";
 import { pick, type Row } from "@/lib/row";
 import { agruparServicos, type ParcelaServico } from "@/lib/oferta-cronogramas";
 import { numeroComVersao } from "@/lib/oferta-versoes";
@@ -57,7 +57,6 @@ export function OrcamentoDocumento({ id, orcamento, linhas, empresa, cliente, ve
   const marcaById = new Map(marcas.map((m) => [String(rowId(m) ?? ""), m]));
 
   const numero = numeroComVersao(txt(orcamento["numero"]), orcamento["versao_atual"]) || "Oferta";
-  const situacao = situacaoOf(orcamento["situacao"]);
   const parcelas = parcelasFromValue(orcamento["parcelas"]);
   const servicosSep = agruparServicos(
     (Array.isArray(orcamento["parcelas_servicos"]) ? (orcamento["parcelas_servicos"] as ParcelaServico[]) : [])
@@ -324,11 +323,6 @@ export function OrcamentoDocumento({ id, orcamento, linhas, empresa, cliente, ve
             <div className="orc-identificacao">
               <div className="orc-id-linha">
                 <span className="orc-numero">Oferta {numero}</span>
-                <span
-                  className={`orc-situacao orc-situacao-${situacao.replace(/\s+/g, "-").toLowerCase()}`}
-                >
-                  {situacao}
-                </span>
               </div>
               <div className="orc-datas">
                 Emissão: <strong>{formatDate(orcamento["dt_orcamento"])}</strong>
