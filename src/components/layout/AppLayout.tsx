@@ -13,6 +13,7 @@ import { lerAmbiente } from "@/hooks/useAmbientes";
 import { emModoUnidade } from "@/lib/ambientes";
 import { BannerOffline, ConexaoProvider } from "./Conexao";
 import { FilaNotasFiscais } from '@/components/financeiro/FilaNotasFiscais';
+import { PainelLotes } from '@/components/data-table/PainelLotes';
 
 export function AppLayout({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false);
@@ -104,6 +105,7 @@ export function AppLayout({ children }: { children: ReactNode }) {
         <div id="chat-dock-direita" className="hidden shrink-0 md:flex empty:hidden" />
       </div>
       <FilaNotasFiscais />
+      <PainelLotes />
     </div>
     </ConexaoProvider>
   );

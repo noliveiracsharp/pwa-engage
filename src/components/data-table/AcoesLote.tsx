@@ -14,6 +14,8 @@ import { telefoneConsulta } from "@/lib/whatsapp-verificacao";
 import { geocodificar } from "@/lib/geocodificacao";
 import { idColumn } from "@/lib/crud";
 import type { Row } from "@/lib/row";
+import { toast } from "sonner";
+import { lotesSegundoPlano } from "@/lib/lote-segundo-plano";
 
 /** Resultado de uma ação por registro: ok=true sucesso, ok=false falha/divergência. */
 export type ResultadoLote = { ok: boolean; mensagem?: string };
@@ -29,6 +31,8 @@ export type AcaoLote = {
   /** Executa uma vez antes do lote (ex.: pedir justificativa); false aborta. */
   preparar?: () => Promise<boolean>;
   executar: (row: Row) => Promise<ResultadoLote>;
+  /** Roda no painel flutuante, liberando a tela durante o processamento. */
+  segundoPlano?: boolean;
 };
 
 type Props = {
@@ -52,6 +56,13 @@ export function BarraAcoesLote({ tabela, selecionados, totalFiltrado, rotulo, on
     if (a.confirmacao && !(await confirmar(a.confirmacao.replace("{n}", String(selecionados.length))))) return;
     if (a.preparar && !(await a.preparar())) return;
     const lista = [...selecionados];
+    if (a.segundoPlano) {
+      onLimpar();
+      toast.info(`${a.label}: ${lista.length} registro(s) em andamento no painel. Você pode continuar trabalhando.`);
+      void lotesSegundoPlano.iniciar({ titulo: a.label, itens: lista, rotulo, executar: a.executar, ...(a.intervalo ? { intervalo: a.intervalo } : {}),
+        aoProgresso: () => void qc.invalidateQueries({ queryKey: ["table", tabela] }) });
+      return;
+    }
     setExec({ titulo: a.label, feitos: 0, total: lista.length, rodando: true, log: [] });
     for (let i = 0; i < lista.length; i++) {
       const row = lista[i]!;

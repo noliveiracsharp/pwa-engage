@@ -87,7 +87,7 @@ function NotasFiscaisPage() {
     label: canal === "email" ? "Reenviar nota ao cliente (e-mail)" : "Reenviar nota ao cliente (WhatsApp)",
     icon: canal === "email" ? <Mail className="h-4 w-4" /> : <MessageCircle className="h-4 w-4" />,
     confirmacao: `Reenviar ${canal === "email" ? "por e-mail" : "pelo WhatsApp"} as {n} nota(s) selecionada(s)? Só notas autorizadas com lançamento em Contas a Receber serão enviadas.`,
-    intervalo: 1500,
+    intervalo: 1500, segundoPlano: true,
     preparar: async () => { titulosEnviados.current = new Set(); return true; },
     executar: async (n) => {
       if (n["status"] !== "autorizada") return { ok: false, mensagem: "Nota não autorizada" };
@@ -100,7 +100,7 @@ function NotasFiscaisPage() {
     },
   });
   const cancelarLote: AcaoLote = {
-    label: "Cancelar nota fiscal", icon: <Ban className="h-4 w-4" />, destrutiva: true, intervalo: 1000,
+    label: "Cancelar nota fiscal", icon: <Ban className="h-4 w-4" />, destrutiva: true, intervalo: 1000, segundoPlano: true,
     confirmacao: "Cancelar {n} nota(s) fiscal(is) na prefeitura/SEFAZ? Esta ação não pode ser desfeita. Só notas autorizadas serão canceladas.",
     preparar: async () => {
       const m = await perguntar({ title: "Justificativa do cancelamento", description: "A mesma justificativa vale para todas as notas (mínimo 15 caracteres).", multiline: true, required: true });
@@ -111,6 +111,7 @@ function NotasFiscaisPage() {
     executar: async (n) => {
       if (n["status"] !== "autorizada") return { ok: false, mensagem: "Somente notas autorizadas" };
       await acaoFiscal("cancelar", String(rowId(n)), String(empresaId ?? ""), motivoLote.current);
+      void invalidarFiscal(qc);
       return { ok: true, mensagem: "Cancelada" };
     },
   };

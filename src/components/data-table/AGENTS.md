@@ -1,0 +1,1 @@
+- Long bulk actions set AcaoLote.segundoPlano: they run in lotesSegundoPlano + PainelLotes (floating), so the screen stays usable.
