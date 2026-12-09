@@ -8,6 +8,9 @@ import { useAudit } from "@/lib/audit";
 import { pick, type Row } from "@/lib/row";
 import { buildTree, descendantIds } from "@/lib/hierarchy";
 import { usePagePermissions } from "@/hooks/usePagePermissions";
+import { FileText } from "lucide-react";
+import { Button } from "@/components/ui/button";
+import { RelatorioLista } from "@/components/relatorios/RelatorioLista";
 
 const STATUS_OPTIONS = [
   { value: "todos", label: "Todos" },
@@ -54,6 +57,7 @@ export function ApoioCrud({
   const [record, setRecord] = useState<Row | null>(null);
   const [f, setF] = useState({ busca: "", status: "todos" });
   const [expanded, setExpanded] = useState<Map<string, boolean>>(new Map());
+  const [relOpen, setRelOpen] = useState(false);
 
   const scoped = useMemo(
     () =>
@@ -131,8 +135,42 @@ export function ApoioCrud({
     return <p className="text-muted-foreground text-sm">Você não tem acesso a esta página.</p>;
   }
 
+  // Relatório: todos os registros que passam no filtro, com a árvore inteira aberta.
+  const relRows = useMemo(() => {
+    const source = tree ? tree.map((n) => n.row) : rows;
+    return source.filter((row) =>
+      matchesAny(searchFields.map((key) => pick(row, [key])), f.busca) &&
+      (f.status === "todos" || (f.status === "ativo" ? row["status"] === true : row["status"] === false)));
+  }, [rows, tree, f, searchFields]);
+
   return (
     <>
+      <div className="flex justify-end">
+        <Button variant="outline" size="sm" onClick={() => setRelOpen(true)}><FileText className="mr-1 h-4 w-4" />Relatório</Button>
+      </div>
+      {relOpen && (
+        <RelatorioLista
+          titulo={`Relatório de ${title}`}
+          rotulo={title}
+          rows={relRows}
+          filtros={[f.busca && `Busca: ${f.busca}`, f.status !== "todos" && `Status: ${f.status === "ativo" ? "Ativo" : "Inativo"}`].filter(Boolean) as string[]}
+          kpis={[
+            { label: "Registros", valor: relRows.length },
+            { label: "Ativos", valor: relRows.filter((r) => r["status"] !== false).length },
+            { label: "Inativos", valor: relRows.filter((r) => r["status"] === false).length },
+          ]}
+          colunas={allColumns.map((c, i) => ({
+            header: c.header,
+            cell: (r: Row) => {
+              const v = c.render ? c.render(r) : String(pick(r, c.fields) ?? "—") || "—";
+              const d = i === 0 && hierarchy ? depthMap.get(String(rowId(r))) ?? 0 : 0;
+              return d ? <span style={{ paddingLeft: d * 14 }}>{v}</span> : v;
+            },
+          }))}
+          chave={(r, i) => String(rowId(r) ?? i)}
+          onClose={() => setRelOpen(false)}
+        />
+      )}
       <DataTable
         title={title}
         columns={allColumns}

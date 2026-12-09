@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Check, Pencil, Plus, Tags, X } from "lucide-react";
+import { Check, FileText, Pencil, Plus, Tags, X } from "lucide-react";
+import { RelatorioLista } from "@/components/relatorios/RelatorioLista";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -39,6 +40,7 @@ export function CategoriasDialog({ tipo, podeEditar, compacto, open, onOpenChang
   const [nova, setNova] = useState("");
   const [editando, setEditando] = useState<string | null>(null);
   const [nome, setNome] = useState("");
+  const [rel, setRel] = useState(false);
   const qc = useQueryClient();
   const { empresaId } = useAudit();
   const { cadastro, disponivel } = useCategoriasFinanceiro(tipo);
@@ -118,6 +120,23 @@ export function CategoriasDialog({ tipo, podeEditar, compacto, open, onOpenChang
                 </div>
               ))}
             </div>
+            <div className="flex justify-end"><Button type="button" variant="outline" size="sm" onClick={() => setRel(true)}><FileText className="mr-1 h-4 w-4" />Relatório</Button></div>
+            {rel && (
+              <RelatorioLista
+                titulo={`Relatório de Categorias de Contas a ${tipo === "receber" ? "Receber" : "Pagar"}`}
+                rotulo="Categorias financeiras"
+                rows={cadastro ?? []}
+                filtros={[]}
+                kpis={[
+                  { label: "Categorias", valor: (cadastro ?? []).length },
+                  { label: "Ativas", valor: (cadastro ?? []).filter((c) => c.ativo).length },
+                  { label: "Inativas", valor: (cadastro ?? []).filter((c) => !c.ativo).length },
+                ]}
+                colunas={[{ header: "Categoria", cell: (c) => c.nome }, { header: "Status", cell: (c) => (c.ativo ? "Ativa" : "Inativa") }]}
+                chave={(c) => c.id}
+                onClose={() => setRel(false)}
+              />
+            )}
             <p className="text-xs text-muted-foreground">Categorias inativas não aparecem em novos lançamentos, mas continuam nos já feitos.</p>
           </div>
         )}
