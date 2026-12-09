@@ -26,6 +26,8 @@ export type AcaoLote = {
   confirmacao?: string;
   /** Pausa entre registros (ms), para APIs externas com limite. */
   intervalo?: number;
+  /** Executa uma vez antes do lote (ex.: pedir justificativa); false aborta. */
+  preparar?: () => Promise<boolean>;
   executar: (row: Row) => Promise<ResultadoLote>;
 };
 
@@ -48,6 +50,7 @@ export function BarraAcoesLote({ tabela, selecionados, totalFiltrado, rotulo, on
 
   async function rodar(a: AcaoLote) {
     if (a.confirmacao && !(await confirmar(a.confirmacao.replace("{n}", String(selecionados.length))))) return;
+    if (a.preparar && !(await a.preparar())) return;
     const lista = [...selecionados];
     setExec({ titulo: a.label, feitos: 0, total: lista.length, rodando: true, log: [] });
     for (let i = 0; i < lista.length; i++) {

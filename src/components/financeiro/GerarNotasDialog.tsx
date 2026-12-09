@@ -25,7 +25,7 @@ export function GerarNotasDialog({empresaId,titulos=[],nomeParceiro,onClose,onSa
  const perms=usePagePermissions('/notas_fiscais'); const qc=useQueryClient();
  const [origem,setOrigem]=useState(titulos.length?'titulo':'oferta'); const [id,setId]=useState('');
  const [busca,setBusca]=useState(''); const [consulta,setConsulta]=useState<string|null>(null);
- const [tipo,setTipo]=useState<TipoNota>('nfse'); const [rec,setRec]=useState(false); const [mes,setMes]=useState(new Date().toISOString().slice(0,7));
+ const [tipo,setTipo]=useState<TipoNota>('nfse'); const [rec,setRec]=useState(false); const [mes,setMes]=useState(new Date().toISOString().slice(0,7)); const [compMes,setCompMes]=useState('');
  const [previa,setPrevia]=useState<Previa[]>([]); const [busy,setBusy]=useState(false); const [erro,setErro]=useState('');
  const [pulados,setPulados]=useState<Pulado[]>([]);
  const {data:opcoes=[],isFetching}=useQuery({queryKey:['fiscal-origens',empresaId,origem,consulta,mes],enabled:consulta!==null && !titulos.length,
@@ -49,7 +49,7 @@ export function GerarNotasDialog({empresaId,titulos=[],nomeParceiro,onClose,onSa
  }
  for(const n of notas) {
  if(n.tipo==='nfse') for(const item of n.itens) item.lc116 ||= String(ctx.fiscal_config['item_lista_servico']??'') || undefined;
- out.push({...n,rotulo:`${String(ctx.origem['descricao']??ctx.origem['numero']??n.itens.map(i=>i.descricao).join('; '))} · ${formatBRL(n.valor)}`,...(origem==='titulo'?{titulo_id:origemId}:{orcamento_id:origemId}),competencia:origem==='titulo'?String(ctx.origem['data_competencia']??ctx.origem['vencimento']??'').slice(0,10)||null:rec?`${mes}-01`:null,recorrente:origem==='oferta'&&rec,discriminacao:n.itens.map(i=>i.descricao).join('; ')});
+ out.push({...n,rotulo:`${String(ctx.origem['descricao']??ctx.origem['numero']??n.itens.map(i=>i.descricao).join('; '))} · ${formatBRL(n.valor)}`,...(origem==='titulo'?{titulo_id:origemId}:{orcamento_id:origemId}),competencia:origem==='titulo'?(compMes?`${compMes}-01`:String(ctx.origem['vencimento']??'').slice(0,10)||null):rec?`${mes}-01`:null,recorrente:origem==='oferta'&&rec,discriminacao:n.itens.map(i=>i.descricao).join('; ')});
  }
  }
  setPulados(skip);
@@ -77,6 +77,7 @@ export function GerarNotasDialog({empresaId,titulos=[],nomeParceiro,onClose,onSa
  <SearchSelect value={id} onChange={v=>{setId(v);limpar();}} placeholder={isFetching?'Carregando…':'Selecione a origem'} options={opcoes.map(o=>({value:String(o['id']),label:String(o['descricao'])}))}/></>}
  {origem==='titulo'&&<div className="space-y-2"><Label>Natureza dos itens sem classificação</Label><SearchSelect value={tipo} onChange={v=>{setTipo(v as TipoNota);limpar();}} options={[{value:'nfe',label:'Produto — NF-e'},{value:'nfse',label:'Serviço — NFS-e'}]}/></div>}
  {origem==='oferta'&&<div className="flex items-center justify-between"><Label>Faturar mensalidade (recorrência)</Label><Switch checked={rec} onCheckedChange={v=>{setRec(v);limpar();}}/></div>}
+ {origem==='titulo'&&<div><Label>Competência da nota</Label><Input type="month" value={compMes} onChange={e=>{setCompMes(e.target.value);limpar();}}/><p className="text-muted-foreground text-xs">Vazio = mês do vencimento de cada título.</p></div>}
  {(rec||(!titulos.length&&origem==='titulo'))&&<div><Label>Competência / mês</Label><Input type="month" value={mes} onChange={e=>{setMes(e.target.value);limpar();}}/></div>}
  <Button variant="outline" disabled={busy||(!titulos.length&&!id)} onClick={()=>void preparar()}>{busy?<Loader2 className="h-4 w-4 animate-spin"/>:<Search className="h-4 w-4"/>}Gerar prévia</Button>
  {erro&&<p role="alert" className="text-destructive text-sm">{erro}</p>}

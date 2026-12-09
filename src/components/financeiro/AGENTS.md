@@ -10,3 +10,4 @@
 - Fiscal changes use invalidarFiscal for notes, receivable badges and origin caches to prevent stale drafts; emission uses a browser-session singleton with serial sending, bounded status polling, signout reset and no automatic retry of uncertain sends, so navigation does not interrupt work but browser closure can.
 - Explicit fiscal retries read the company-authorized saved status before reusing locked emission; PDF/XML actions share the global file viewer so authorized notes are not replayed and document access stays consistent across screens.
 - Receivables flagged `nao_emitir_nf` never get notes: batch emission filters them (and titles with legacy note numbers) via elegiveisNota, and a BEFORE INSERT trigger on notas_fiscais blocks every other path.
+- NFS-e competência defaults to the título's vencimento month (override in GerarNotasDialog); never rewrite financeiro_titulos.data_competencia, which is the contract start used by reajuste.

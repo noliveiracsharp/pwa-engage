@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -21,6 +21,9 @@ import { invalidarFiscal } from "@/lib/fiscal-cache";
 import { configurarFilaFiscal, filaFiscal } from "@/lib/fiscal-fila";
 import { DocumentosNotaFiscal } from '@/components/financeiro/DocumentosNotaFiscal';
 import { ReenviarNotaDialog } from '@/components/financeiro/ReenviarNotaDialog';
+import { BarraAcoesLote, type AcaoLote } from '@/components/data-table/AcoesLote';
+import { enviarCobrancaDireta, type CanalCobranca } from '@/lib/cobranca-envio';
+import { Mail, MessageCircle } from 'lucide-react';
 
 export const Route = createFileRoute("/_authenticated/notas_fiscais")({
   staticData: { sitemap: false },
@@ -47,6 +50,9 @@ function NotasFiscaisPage() {
   const [gerar, setGerar] = useState(false);
   const [ocupado, setOcupado] = useState<string | null>(null);
   const [reenviar, setReenviar] = useState<Row | null>(null);
+  const [sel, setSel] = useState<Set<string>>(new Set());
+  const motivoLote = useRef("");
+  const titulosEnviados = useRef(new Set<string>());
 
   const recarregar = () => invalidarFiscal(qc);
   const rows = useMemo(() => notas.filter(n => matchesAny([n["numero"],n["cliente"],n["documento"],n["oferta_numero"],n["titulo_descricao"]],f.busca) && (f.tipo === "todos" || n["tipo"] === f.tipo) && (f.status === "todos" || n["status"] === f.status)),[notas,f]);
@@ -76,6 +82,39 @@ function NotasFiscaisPage() {
     } catch (e) { toast.error((e as Error).message); }
     finally { setOcupado(null); void recarregar(); }
   };
+
+  const reenvioLote = (canal: CanalCobranca): AcaoLote => ({
+    label: canal === "email" ? "Reenviar nota ao cliente (e-mail)" : "Reenviar nota ao cliente (WhatsApp)",
+    icon: canal === "email" ? <Mail className="h-4 w-4" /> : <MessageCircle className="h-4 w-4" />,
+    confirmacao: `Reenviar ${canal === "email" ? "por e-mail" : "pelo WhatsApp"} as {n} nota(s) selecionada(s)? Só notas autorizadas com lançamento em Contas a Receber serão enviadas.`,
+    intervalo: 1500,
+    preparar: async () => { titulosEnviados.current = new Set(); return true; },
+    executar: async (n) => {
+      if (n["status"] !== "autorizada") return { ok: false, mensagem: "Nota não autorizada" };
+      const t = String(n["titulo_id"] ?? "");
+      if (!t) return { ok: false, mensagem: "Emitida por Oferta, sem link" };
+      if (titulosEnviados.current.has(t)) return { ok: true, mensagem: "Mesmo título já enviado" };
+      await enviarCobrancaDireta(t, canal, crypto.randomUUID(), "");
+      titulosEnviados.current.add(t);
+      return { ok: true, mensagem: "Enviado" };
+    },
+  });
+  const cancelarLote: AcaoLote = {
+    label: "Cancelar nota fiscal", icon: <Ban className="h-4 w-4" />, destrutiva: true, intervalo: 1000,
+    confirmacao: "Cancelar {n} nota(s) fiscal(is) na prefeitura/SEFAZ? Esta ação não pode ser desfeita. Só notas autorizadas serão canceladas.",
+    preparar: async () => {
+      const m = await perguntar({ title: "Justificativa do cancelamento", description: "A mesma justificativa vale para todas as notas (mínimo 15 caracteres).", multiline: true, required: true });
+      if (!m) return false;
+      if (m.trim().length < 15) { toast.error("A justificativa precisa ter pelo menos 15 caracteres."); return false; }
+      motivoLote.current = m.trim(); return true;
+    },
+    executar: async (n) => {
+      if (n["status"] !== "autorizada") return { ok: false, mensagem: "Somente notas autorizadas" };
+      await acaoFiscal("cancelar", String(rowId(n)), String(empresaId ?? ""), motivoLote.current);
+      return { ok: true, mensagem: "Cancelada" };
+    },
+  };
+  const rotuloNota = (n: Row) => `${n["tipo"] === "nfe" ? "NF-e" : "NFS-e"} ${String(n["numero"] ?? "s/nº")} · ${String(n["cliente"] ?? "")} · ${formatBRL(n["valor"])}`;
 
   const verErro = (r: Row) => void avisar({ title: "Motivo do erro na nota", description: String(r["erro"] ?? "").trim() || "O serviço fiscal não devolveu detalhes. Clique em Emitir novamente para ver a mensagem atualizada." });
 
@@ -111,6 +150,18 @@ function NotasFiscaisPage() {
         getValue={(row, keys) => pick(row, keys)}
         rowKey={(row, i) => String(rowId(row) ?? i)}
         onAdd={perms.canCreate ? () => setGerar(true) : undefined}
+        selection={{ selected: sel, onChange: setSel }}
+        bulkBar={
+          <BarraAcoesLote
+            tabela="notas_fiscais"
+            selecionados={rows.filter((r, i) => sel.has(String(rowId(r) ?? i)))}
+            totalFiltrado={rows.length}
+            rotulo={rotuloNota}
+            onSelecionarTodos={() => setSel(new Set(rows.map((r, i) => String(rowId(r) ?? i))))}
+            onLimpar={() => { setSel(new Set()); void recarregar(); }}
+            acoes={[reenvioLote("email"), reenvioLote("whatsapp"), ...(perms.canUpdate ? [cancelarLote] : [])]}
+          />
+        }
         onDelete={perms.canDelete ? (r) => {
           if (filaFiscal.snapshot().some(n => n.id === String(rowId(r)) && ['fila', 'enviando', 'processando', 'aguardando'].includes(n.estado))) { toast.error("Retire o rascunho da fila ou confirme o status antes de excluir."); return; }
           if (["rascunho", "erro"].includes(String(r["status"]))) remove.mutate(r);
