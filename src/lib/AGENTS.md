@@ -1,2 +1,3 @@
 - `fn_lista_*` procedures stay inlinable (SQL, STABLE, INVOKER, no `SET` clause) so company filters use indexes; global badges use counting RPCs, never full-table reads.
 - Recurring-coverage report: rules in pure tested src/lib/cobertura-recorrencia.ts; only recurring revenue covers payroll+fixed costs.
+- WhatsApp link buttons use separarLink without stripping prose or line breaks; trailing prose punctuation stays outside the URL, and rejected buttons fall back to the original text to prevent message loss.

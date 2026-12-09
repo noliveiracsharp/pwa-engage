@@ -10,15 +10,21 @@ export function sanitizarTelefone(v: unknown): string {
   return phone.length === 10 || phone.length === 11 ? `55${phone}` : phone;
 }
 
-/** Tira o último link do texto (para virar botão) e limpa rótulos soltos como "Revise e aprove:". */
+/** Move o último link para o botão, sem descartar palavras ou quebras de linha. */
 export function separarLink(texto: string): { mensagem: string; url: string | null } {
   const achados = texto.match(/https?:\/\/[^\s<>"']+/g);
   if (!achados?.length) return { mensagem: texto, url: null };
-  const url = achados[achados.length - 1]!;
-  const i = texto.lastIndexOf(url);
+  const encontrado = achados[achados.length - 1]!;
+  let url = encontrado.replace(/[.,;:!?]+$/, "");
+  // Parênteses podem pertencer à URL; remova apenas os fechamentos externos.
+  while (/[)\]}]$/.test(url)) {
+    const fim = url.slice(-1);
+    const inicio = fim === ")" ? "(" : fim === "]" ? "[" : "{";
+    if (url.split(fim).length <= url.split(inicio).length) break;
+    url = url.slice(0, -1).replace(/[.,;:!?]+$/, "");
+  }
+  const i = texto.lastIndexOf(encontrado);
   const mensagem = (texto.slice(0, i) + texto.slice(i + url.length))
-    .replace(/[ \t]*[^\n.!?]*:[ \t]*$/m, (m) => (m.trim().endsWith(":") ? "" : m))
-    .replace(/\n{3,}/g, "\n\n")
     .trim();
   return { mensagem: mensagem || "Toque no botão abaixo.", url };
 }
@@ -118,7 +124,7 @@ export async function dispararMensagem(e: Envio): Promise<string | true> {
     // Resposta citando: texto simples para manter a citação nativa no WhatsApp.
     body = { phone, message: e.texto, messageId: e.responderA };
   } else {
-    // Link vira botão "Acesse" (URL escondida); se o WhatsApp recusar botões, cai no texto com o link em linha própria.
+    // Link vira botão "Acesse"; se recusado, reenvia o texto original, sem perdas.
     const { mensagem, url } = separarLink(e.texto);
     if (url) {
       const rb = await fetch(`${base}/send-button-actions`, {
@@ -126,7 +132,7 @@ export async function dispararMensagem(e: Envio): Promise<string | true> {
         body: JSON.stringify({ phone, message: mensagem, buttonActions: [{ id: "1", type: "URL", url, label: "Acesse" }] }),
       }).catch(() => null);
       if (rb?.ok) return (await idZapi(rb)) ?? true;
-      body = { phone, message: `${mensagem}\n\n${url}` };
+      body = { phone, message: e.texto };
     }
   }
   // "digitando..." no WhatsApp do cliente antes do texto (1 a 4 s conforme o tamanho); áudio já mostra "gravando áudio...".

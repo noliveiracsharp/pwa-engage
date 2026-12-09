@@ -1,5 +1,10 @@
 # Roadmap
 
+## Atendimentos — texto com links
+- [x] Preservar o texto do atendente ao mover o link para o botão Acesse, separar pontuação final e manter o texto original no envio alternativo.
+- [x] 20 testes passaram, incluindo corpo enviado à Z-API simulada e regressão de reações; build OK.
+- [ ] Confirmar recebimento no WhatsApp real — Atendimentos exige login no navegador de teste; depende de sessão autorizada e envio de teste após publicação.
+
 ## Fila fiscal — nova tentativa e documentos
 - [x] Nova tentativa explícita com leitura do status salvo e sem reemitir notas autorizadas ou em processamento.
 - [x] PDF no modal e XML disponível na fila, Notas Fiscais e Contas a Receber; XML exibido como texto seguro com download.
