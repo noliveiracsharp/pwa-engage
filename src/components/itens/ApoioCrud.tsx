@@ -131,10 +131,6 @@ export function ApoioCrud({
     return [{ fields: [hierarchy.parentKey], label: hierarchy.label, type: "select", options, full: true }, ...fields];
   }, [fields, hierarchy, tree, scoped, record]);
 
-  if (!perms.loading && !perms.canRead) {
-    return <p className="text-muted-foreground text-sm">Você não tem acesso a esta página.</p>;
-  }
-
   // Relatório: todos os registros que passam no filtro, com a árvore inteira aberta.
   const relRows = useMemo(() => {
     const source = tree ? tree.map((n) => n.row) : rows;
@@ -143,10 +139,17 @@ export function ApoioCrud({
       (f.status === "todos" || (f.status === "ativo" ? row["status"] === true : row["status"] === false)));
   }, [rows, tree, f, searchFields]);
 
+  if (!perms.loading && !perms.canRead) {
+    return <p className="text-muted-foreground text-sm">Você não tem acesso a esta página.</p>;
+  }
+
   return (
-    <>
-      <div className="flex justify-end">
-        <Button variant="outline" size="sm" onClick={() => setRelOpen(true)}><FileText className="mr-1 h-4 w-4" />Relatório</Button>
+    <div className="min-w-0 space-y-4">
+      <div className="bg-muted/40 grid min-w-0 grid-cols-1 items-center gap-2 rounded-lg border border-border px-3 py-2 text-sm sm:grid-cols-[minmax(0,1fr)_auto]">
+        <span className="min-w-0 break-words" role="status">
+          {isLoading ? "Carregando registros…" : <><strong>{relRows.length}</strong> registro(s) encontrado(s)</>}
+        </span>
+        <Button className="w-full shrink-0 sm:w-auto" variant="outline" size="sm" disabled={isLoading || perms.loading} onClick={() => setRelOpen(true)}><FileText className="mr-1 h-4 w-4 shrink-0" />Relatório</Button>
       </div>
       {relOpen && (
         <RelatorioLista
@@ -243,6 +246,6 @@ export function ApoioCrud({
           )
         }
       />
-    </>
+    </div>
   );
 }

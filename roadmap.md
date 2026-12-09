@@ -1,5 +1,10 @@
 # Roadmap
 
+## Financeiro — layout do Relatório
+- [x] Padronizar faixa de resumo e Relatório em Plano de Contas/Centros de Custo, mantendo filtros e impressão.
+- [x] Compilação OK; estilos reais verificados em navegador isolado nas larguras 1280, 820, 390 e 320 px.
+- [ ] Validar nas telas autenticadas com dados reais — depende de sessão autorizada do banco próprio.
+
 ## Atendimentos — texto com links
 - [x] Preservar o texto do atendente ao mover o link para o botão Acesse, separar pontuação final e manter o texto original no envio alternativo.
 - [x] 20 testes passaram, incluindo corpo enviado à Z-API simulada e regressão de reações; build OK.
