@@ -1,5 +1,10 @@
 # Roadmap
 
+## Rescisão contratual + Diagnóstico de Encerramento
+- [x] Aba "Contrato e Rescisão" no cliente, link do síndico, registro interno, efetivação no Contas a Receber; 10 testes das regras.
+- [ ] Rodar supabase/sql/conectcon-rescisao-contratual.sql no banco próprio — depende do usuário.
+- [ ] Testar com cliente real após o script (link do síndico e efetivação).
+
 ## Financeiro — layout do Relatório
 - [x] Padronizar faixa de resumo e Relatório em Plano de Contas/Centros de Custo, mantendo filtros e impressão.
 - [x] Compilação OK; estilos reais verificados em navegador isolado nas larguras 1280, 820, 390 e 320 px.

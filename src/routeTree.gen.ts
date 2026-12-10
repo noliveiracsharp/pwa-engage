@@ -72,6 +72,7 @@ import { Route as MinutaTokenRouteImport } from './routes/minuta.$token'
 import { Route as OsTokenRouteImport } from './routes/os.$token'
 import { Route as PedidoTokenRouteImport } from './routes/pedido.$token'
 import { Route as PropostaTokenRouteImport } from './routes/proposta.$token'
+import { Route as RescisaoTokenRouteImport } from './routes/rescisao.$token'
 import { Route as WidgetInstanciaIdRouteImport } from './routes/widget.$instanciaId'
 import { Route as AuthenticatedAdminClientesRouteImport } from './routes/_authenticated/admin.clientes'
 import { Route as AuthenticatedAdminModulosRouteImport } from './routes/_authenticated/admin.modulos'
@@ -419,6 +420,11 @@ const PropostaTokenRoute = PropostaTokenRouteImport.update({
   path: '/proposta/$token',
   getParentRoute: () => rootRouteImport,
 } as any)
+const RescisaoTokenRoute = RescisaoTokenRouteImport.update({
+  id: '/rescisao/$token',
+  path: '/rescisao/$token',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const WidgetInstanciaIdRoute = WidgetInstanciaIdRouteImport.update({
   id: '/widget/$instanciaId',
   path: '/widget/$instanciaId',
@@ -612,6 +618,7 @@ export interface FileRoutesByFullPath {
   '/os/$token': typeof OsTokenRoute
   '/pedido/$token': typeof PedidoTokenRoute
   '/proposta/$token': typeof PropostaTokenRoute
+  '/rescisao/$token': typeof RescisaoTokenRoute
   '/widget/$instanciaId': typeof WidgetInstanciaIdRoute
   '/admin/clientes': typeof AuthenticatedAdminClientesRoute
   '/admin/modulos': typeof AuthenticatedAdminModulosRoute
@@ -699,6 +706,7 @@ export interface FileRoutesByTo {
   '/os/$token': typeof OsTokenRoute
   '/pedido/$token': typeof PedidoTokenRoute
   '/proposta/$token': typeof PropostaTokenRoute
+  '/rescisao/$token': typeof RescisaoTokenRoute
   '/widget/$instanciaId': typeof WidgetInstanciaIdRoute
   '/admin/clientes': typeof AuthenticatedAdminClientesRoute
   '/admin/modulos': typeof AuthenticatedAdminModulosRoute
@@ -788,6 +796,7 @@ export interface FileRoutesById {
   '/os/$token': typeof OsTokenRoute
   '/pedido/$token': typeof PedidoTokenRoute
   '/proposta/$token': typeof PropostaTokenRoute
+  '/rescisao/$token': typeof RescisaoTokenRoute
   '/widget/$instanciaId': typeof WidgetInstanciaIdRoute
   '/_authenticated/admin/clientes': typeof AuthenticatedAdminClientesRoute
   '/_authenticated/admin/modulos': typeof AuthenticatedAdminModulosRoute
@@ -877,6 +886,7 @@ export interface FileRouteTypes {
     | '/os/$token'
     | '/pedido/$token'
     | '/proposta/$token'
+    | '/rescisao/$token'
     | '/widget/$instanciaId'
     | '/admin/clientes'
     | '/admin/modulos'
@@ -964,6 +974,7 @@ export interface FileRouteTypes {
     | '/os/$token'
     | '/pedido/$token'
     | '/proposta/$token'
+    | '/rescisao/$token'
     | '/widget/$instanciaId'
     | '/admin/clientes'
     | '/admin/modulos'
@@ -1052,6 +1063,7 @@ export interface FileRouteTypes {
     | '/os/$token'
     | '/pedido/$token'
     | '/proposta/$token'
+    | '/rescisao/$token'
     | '/widget/$instanciaId'
     | '/_authenticated/admin/clientes'
     | '/_authenticated/admin/modulos'
@@ -1104,6 +1116,7 @@ export interface RootRouteChildren {
   OsTokenRoute: typeof OsTokenRoute
   PedidoTokenRoute: typeof PedidoTokenRoute
   PropostaTokenRoute: typeof PropostaTokenRoute
+  RescisaoTokenRoute: typeof RescisaoTokenRoute
   WidgetInstanciaIdRoute: typeof WidgetInstanciaIdRoute
   ApiPublicIconeRoute: typeof ApiPublicIconeRoute
   ApiPublicInterfoneWhatsRoute: typeof ApiPublicInterfoneWhatsRoute
@@ -1558,6 +1571,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PropostaTokenRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/rescisao/$token': {
+      id: '/rescisao/$token'
+      path: '/rescisao/$token'
+      fullPath: '/rescisao/$token'
+      preLoaderRoute: typeof RescisaoTokenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/widget/$instanciaId': {
       id: '/widget/$instanciaId'
       path: '/widget/$instanciaId'
@@ -1864,6 +1884,7 @@ const rootRouteChildren: RootRouteChildren = {
   OsTokenRoute: OsTokenRoute,
   PedidoTokenRoute: PedidoTokenRoute,
   PropostaTokenRoute: PropostaTokenRoute,
+  RescisaoTokenRoute: RescisaoTokenRoute,
   WidgetInstanciaIdRoute: WidgetInstanciaIdRoute,
   ApiPublicIconeRoute: ApiPublicIconeRoute,
   ApiPublicInterfoneWhatsRoute: ApiPublicInterfoneWhatsRoute,

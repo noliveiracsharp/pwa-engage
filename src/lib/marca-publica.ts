@@ -11,7 +11,7 @@ const DOMINIO_BASE = "atendeai.co";
 export const SLUGS_RESERVADOS = new Set([
   "agendar", "interfone",
   "login", "dashboard", "api", "portal", "fornecedor", "checkout", "reset-password", "widget", "chamada",
-  "proposta", "minuta", "cotacao", "compartilhado", "sitemap", "www", "app", "admin", "orcamentos",
+  "proposta", "minuta", "cotacao", "rescisao", "compartilhado", "sitemap", "www", "app", "admin", "orcamentos",
   "financeiro", "relatorios", "projetos", "atendimentos", "empresas", "usuarios", "pessoas", "itens",
 ]);
 
