@@ -6,7 +6,8 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Label } from "@/components/ui/label";
 import { DiagnosticoForm, ResumoCustos } from "@/components/rescisao/DiagnosticoForm";
-import { calcularRescisao, diagnosticoVazio, faltasDiagnostico, payloadDiagnostico, type Contrato } from "@/lib/rescisao";
+import { ContratacoesCliente, chaveContrato } from "@/components/rescisao/ContratacoesCliente";
+import { calcularRescisao, diagnosticoVazio, faltasDiagnostico, payloadDiagnostico, type Contrato, type Contratacao } from "@/lib/rescisao";
 
 export const Route = createFileRoute("/rescisao/$token")({
   staticData: { sitemap: false },
@@ -26,7 +27,7 @@ export const Route = createFileRoute("/rescisao/$token")({
 });
 
 type Dados = {
-  encontrado: boolean; status: string; protocolo: string; respondido_em: string | null;
+  oferta_id?: string | null; contratacoes: Contratacao[]; encontrado: boolean; status: string; protocolo: string; respondido_em: string | null;
   cliente_nome: string | null; empresa_nome: string | null; empresa_logo: string | null; contrato: Contrato | null;
 };
 const rpc = (fn: string, args: Record<string, unknown>) =>
@@ -42,6 +43,7 @@ function RescisaoPublica() {
   const [enviando, setEnviando] = useState(false);
   const [faltas, setFaltas] = useState<string[]>([]);
   const [protocolo, setProtocolo] = useState("");
+  const [selecionado, setSelecionado] = useState("");
 
   useEffect(() => {
     void rpc("fn_rescisao_publica_ver", { p_token: token }).then(({ data, error }) => {
@@ -51,15 +53,19 @@ function RescisaoPublica() {
     });
   }, [token]);
 
-  const calculo = useMemo(() => calcularRescisao(dados?.contrato ?? {}, hoje()), [dados]);
+  const contratacoes = dados?.contratacoes ?? [];
+  const elegiveis = contratacoes.filter((c) => c.apto && !c.rescindido && !c.em_analise);
+  const contrato = elegiveis.find((c) => chaveContrato(c) === (dados?.oferta_id || selecionado)) ?? (!dados?.oferta_id && elegiveis.length === 1 ? elegiveis[0] : undefined);
+  const calculo = useMemo(() => calcularRescisao(contrato ?? {}, hoje()), [contrato]);
 
   async function enviar() {
     const f = faltasDiagnostico(d);
+    if (!contrato) f.push("Selecione um contrato recorrente");
     setFaltas(f);
     if (f.length) return;
     setEnviando(true);
     const { data, error } = await rpc("fn_rescisao_publica_enviar", {
-      p_token: token, p_dados: payloadDiagnostico(d),
+      p_token: token, p_dados: { ...payloadDiagnostico(d), oferta_id: contrato?.oferta_id ?? null },
       p_calculo: { ...calculo, cancelar: undefined },
     });
     setEnviando(false);
@@ -98,9 +104,11 @@ function RescisaoPublica() {
             </section>
             <section className="space-y-3 rounded-lg border border-border bg-card p-5">
               <h2 className="text-base font-semibold">Condições do contrato — {cond}</h2>
-              <ResumoCustos c={calculo} publico />
+              <ContratacoesCliente contratacoes={contratacoes} selecionado={contrato ? chaveContrato(contrato) : ""} selecionar={setSelecionado} fixo={!!dados.oferta_id} />
+              {contrato && <ResumoCustos c={calculo} publico />}
+              {!Array.isArray(dados.contratacoes) && <p role="alert" className="text-sm text-destructive">As contratações precisam ser atualizadas pela equipe antes da solicitação.</p>}
               {etapa === "contrato" && (
-                <Button variant="destructive" className="w-full sm:w-auto" onClick={() => setEtapa("form")}>
+                <Button variant="destructive" className="w-full sm:w-auto" disabled={!contrato} onClick={() => setEtapa("form")}>
                   <FileX2 className="mr-2 h-4 w-4" /> Solicitar rescisão do contrato
                 </Button>
               )}
@@ -111,7 +119,7 @@ function RescisaoPublica() {
                 <section className="space-y-3 rounded-lg border border-border bg-card p-5">
                   <Label htmlFor="dg-aceite" className="flex cursor-pointer items-start gap-2 font-normal">
                     <Checkbox id="dg-aceite" className="mt-0.5" checked={d.aceite_custos} onCheckedChange={(v) => setD({ ...d, aceite_custos: v === true })} />
-                    Estou ciente das condições contratuais, dos custos e do aviso prévio apresentados acima.
+                    Estou ciente das condições contratuais, dos custos e do aviso prévio apresentados acima. As parcelas de produtos e serviços pontuais permanecem devidas.
                   </Label>
                   {faltas.length > 0 && <p role="alert" className="text-sm text-destructive">Falta preencher: {faltas.join(", ")}.</p>}
                   <div className="grid gap-2 sm:flex sm:justify-end">

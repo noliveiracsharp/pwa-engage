@@ -15,20 +15,21 @@ import { SearchSelect } from "@/components/data-table/SearchSelect";
 import { CampoData } from "@/components/condominios/CampoData";
 import { confirmar } from "@/components/layout/DialogoGlobal";
 import { DiagnosticoForm, ResumoCustos } from "@/components/rescisao/DiagnosticoForm";
+import { ContratacoesCliente, chaveContrato } from "./ContratacoesCliente";
 import { useAudit } from "@/lib/audit";
 import { formatBRL, formatDate } from "@/lib/orcamentos";
 import {
   AREAS_FALHA, CANAIS, MOTIVOS, PILARES, STATUS_RESCISAO, calcularRescisao, diagnosticoVazio, faltasDiagnostico,
-  linkRescisao, payloadDiagnostico, type CalculoRescisao, type Contrato, type TituloRec,
+  linkRescisao, payloadDiagnostico, type CalculoRescisao, type Contrato, type Contratacao, type TituloRec,
 } from "@/lib/rescisao";
 import type { Row } from "@/lib/row";
 
-type Painel = { contrato: Contrato & { numero?: string | null; salvo?: boolean; sugerido_oferta?: boolean }; titulos: TituloRec[]; rescisoes: Row[] };
+type Painel = { contrato: Contratacao; contratacoes: Contratacao[]; titulos: TituloRec[]; rescisoes: Row[] };
 const rpc = (fn: string, args: Record<string, unknown>) =>
   (supabase.rpc as unknown as (f: string, a: Record<string, unknown>) => Promise<{ data: unknown; error: { message: string } | null }>)(fn, args);
 const hoje = () => new Date().toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" });
 const faltaScript = (m: string) => /fn_contrato|fn_rescisao|does not exist|schema cache/i.test(m);
-const ERRO_SCRIPT = "Rode o script conectcon-rescisao-contratual.sql no banco para ativar a rescisão.";
+const ERRO_SCRIPT = "Rode o script conectcon-rescisao-contratacoes.sql no banco para atualizar a rescisão por contrato.";
 const AVISOS = [{ value: "30", label: "30 dias" }, { value: "60", label: "60 dias" }, { value: "90", label: "90 dias" }];
 
 /** Aba "Contrato e Rescisão" do cliente: dados do contrato, link do síndico, registro interno e efetivação no financeiro. */
@@ -48,10 +49,15 @@ export function RescisaoPainel({ clienteId, cliente, readOnly }: { clienteId: st
   });
   const recarregar = () => qc.invalidateQueries({ queryKey: key });
   const [registrar, setRegistrar] = useState(false);
+  const [selecionado, setSelecionado] = useState("");
+  const contratacoes = data?.contratacoes ?? [];
+  const elegiveis = contratacoes.filter((c) => c.apto && !c.rescindido);
+  const contrato = elegiveis.find((c) => chaveContrato(c) === selecionado) ?? (elegiveis.length === 1 ? elegiveis[0] : undefined);
+  const keyContrato = contrato ? chaveContrato(contrato) : "";
 
   const link = useMutation({
     mutationFn: async () => {
-      const { data, error } = await rpc("fn_rescisao_criar_link", { p_cliente_id: clienteId, p_empresa_id: empresaId ?? null });
+      const { data, error } = await rpc("fn_rescisao_link_contrato", { p_cliente_id: clienteId, p_oferta_id: contrato?.oferta_id ?? null, p_empresa_id: empresaId ?? null });
       if (error) throw new Error(error.message);
       return String(data);
     },
@@ -67,28 +73,34 @@ export function RescisaoPainel({ clienteId, cliente, readOnly }: { clienteId: st
   if (isLoading) return <div className="grid place-items-center py-10"><Loader2 className="h-5 w-5 animate-spin" aria-label="Carregando" /></div>;
   if (error) return <p className="py-6 text-sm text-destructive">{faltaScript((error as Error).message) ? ERRO_SCRIPT : "Não foi possível carregar o contrato."}</p>;
   const p = data!;
+  if (!Array.isArray(p.contratacoes)) return <p className="py-6 text-sm text-destructive">{ERRO_SCRIPT}</p>;
 
   return (
     <div className="space-y-6">
-      <ContratoForm contrato={p.contrato} clienteId={clienteId} empresaId={empresaId} readOnly={readOnly} onSalvo={recarregar} />
+      <ContratacoesCliente contratacoes={contratacoes} selecionado={keyContrato} selecionar={setSelecionado} permitirEmAnalise />
+      {contrato && <ContratoForm key={keyContrato} contrato={contrato} clienteId={clienteId} empresaId={empresaId} readOnly={readOnly} onSalvo={recarregar} />}
+      {!contratacoes.some((c) => c.apto) && <details className="rounded-lg border border-border p-3"><summary className="cursor-pointer text-sm font-medium">Cadastrar contrato recorrente anterior ao sistema</summary>
+        <p className="my-2 text-xs text-muted-foreground">Use somente para contrato mensal sem Oferta de origem. Não cadastre vendas de produtos ou serviços pontuais aqui.</p>
+        <ContratoForm contrato={p.contrato} clienteId={clienteId} empresaId={empresaId} readOnly={readOnly} onSalvo={recarregar} />
+      </details>}
       <section className="space-y-3">
         <h3 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">Rescisão</h3>
         <div className="grid gap-2 sm:flex">
-          <Button variant="outline" disabled={readOnly || link.isPending} onClick={() => link.mutate()}>
+          <Button variant="outline" disabled={readOnly || !contrato || contrato.em_analise || link.isPending} onClick={() => link.mutate()}>
             {link.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Link2 className="mr-2 h-4 w-4" />} Link do síndico
           </Button>
-          <Button variant="outline" disabled={readOnly} onClick={() => setRegistrar(true)}>
+          <Button variant="outline" disabled={readOnly || !contrato || contrato.em_analise} onClick={() => setRegistrar(true)}>
             <FileX2 className="mr-2 h-4 w-4" /> Registrar rescisão recebida
           </Button>
         </div>
         <p className="text-xs text-muted-foreground">O link abre as condições do contrato e o botão de rescisão para o síndico responder o Diagnóstico. Use "Registrar" quando o pedido chegar por e-mail, carta ou outro canal formal.</p>
         {p.rescisoes.length === 0 ? <p className="text-sm text-muted-foreground">Nenhuma rescisão registrada.</p> : (
           <div className="space-y-3">
-            {p.rescisoes.map((r) => <RescisaoCard key={String(r["id"])} r={r} painel={p} empresaId={empresaId} readOnly={readOnly} onMudou={recarregar} />)}
+            {p.rescisoes.map((r) => <RescisaoCard key={String(r["id"])} r={r} painel={p} contratoSelecionado={contrato} empresaId={empresaId} readOnly={readOnly} onMudou={recarregar} />)}
           </div>
         )}
       </section>
-      {registrar && <RegistrarDialog open onOpenChange={setRegistrar} nome={nome} clienteId={clienteId} empresaId={empresaId} contrato={p.contrato} onSalvo={recarregar} />}
+      {registrar && contrato && <RegistrarDialog open onOpenChange={setRegistrar} nome={nome} clienteId={clienteId} empresaId={empresaId} contrato={contrato} titulos={p.titulos} onSalvo={recarregar} />}
     </div>
   );
 }
@@ -103,7 +115,7 @@ function ContratoForm({ contrato, clienteId, empresaId, readOnly, onSalvo }: { c
   useEffect(() => setF(ini()), [contrato]); // eslint-disable-line react-hooks/exhaustive-deps
   const salvar = useMutation({
     mutationFn: async () => {
-      const { error } = await rpc("fn_contrato_cliente_salvar", { p_cliente_id: clienteId, p_dados: f, p_empresa_id: empresaId ?? null });
+      const { error } = await rpc("fn_contrato_cliente_salvar", { p_cliente_id: clienteId, p_dados: { ...f, oferta_id: contrato.oferta_id ?? null, prazo_indeterminado: contrato.prazo_indeterminado ?? false }, p_empresa_id: empresaId ?? null });
       if (error) throw new Error(error.message);
     },
     onSuccess: () => { toast.success("Contrato salvo."); onSalvo(); },
@@ -133,20 +145,20 @@ function ContratoForm({ contrato, clienteId, empresaId, readOnly, onSalvo }: { c
   );
 }
 
-function RegistrarDialog({ open, onOpenChange, nome, clienteId, empresaId, contrato, onSalvo }: {
-  open: boolean; onOpenChange: (v: boolean) => void; nome: string; clienteId: string; empresaId: unknown; contrato: Contrato; onSalvo: () => void;
+function RegistrarDialog({ open, onOpenChange, nome, clienteId, empresaId, contrato, titulos, onSalvo }: {
+  open: boolean; onOpenChange: (v: boolean) => void; nome: string; clienteId: string; empresaId: unknown; contrato: Contrato; titulos: TituloRec[]; onSalvo: () => void;
 }) {
   const [canal, setCanal] = useState("email");
   const [data, setData] = useState(hoje());
   const [obs, setObs] = useState("");
   const [d, setD] = useState(diagnosticoVazio());
   const [faltas, setFaltas] = useState<string[]>([]);
-  const calculo = useMemo(() => calcularRescisao(contrato, data || hoje()), [contrato, data]);
+  const calculo = useMemo(() => calcularRescisao(contrato, data || hoje(), titulos), [contrato, data, titulos]);
   const salvar = useMutation({
     mutationFn: async () => {
       const { error } = await rpc("fn_rescisao_registrar", {
         p_cliente_id: clienteId, p_empresa_id: empresaId ?? null,
-        p_dados: { ...payloadDiagnostico(d), canal, data_solicitacao: data, observacao: obs },
+        p_dados: { ...payloadDiagnostico(d), oferta_id: contrato.oferta_id ?? null, canal, data_solicitacao: data, observacao: obs },
         p_calculo: { ...calculo, cancelar: undefined },
       });
       if (error) throw new Error(error.message);
@@ -185,20 +197,22 @@ function RegistrarDialog({ open, onOpenChange, nome, clienteId, empresaId, contr
   );
 }
 
-function RescisaoCard({ r, painel, empresaId, readOnly, onMudou }: { r: Row; painel: Painel; empresaId: unknown; readOnly?: boolean | undefined; onMudou: () => void }) {
+function RescisaoCard({ r, painel, contratoSelecionado, empresaId, readOnly, onMudou }: { r: Row; painel: Painel; contratoSelecionado: Contratacao | undefined; empresaId: unknown; readOnly?: boolean | undefined; onMudou: () => void }) {
   const qc = useQueryClient();
   const [aberto, setAberto] = useState(false);
   const status = String(r["status"] ?? "");
   const motivo = MOTIVOS.find((m) => m.value === r["motivo"]);
   const data = String(r["data_solicitacao"] ?? "").slice(0, 10) || hoje();
-  const plano: CalculoRescisao = useMemo(() => calcularRescisao(painel.contrato, data, painel.titulos), [painel, data]);
+  const contrato = painel.contratacoes.find((c) => (c.oferta_id ?? null) === (r["oferta_id"] ?? null) && c.apto);
+  const plano: CalculoRescisao = useMemo(() => calcularRescisao(contrato ?? {}, data, painel.titulos), [contrato, data, painel.titulos]);
   const pilares = (r["pilares"] ?? {}) as Record<string, string>;
   const areas = (r["areas_falha"] ?? []) as string[];
 
   const acao = useMutation({
-    mutationFn: async (tipo: "efetivar" | "retido" | "descartado") => {
+    mutationFn: async (tipo: "efetivar" | "retido" | "descartado" | "vincular") => {
       const { error } = tipo === "efetivar"
         ? await rpc("fn_rescisao_efetivar", { p_id: r["id"], p_empresa_id: empresaId ?? null, p_cancelar: plano.cancelar.map((t) => t.id), p_novos: plano.novos, p_calculo: { ...plano, cancelar: plano.cancelar.map((t) => t.id) } })
+        : tipo === "vincular" ? await rpc("fn_rescisao_vincular_contrato", { p_id: r["id"], p_empresa_id: empresaId ?? null, p_oferta_id: contratoSelecionado?.oferta_id ?? null })
         : await rpc("fn_rescisao_status", { p_id: r["id"], p_status: tipo, p_empresa_id: empresaId ?? null });
       if (error) throw new Error(error.message);
       return tipo;
@@ -214,7 +228,7 @@ function RescisaoCard({ r, painel, empresaId, readOnly, onMudou }: { r: Row; pai
   async function efetivar() {
     const ok = await confirmar({
       title: "Efetivar rescisão",
-      description: `Serão cancelados ${plano.cancelar.length} título(s) em aberto com vencimento após ${formatDate(plano.dataCorte)} e lançados ${plano.novos.length} título(s) de acerto (${formatBRL(plano.totalAcerto)}). Boletos já registrados no banco precisam ser baixados no banco. Continuar?`,
+      description: `Serão cancelados ${plano.cancelar.length} mensalidade(s) do contrato selecionado com vencimento após ${formatDate(plano.dataCorte)} e lançados ${plano.novos.length} título(s) de acerto (${formatBRL(plano.totalAcerto)}). Parcelas de produtos e serviços pontuais serão mantidas. Boletos já registrados no banco precisam ser baixados no banco. Continuar?`,
       confirmText: "Efetivar",
     });
     if (ok) acao.mutate("efetivar");
@@ -236,6 +250,12 @@ function RescisaoCard({ r, painel, empresaId, readOnly, onMudou }: { r: Row; pai
       </div>
       {status === "em_retencao" && <p className="flex gap-2 text-sm"><AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-primary" />Cliente ainda avaliando: oportunidade de retenção — o comercial deve entrar em contato com uma proposta.</p>}
       {r["validar_gestor"] === true && <p className="flex gap-2 text-sm"><AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-destructive" />Motivo externo com nota abaixo de 7: fazer contato rápido de validação com o gestor.</p>}
+      {!contrato && !r["oferta_id"] && (status === "respondido" || status === "em_retencao") && <div className="space-y-2 rounded-lg bg-muted/40 p-3 text-sm">
+        <p>Solicitação antiga sem contrato identificado. Selecione a recorrência correta acima e confirme o vínculo antes de efetivar. Nenhuma parcela de produto será cancelada.</p>
+        {!readOnly && <Button size="sm" variant="outline" disabled={acao.isPending || !contratoSelecionado?.oferta_id} onClick={async () => {
+          if (await confirmar({ title: "Vincular contrato à solicitação", description: `Esta solicitação será vinculada ao contrato ${contratoSelecionado?.numero ?? "selecionado"}. Os custos serão recalculados antes da efetivação.`, confirmText: "Vincular" })) acao.mutate("vincular");
+        }}>Vincular ao contrato selecionado</Button>}
+      </div>}
       {aberto && status !== "aguardando_cliente" && (
         <div className="space-y-1 rounded-md bg-muted/40 p-3 text-sm">
           <p><b>Respondente:</b> {String(r["respondente_nome"] ?? "—")} ({String(r["respondente_cargo"] ?? "—")}) · {String(r["contato"] ?? "")}</p>
@@ -256,7 +276,7 @@ function RescisaoCard({ r, painel, empresaId, readOnly, onMudou }: { r: Row; pai
         {(status === "respondido" || status === "em_retencao") && !readOnly && (
           <>
             <Button size="sm" variant="outline" disabled={acao.isPending} onClick={() => acao.mutate("retido")}>Cliente retido</Button>
-            <Button size="sm" variant="destructive" disabled={acao.isPending} onClick={() => void efetivar()}>Efetivar rescisão</Button>
+            <Button size="sm" variant="destructive" disabled={acao.isPending || !contrato || !plano.completo} onClick={() => void efetivar()}>Efetivar rescisão</Button>
           </>
         )}
         {status !== "efetivado" && status !== "descartado" && !readOnly && (

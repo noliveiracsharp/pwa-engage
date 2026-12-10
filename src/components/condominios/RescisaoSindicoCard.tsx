@@ -52,6 +52,7 @@ export function RescisaoSindicoCard({ condominioId }: { condominioId: string }) 
         <ul className="list-disc space-y-1 pl-5">
           <li><strong className="text-foreground">Vigência:</strong> os contratos têm prazo mínimo (normalmente 24 ou 36 meses). Encerrando antes do fim, é cobrada a taxa de ativação prevista em contrato.</li>
           <li><strong className="text-foreground">Aviso prévio:</strong> o cancelamento respeita o aviso do contrato (30 ou 60 dias), o que gera uma ou duas mensalidades a mais.</li>
+          <li><strong className="text-foreground">Produtos e serviços pontuais:</strong> suas parcelas continuam devidas; a rescisão encerra somente o contrato mensal selecionado.</li>
           <li><strong className="text-foreground">Equipamentos:</strong> itens em comodato passam por vistoria e devolução.</li>
           <li>Antes de enviar, você verá o cálculo previsto e responderá um breve diagnóstico. Nossa equipe pode entrar em contato para entender o motivo.</li>
         </ul>

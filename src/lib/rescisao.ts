@@ -48,8 +48,22 @@ export const STATUS_RESCISAO: Record<string, string> = {
 export type Contrato = {
   inicio?: string | null; vigencia_meses?: number | null; taxa_ativacao?: number | null;
   aviso_dias?: number | null; mensalidade?: number | null;
+  oferta_id?: string | null; prazo_indeterminado?: boolean; apto?: boolean;
 };
-export type TituloRec = { id: string; vencimento: string; valor: number; status: string; descricao?: string | null };
+export type Contratacao = Contrato & {
+  numero?: string | null; salvo?: boolean; sugerido_oferta?: boolean; rescindido?: boolean; em_analise?: boolean;
+  total_pontual?: number; saldo_pontual?: number; parcelas_quitadas?: number; parcelas_pontuais?: number;
+};
+export type TituloRec = { id: string; vencimento: string; valor: number; status: string; descricao?: string | null;
+  categoria?: string | null; origem_tipo?: string | null; origem_id?: string | null; valor_pago?: number | null };
+
+/** Mesma lista conservadora de rescisao_titulo_mensal no SQL; títulos ambíguos ficam preservados. */
+export function tituloDoContrato(t: TituloRec, c: Contrato): boolean {
+  const mensal = ["mensalidade de contrato", "mensalidade", "serviço recorrente", "servico recorrente", "serviços recorrentes", "servicos recorrentes"];
+  return mensal.includes((t.categoria ?? "").trim().toLowerCase()) && (c.oferta_id
+    ? t.origem_tipo === "oferta" && t.origem_id === c.oferta_id
+    : t.origem_tipo !== "oferta");
+}
 export type NovoTituloRescisao = { descricao: string; categoria: string; vencimento: string; valor: number };
 
 export type CalculoRescisao = {
@@ -101,15 +115,15 @@ export function calcularRescisao(c: Contrato, dataSolicitacao: string, titulos: 
   const vig = Math.max(0, Math.round(Number(c.vigencia_meses ?? 0)));
   const inicio = c.inicio ? c.inicio.slice(0, 10) : null;
   const mensal = r2(Number(c.mensalidade ?? 0));
-  const vigenciaFim = inicio && vig > 0 ? somarMeses(inicio, vig) : null;
+  const vigenciaFim = inicio && vig > 0 && !c.prazo_indeterminado ? somarMeses(inicio, vig) : null;
   const dentroVigencia = !!vigenciaFim && dataSolicitacao < vigenciaFim;
   const taxa = dentroVigencia ? r2(Number(c.taxa_ativacao ?? 0)) : 0;
   const dataCorte = somarDias(dataSolicitacao, aviso);
   const mensalidadesAviso = Math.ceil(aviso / 30);
 
-  const ativos = titulos.filter((t) => t.status !== "cancelado");
+  const ativos = titulos.filter((t) => t.status !== "cancelado" && tituloDoContrato(t, c));
   const noAviso = ativos.filter((t) => t.vencimento.slice(0, 10) > dataSolicitacao && t.vencimento.slice(0, 10) <= dataCorte).length;
-  const cancelar = ativos.filter((t) => t.status === "aberto" && t.vencimento.slice(0, 10) > dataCorte);
+  const cancelar = ativos.filter((t) => t.status === "aberto" && Number(t.valor_pago ?? 0) === 0 && t.vencimento.slice(0, 10) > dataCorte);
 
   const novos: NovoTituloRescisao[] = [];
   if (taxa > 0) novos.push({ descricao: "Rescisão contratual — Taxa de ativação (rescisão antecipada)", categoria: "Rescisão contratual", vencimento: somarDias(dataSolicitacao, 10), valor: taxa });
@@ -119,7 +133,7 @@ export function calcularRescisao(c: Contrato, dataSolicitacao: string, titulos: 
     }
   }
   return {
-    completo: !!inicio && vig > 0,
+    completo: !!inicio && (vig > 0 || c.prazo_indeterminado === true),
     dataSolicitacao, vigenciaFim,
     mesesCumpridos: inicio ? mesesEntre(inicio, dataSolicitacao) : 0,
     dentroVigencia, taxa, avisoDias: aviso, dataCorte, mensalidadesAviso,

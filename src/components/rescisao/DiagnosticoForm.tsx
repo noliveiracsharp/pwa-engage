@@ -25,7 +25,7 @@ export function ResumoCustos({ c, publico }: { c: CalculoRescisao; publico?: boo
       ) : (
         <div className="flex gap-2 rounded-lg border border-border bg-muted/40 p-3 text-sm">
           <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
-          <p><b>Vigência contratual concluída</b> em {formatDate(c.vigenciaFim)}. Não há cobrança de taxa de ativação.</p>
+          <p><b>{c.vigenciaFim ? `Vigência contratual concluída em ${formatDate(c.vigenciaFim)}` : "Contrato por prazo indeterminado"}</b>. Não há cobrança de taxa de ativação.</p>
         </div>
       )}
       <div className="rounded-lg border border-border p-3 text-sm">
@@ -44,7 +44,7 @@ export function ResumoCustos({ c, publico }: { c: CalculoRescisao; publico?: boo
             </li>
           </ul>
         )}
-        <p className="mt-2 text-muted-foreground">Equipamentos em comodato devem ser disponibilizados para retirada após a data de término.</p>
+        <p className="mt-2 text-muted-foreground">A rescisão se aplica somente à recorrência selecionada. Parcelas de produtos e serviços pontuais permanecem devidas até a quitação. Equipamentos em comodato devem ser disponibilizados para retirada após a data de término.</p>
       </div>
     </div>
   );

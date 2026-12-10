@@ -1,5 +1,10 @@
 # Roadmap
 
+## Rescisão por contratação
+- [x] Separar recorrência e vendas/pontuais na equipe e link do síndico; preservar parcelas e outros contratos no cálculo e no banco.
+- [x] 29 testes de regras e SQL reaplicável; formulário público verificado em 1280, 390 e 320 px com dados simulados.
+- [ ] Executar conectcon-rescisao-contratacoes.sql no banco próprio e validar cliente real — depende do usuário.
+
 ## Rescisão contratual + Diagnóstico de Encerramento
 - [x] Aba "Contrato e Rescisão" no cliente, link do síndico, registro interno, efetivação no Contas a Receber; 10 testes das regras.
 - [ ] Rodar supabase/sql/conectcon-rescisao-contratual.sql no banco próprio — depende do usuário.
