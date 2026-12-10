@@ -1,6 +1,7 @@
 # Roadmap
 
 ## Rescisão por contratação
+- [x] Corrigir leitura de etapa_ganha no SQL e testar bases sem a coluna; entregar versão corrigida.
 - [x] Separar recorrência e vendas/pontuais na equipe e link do síndico; preservar parcelas e outros contratos no cálculo e no banco.
 - [x] 29 testes de regras e SQL reaplicável; formulário público verificado em 1280, 390 e 320 px com dados simulados.
 - [ ] Executar conectcon-rescisao-contratacoes.sql no banco próprio e validar cliente real — depende do usuário.

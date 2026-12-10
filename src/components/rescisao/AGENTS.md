@@ -4,3 +4,4 @@
 
 - Contract selection uses offer IDs, with offer-specific overrides in clientes_contratos_ofertas; legacy terms remain separate, so product installments and other monthly contracts survive termination.
 - Apply conectcon-rescisao-contratacoes.sql after the base and portal scripts; its financial trigger blocks regenerated monthly charges beyond the effective cutoff.
+- SQL reads the persisted kanban flag `etapa_ganha` via JSON, not the UI alias `ganha`; missing flags retain activation/billing eligibility without inventing won stages.

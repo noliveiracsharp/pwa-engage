@@ -44,7 +44,7 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path=public AS $$
  LEFT JOIN clientes_contratos_ofertas c ON c.empresa_id=v AND c.cliente_id=p_cliente AND c.oferta_id=o.id
  LEFT JOIN clientes_contratos lc ON lc.empresa_id=v AND lc.cliente_id=p_cliente AND ltrim(lc.numero,'#')=ltrim(o.numero,'#') AND coalesce(nullif(to_jsonb(o)->>'total_recorrente','')::numeric,0)>0
  WHERE o.empresa_id=v AND o.parceiro_id=p_cliente AND (
-   exists(SELECT 1 FROM kanban_etapas k WHERE k.id=o.kanban_etapa_id AND k.ganha=true)
+   exists(SELECT 1 FROM kanban_etapas k WHERE k.id=o.kanban_etapa_id AND coalesce(to_jsonb(k)->>'etapa_ganha','false')='true')
    OR lower(o.situacao) IN ('ativação','ativacao','aprovado','ganho')
    OR exists(SELECT 1 FROM financeiro_titulos t WHERE t.empresa_id=v AND t.parceiro_id=p_cliente AND t.tipo='receber' AND t.origem_tipo='oferta' AND t.origem_id=o.id)
  )

@@ -14,7 +14,7 @@ describe("Rescisão por contratação — SQL reaplicável", () => {
   CREATE SCHEMA auth; CREATE FUNCTION auth.uid() RETURNS uuid LANGUAGE sql AS $$ SELECT '${id(3)}'::uuid $$;
   CREATE FUNCTION fin_rpc_empresa(e uuid) RETURNS uuid LANGUAGE sql AS $$ SELECT CASE WHEN e='${emp}'::uuid THEN e END $$;
   CREATE TABLE empresas(id uuid PRIMARY KEY,nome_fantasia text); CREATE TABLE parceiros(id uuid PRIMARY KEY,empresa_id uuid);
-  CREATE TABLE kanban_etapas(id uuid PRIMARY KEY,descricao text,ganha boolean);
+  CREATE TABLE kanban_etapas(id uuid PRIMARY KEY,descricao text,etapa_ganha boolean);
   CREATE TABLE orcamentos(id uuid PRIMARY KEY,empresa_id uuid,parceiro_id uuid,numero text,created_at timestamptz DEFAULT now(),situacao text,kanban_etapa_id uuid,total_recorrente numeric,total_liquido numeric,dt_primeiro_faturamento date,vigencia_meses int,taxa_instalacao numeric,prazo_indeterminado boolean);
   CREATE TABLE financeiro_titulos(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),empresa_id uuid,parceiro_id uuid,tipo text,status text,descricao text,categoria text,vencimento date,valor numeric,valor_pago numeric DEFAULT 0,origem_tipo text,origem_id uuid,parcela_n int);
   INSERT INTO empresas VALUES('${emp}','Empresa'),('${cliente}','Cliente'); INSERT INTO parceiros VALUES('${cliente}','${emp}');
@@ -42,6 +42,27 @@ describe("Rescisão por contratação — SQL reaplicável", () => {
  it("lista todas as contratações ganhas e não escolhe uma entre dois contratos mensais",async()=>{
   const p=await painel(); expect(p.contratacoes).toHaveLength(4); expect(p.contratacoes.filter(c=>c.apto)).toHaveLength(2); expect(p.contrato.mensalidade).toBe(0);
   expect(p.contratacoes.find(c=>c.oferta_id===id(12))?.saldo_pontual).toBe(446);
+ });
+ it("reconhece etapa_ganha sem depender de uma coluna ganha",async()=>{
+  const p=await painel();expect(p.contratacoes.find(c=>c.oferta_id===outra)?.apto).toBe(true);
+  await db.exec("BEGIN; UPDATE kanban_etapas SET etapa_ganha=false;");
+  try { expect((await painel()).contratacoes.some(c=>c.oferta_id===outra)).toBe(true);
+   await db.query("DELETE FROM financeiro_titulos WHERE origem_id=$1",[outra]);
+   expect((await painel()).contratacoes.some(c=>c.oferta_id===outra)).toBe(false);
+  } finally { await db.exec("ROLLBACK"); }
+ });
+ it("instala sem etapa_ganha em base antiga e mantém Ofertas ativadas ou faturadas",async()=>{
+  await db.exec("BEGIN; ALTER TABLE kanban_etapas DROP COLUMN etapa_ganha;");
+  try {
+   const sql=await readFile(new URL("../../supabase/sql/conectcon-rescisao-contratacoes.sql",import.meta.url),"utf8");
+   // O arquivo contém BEGIN/COMMIT: recriar apenas a função dentro da transação de teste.
+   const inicio=sql.indexOf("CREATE OR REPLACE FUNCTION public.fn_rescisao_contratacoes(");
+   const fim=sql.indexOf("CREATE OR REPLACE FUNCTION public.fn_rescisao_contrato(",inicio);
+   await db.exec(sql.slice(inicio,fim));
+   expect((await painel()).contratacoes).toHaveLength(4);
+   await db.query("DELETE FROM financeiro_titulos WHERE origem_id=$1",[outra]);
+   expect((await painel()).contratacoes.some(c=>c.oferta_id===outra)).toBe(false);
+  } finally { await db.exec("ROLLBACK"); }
  });
  it("grava condições distintas por Oferta e não usa vigência de venda como recorrência",async()=>{
   for(const [o,m] of [[oferta,400],[outra,600]] as const) await db.query("SELECT fn_contrato_cliente_salvar($1,$2,$3)",[cliente,JSON.stringify({oferta_id:o,numero:o===oferta?"2026-0010":"2026-0011",inicio:"2025-01-01",vigencia_meses:36,mensalidade:m,taxa_ativacao:1500,aviso_dias:30}),emp]);
