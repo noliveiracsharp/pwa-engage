@@ -37,6 +37,7 @@ export const CANAIS = [
   { value: "email", label: "E-mail" },
   { value: "link_sindico", label: "Link do síndico" },
   { value: "outro", label: "Outro" },
+  { value: "portal_sindico", label: "Portal do síndico" },
   { value: "whatsapp", label: "WhatsApp" },
 ];
 export const STATUS_RESCISAO: Record<string, string> = {

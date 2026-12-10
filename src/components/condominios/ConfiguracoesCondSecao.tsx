@@ -10,6 +10,7 @@ import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import { s, useCondRows } from "./cond-data";
 import { GerenciarUnidadesDialog } from "./GerenciarUnidadesDialog";
+import { RescisaoSindicoCard } from "./RescisaoSindicoCard";
 
 type Props = { condominioId: string; podeEditar: boolean };
 const VAZIO = { limite_veiculos_ativos: "", morador_edita_dados: false, morador_escolhe_veiculo: true, aprovacao_reserva: false, horario_correspondencia: "", dados_wifi: "", texto_lgpd: "" };
@@ -61,6 +62,7 @@ export function ConfiguracoesCondSecao({ condominioId, podeEditar }: Props) {
   );
 
   return (
+    <div className="space-y-4">
     <section className="space-y-4 rounded-xl border bg-card p-4 shadow-sm">
       <header><h3 className="flex items-center gap-2 font-semibold"><Settings2 className="size-5 text-primary" /> Configurações do condomínio</h3>
         <p className="text-xs text-muted-foreground">Regras que valem para todas as unidades.</p></header>
@@ -86,5 +88,7 @@ export function ConfiguracoesCondSecao({ condominioId, podeEditar }: Props) {
         <Textarea id="cfg-lgpd" rows={4} disabled={ro} value={v.texto_lgpd} onChange={(e) => setV({ ...v, texto_lgpd: e.target.value })} /></div>
       {podeEditar && <div className="flex justify-end"><Button disabled={salvando} onClick={salvar}>{salvando && <Loader2 className="size-4 animate-spin" />} Salvar configurações</Button></div>}
     </section>
+    {podeEditar && <RescisaoSindicoCard condominioId={condominioId} />}
+    </div>
   );
 }

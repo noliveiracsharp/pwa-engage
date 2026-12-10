@@ -1,2 +1,3 @@
 - Contract terms live per tenant in clientes_contratos (never on the shared empresas row); termination math is pure in src/lib/rescisao.ts and the browser sends the plan to fn_rescisao_efetivar, which only cancels open receivables of that client — one tested rule source.
 - Síndico and staff share contratos_rescisoes and DiagnosticoForm; the public page /rescisao/$token reads/writes only via fn_rescisao_publica_* (anon, token-scoped), links always on atendeai.co.
+- Síndico self-service: Meu Condomínio → Configurações calls fn_rescisao_portal_sindico (cond_atend_eh_gestor), which reuses/creates a token and opens /rescisao/$token — same form and engine as the staff link.
