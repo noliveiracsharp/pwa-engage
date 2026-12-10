@@ -2,6 +2,7 @@ import { CrmClientePainel } from "@/components/crm/CrmClientePainel";
 import { useIdioma } from "@/lib/i18n";
 import { tx } from "@/lib/i18n-termos";
 import { nomeItemCompleto } from "@/lib/item-nome";
+import { TermoAditivoCampo, type AditivoState } from "@/components/orcamentos/TermoAditivoCampo";
 import { NovoParceiroRapido } from "@/components/parceiros/NovoParceiroRapido";
 import { VersoesOferta } from "@/components/orcamentos/VersoesOferta";
 import type { Snapshot } from "@/lib/oferta-versoes";
@@ -121,6 +122,10 @@ type Header = {
   dt_orcamento: string;
   validade_orcamento: string;
   parceiro_id: string;
+  tipo_instrumento: AditivoState["tipo_instrumento"];
+  contrato_origem_id: string;
+  contrato_origem_numero: string;
+  contrato_origem_data: string;
   usuario_id: string;
   descricao: string;
   desconto_tipo: DescontoTipo;
@@ -149,6 +154,10 @@ const emptyHeader = (vendedorId: string): Header => {
     dt_orcamento: hoje,
     validade_orcamento: addDaysISO(hoje, VALIDADE_PADRAO_DIAS),
     parceiro_id: "",
+    tipo_instrumento: "contrato_integral",
+    contrato_origem_id: "",
+    contrato_origem_numero: "",
+    contrato_origem_data: "",
     usuario_id: vendedorId,
     descricao: "",
     desconto_tipo: "valor",
@@ -237,6 +246,10 @@ const headerFromRecord = (r: Row): Header => {
     dt_orcamento: dt,
     validade_orcamento: toISODate(r["validade_orcamento"]),
     parceiro_id: String(pick(r, ["parceiro_id", "parceiros_id"]) ?? ""),
+    tipo_instrumento: r["tipo_instrumento"] === "termo_aditivo" ? "termo_aditivo" : "contrato_integral",
+    contrato_origem_id: String(r["contrato_origem_id"] ?? ""),
+    contrato_origem_numero: String(r["contrato_origem_numero"] ?? ""),
+    contrato_origem_data: String(r["contrato_origem_data"] ?? "").slice(0, 10),
     usuario_id: String(pick(r, ["usuario_id", "vendedor_id"]) ?? ""),
     descricao: String(pick(r, ["descricao"]) ?? ""),
     desconto_tipo: String(r["desconto_tipo"] ?? "") === "percentual" ? "percentual" : "valor",
@@ -716,6 +729,11 @@ export function OrcamentoSheet({
       dt_orcamento: h.dt_orcamento,
       validade_orcamento: dateOrNull(h.validade_orcamento),
       parceiro_id: h.parceiro_id || null,
+      // Colunas do aditivo só vão quando usadas ou já existentes (tolera script ainda não executado).
+      ...(h.tipo_instrumento === "termo_aditivo" || (record && "tipo_instrumento" in record)
+        ? { tipo_instrumento: h.tipo_instrumento, contrato_origem_id: h.contrato_origem_id || null,
+            contrato_origem_numero: h.contrato_origem_numero || null, contrato_origem_data: h.contrato_origem_data || null }
+        : {}),
       usuario_id: h.usuario_id || null,
       descricao: h.descricao.trim() || null,
       total_itens: totais.total_itens,
@@ -961,6 +979,9 @@ export function OrcamentoSheet({
                 disabled={Boolean(readOnly)}
               />
             </div>
+
+            <TermoAditivoCampo clienteId={h.parceiro_id} ofertaId={record ? String(rowId(record) ?? "") || null : null}
+              value={h} readOnly={readOnly} onChange={(p) => patchHeader(p)} />
 
             <div className="min-w-0 space-y-1.5">
               <Label htmlFor="usuario_id" className="block text-sm font-medium">

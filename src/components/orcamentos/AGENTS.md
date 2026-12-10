@@ -1,1 +1,2 @@
 - Proposal extra blocks are tipo PERSONALIZADO with their own id inside blocos_selecionados (no schema change); images go compressed to chat_media/propostas and render via htmlSeguro, so the public signing page shows the same document.
+- Upsell offers set orcamentos.tipo_instrumento='termo_aditivo' + contrato_origem_* (snapshot of the main contract); gerarContratoModular swaps the 'geral' section for the 'aditivo' one, so the same engine, anexos and signing page serve both, and the aditivo keeps its own recurring titles.

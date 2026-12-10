@@ -1,5 +1,5 @@
 import { formatCpfCnpj } from "@/lib/input-masks";
-import { aplicarTags, gerarContratoModular, htmlSeguro, type AnexoContrato, type ModelosContrato } from "@/lib/propostas";
+import { aplicarTags, ehTermoAditivo, gerarContratoModular, htmlSeguro, type AnexoContrato, type ModelosContrato } from "@/lib/propostas";
 import { pick, type Row } from "@/lib/row";
 
 type Props = {
@@ -63,7 +63,7 @@ export function MinutaDocumento({ id, anexos, modelos, carimbo, ...c }: Props) {
             <section className="orc-bloco"><h2>Contratada</h2><div><strong>{empresaNome}</strong>{doc && <div>{formatCpfCnpj(doc)}</div>}</div></section>
             <section className="orc-bloco"><h2>Contratante</h2><div><strong>{cliNome}</strong>{cliDoc && <div>{formatCpfCnpj(cliDoc)}</div>}</div></section>
           </div>
-          <h2 className="prop-titulo">Contrato de Prestação de Serviços e Tecnologia</h2>
+          <h2 className="prop-titulo">{ehTermoAditivo(c.orcamento) ? `Termo Aditivo ao Contrato n.º ${txt(c.orcamento["contrato_origem_numero"]) || "—"}` : "Contrato de Prestação de Serviços e Tecnologia"}</h2>
           <div className="prop-texto prop-rich" dangerouslySetInnerHTML={{ __html: htmlSeguro(html) }} />
           <p className="text-muted-foreground mt-6 border-t pt-2 text-center text-[11px]">
             Documento em fase de validação, sem valor de contrato assinado.

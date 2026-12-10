@@ -209,6 +209,8 @@ export function aplicarTags(texto: string, c: Contexto): string {
     mensalidade: formatBRL(num(o["total_recorrente"])),
     vigencia: `${num(o["vigencia_meses"]) || 36} meses`,
     taxa_instalacao: formatBRL(num(o["taxa_instalacao"])),
+    contrato_principal_numero: txt(o["contrato_origem_numero"]) || "—",
+    contrato_principal_data: formatDate(o["contrato_origem_data"]) || "—",
   };
   return texto.replace(/\{\{\s*(\w+)\s*\}\}/g, (m, k: string) => mapa[k] ?? m);
 }
@@ -300,15 +302,22 @@ export const ANEXOS_CONTRATO: Array<{ id: AnexoContrato; label: string; descrica
 ];
 export const ANEXOS_PADRAO: AnexoContrato[] = ["A", "B", "C", "D"];
 
-export type SecaoContrato = "geral" | AnexoContrato;
+export type SecaoContrato = "geral" | "aditivo" | AnexoContrato;
 /** Textos personalizados por empresa (Documentos → Contrato da Oferta). Ausente = padrão. */
 export type ModelosContrato = Partial<Record<SecaoContrato, string>>;
 export const SECOES_CONTRATO: Array<{ id: SecaoContrato; label: string }> = [
   { id: "geral", label: "Condições gerais" },
+  { id: "aditivo", label: "Termo aditivo (upsell)" },
   ...ANEXOS_CONTRATO.map((a) => ({ id: a.id as SecaoContrato, label: a.label })),
 ];
 /** Variáveis exclusivas do contrato da Oferta (além das tags comuns). */
-export const TAGS_CONTRATO = ["{{vigencia_meses}}", "{{reajuste_indice}}", "{{lista_equipamentos}}"];
+export const TAGS_CONTRATO = [
+  "{{vigencia_meses}}", "{{reajuste_indice}}", "{{lista_equipamentos}}",
+  "{{contrato_principal_numero}}", "{{contrato_principal_data}}", "{{modulo_adicional_nome}}",
+];
+
+/** Oferta de upsell: gera Termo Aditivo ao contrato já assinado, não um contrato integral. */
+export const ehTermoAditivo = (o: Row | null | undefined) => String(o?.["tipo_instrumento"] ?? "") === "termo_aditivo";
 
 type VarsContrato = { mesesTxt: string; reajuste: string; listaEquip: string; isenta: boolean; temTaxa: boolean; recorrentes: boolean };
 
@@ -361,6 +370,19 @@ ${listaEquip}
 <li>O CONTRATANTE deve guardá-los e conservá-los, sendo proibido vender, ceder ou retirá-los do local.</li>
 <li>Ao término, os equipamentos serão devolvidos em bom estado, sob pena de indenização pelo valor de reposição.</li>
 ${temTaxa ? `<li>Taxa de instalação: {{taxa_instalacao}}${isenta ? `, isenta se cumprida a permanência de ${mesesTxt} meses` : ""}.</li>` : ""}</ul>`,
+    aditivo: `<h2>Termo aditivo ao contrato principal n.º {{contrato_principal_numero}}</h2>
+<p>As partes abaixo, já vinculadas pelo Contrato Principal n.º {{contrato_principal_numero}}, firmado em {{contrato_principal_data}}, resolvem aditá-lo nos termos a seguir.</p>
+<h3>1. Partes</h3>
+<p><strong>CONTRATADA:</strong> {{empresa_nome}}, inscrita sob o n.º {{empresa_documento}}.<br><strong>CONTRATANTE:</strong> {{cliente_nome}}, inscrito sob o n.º {{cliente_documento}}.</p>
+<h3>2. Objeto do aditamento</h3>
+<p>2.1. Inclusão, no contrato principal, de: <strong>{{modulo_adicional_nome}}</strong>, conforme a oferta {{numero}}, que integra este termo.</p>
+<h3>3. Condições financeiras e vigência</h3>
+<p>3.1. Implantação na modalidade <strong>{{modalidade}}</strong>, no valor de {{valor_total}}, conforme {{forma_pagamento}}.</p>
+${recorrentes.length ? `<p>3.2. Acréscimo à mensalidade: <strong>{{mensalidade}}</strong>, faturado separadamente a partir da ativação do item contratado.</p>
+<p>3.3. Permanência mínima deste aditivo: ${mesesTxt} meses a partir da ativação, com reajuste anual pelo ${reajuste}.</p>` : ""}
+<h3>4. Ratificação</h3>
+<p>4.1. Permanecem válidas, vigentes e inalteradas todas as demais cláusulas e condições do Contrato Principal n.º {{contrato_principal_numero}}, firmado em {{contrato_principal_data}}, que não tenham sido expressamente alteradas por este aditivo.</p>
+<p>4.2. Este termo pode ser assinado eletronicamente, com plena validade jurídica.</p>`,
     D: `<h3>Anexo D — Venda de equipamentos com reserva de domínio</h3>
 <ul><li>Venda e instalação dos equipamentos detalhados na oferta {{numero}}.</li>
 <li>Garantia de 90 (noventa) dias da instalação e garantia do fabricante para os equipamentos (mínimo 12 meses).</li>
@@ -415,7 +437,7 @@ export function gerarContratoModular(
       .replace(/\{\{\s*reajuste_indice\s*\}\}/g, reajuste)
       .replace(/\{\{\s*lista_equipamentos\s*\}\}/g, listaEquip);
   };
-  const partes: string[] = [secao("geral")];
+  const partes: string[] = [secao(ehTermoAditivo(o) ? "aditivo" : "geral")];
   for (const L of ANEXOS_PADRAO) if (anexos.includes(L)) partes.push(secao(L));
 
   if (c.reindexar) {
@@ -429,7 +451,8 @@ export function gerarContratoModular(
       partes[i] = partes[i]!.replace(`Anexo ${L} —`, `Anexo ${R} —`).replace(new RegExp(`\\b${L}\\.(\\d)`, "g"), `${R}.$1`);
     }
   }
-  return partes.join("\n");
+  const modulos = [...new Set(c.linhas.map(nomeItem))].join(", ") || "itens da oferta {{numero}}";
+  return partes.join("\n").replace(/\{\{\s*modulo_adicional_nome\s*\}\}/g, escapar(modulos));
 }
 
 /** Letras de anexos ↔ parâmetro curto de URL (ex.: "BC"). */
