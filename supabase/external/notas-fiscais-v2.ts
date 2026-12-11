@@ -110,7 +110,7 @@ function corpoNfe(n: Any, emp: Any, p: Any, nc: Any) {
   const e = endereco(p);
   return {
     natureza_operacao: n.natureza_operacao || "Venda de mercadoria",
-    data_emissao: new Date().toISOString(), tipo_documento: 1, finalidade_emissao: 1, consumidor_final: doc.length === 11 ? 1 : 0, presenca_comprador: 9,
+    data_emissao: new Date().toISOString(), tipo_documento: 1, finalidade_emissao: 1, consumidor_final: (doc.length === 11 || !p.inscricao_estadual) ? 1 : 0, presenca_comprador: 9,
     cnpj_emitente: so(emp.cnpj_cpf ?? emp.cnpj ?? emp.documento),
     nome_destinatario: p.razao_social || p.nome_fantasia, ...(doc.length > 11 ? { cnpj_destinatario: doc } : { cpf_destinatario: doc }),
     inscricao_estadual_destinatario: p.inscricao_estadual || undefined, indicador_inscricao_estadual_destinatario: p.inscricao_estadual ? 1 : 9,
