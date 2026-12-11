@@ -1,5 +1,10 @@
 # Roadmap
 
+## Push — cores por tipo
+- [x] Padronizar títulos na fila existente sem mudar destinatários, prioridade ou criar disparos.
+- [x] 11 testes passaram: script reaplicável, cores sem duplicação e preservação de destinatários, prioridade e histórico; script entregue em Arquivos.
+- [ ] Aplicar script e confirmar recebimento real no iPhone — depende do usuário no banco próprio.
+
 ## Rescisão por contratação
 - [x] Corrigir leitura de etapa_ganha no SQL e testar bases sem a coluna; entregar versão corrigida.
 - [x] Separar recorrência e vendas/pontuais na equipe e link do síndico; preservar parcelas e outros contratos no cálculo e no banco.
