@@ -19,6 +19,7 @@ import { ClassificacaoField, useClassificacoes } from "@/components/parceiros/Cl
 import { GestaoCondominial, ehCondominio } from "@/components/empresas/GestaoCondominial";
 import { IaConfigPainel } from "@/components/financeiro/IaConfigDialog";
 import { EmpresaEmailPainel } from "@/components/empresas/EmpresaEmailPainel";
+import { FocusNfeSync } from "@/components/empresas/FocusNfeSync";
 import { useAudit } from "@/lib/audit";
 import { useAuth } from "@/hooks/useAuth";
 import { rowId, useTableRows } from "@/lib/crud";
@@ -1096,6 +1097,7 @@ export function EmpresaSheet({ open, onOpenChange, empresa, saving, onSave, sect
                 <div>
                   {secao("Emissão de notas (NF-e / NFS-e)")}
                   <div className="grid gap-4 sm:grid-cols-2">{camposDo("fiscal").filter((f) => f.fiscal).map(campo)}</div>
+                  {empresa && rowId(empresa) !== undefined && <FocusNfeSync empresaId={String(rowId(empresa))} />}
                 </div>
               </TabsContent>
 

@@ -11,3 +11,4 @@
 - Explicit fiscal retries read the company-authorized saved status before reusing locked emission; PDF/XML actions share the global file viewer so authorized notes are not replayed and document access stays consistent across screens.
 - Receivables flagged `nao_emitir_nf` never get notes: batch emission filters them (and titles with legacy note numbers) via elegiveisNota, and a BEFORE INSERT trigger on notas_fiscais blocks every other path.
 - NFS-e competência defaults to the título's vencimento month (override in GerarNotasDialog); never rewrite financeiro_titulos.data_competencia, which is the contract start used by reajuste.
+- Focus NFe company sync runs in the external Edge Function focus-empresas with the account token FOCUS_TOKEN_CONTA (never in the browser); it sends only the chosen environment's série/next number and fills emission tokens only when empty, so tokens in use are never replaced.
