@@ -33,6 +33,7 @@ import { SearchSelect } from "@/components/data-table/SearchSelect";
 import { useCondSeletor } from "@/components/condominios/cond-seletor";
 import { cn } from "@/lib/utils";
 import { SemaforoConexao } from "@/components/layout/Conexao";
+import { confirmarSaida } from "./confirmar-saida";
 
 export function AppHeader({ onToggleSidebar }: { onToggleSidebar: () => void }) {
   const { usuario, empresa, user, isMaster, empresaContextoId, setEmpresaContexto } = useAuth();
@@ -72,11 +73,13 @@ export function AppHeader({ onToggleSidebar }: { onToggleSidebar: () => void }) 
   const iniciais = (nome ?? "U").slice(0, 2).toUpperCase();
 
   async function handleSignOut() {
-    await queryClient.cancelQueries();
-    queryClient.clear();
-    await supabase.auth.signOut();
-    const s = slugLembrado();
-    navigate({ to: "/login", search: (s ? { e: s } : {}) as never, replace: true });
+    await confirmarSaida(async () => {
+      await queryClient.cancelQueries();
+      queryClient.clear();
+      await supabase.auth.signOut();
+      const s = slugLembrado();
+      navigate({ to: "/login", search: (s ? { e: s } : {}) as never, replace: true });
+    });
   }
 
   return (

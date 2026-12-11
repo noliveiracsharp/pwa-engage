@@ -1,5 +1,10 @@
 # Roadmap
 
+## Saída do sistema
+- [x] Confirmar saída no menu e na escolha de acesso, preservando inscrição push e limpeza de dados protegidos.
+- [x] 3 testes passaram; modal, cancelamento e saída verificados no navegador em 1280 e 440 px com dados simulados, sem desinscrever push.
+- [ ] Confirmar recebimento real após sair no iPhone — depende do aparelho do usuário.
+
 ## Push — cores por tipo
 - [x] Padronizar títulos na fila existente sem mudar destinatários, prioridade ou criar disparos.
 - [x] 11 testes passaram: script reaplicável, cores sem duplicação e preservação de destinatários, prioridade e histórico; script entregue em Arquivos.

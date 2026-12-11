@@ -6,6 +6,8 @@ import { Input } from "@/components/ui/input";
 import { supabase } from "@/integrations/supabase/client";
 import { gravarAmbiente, useAmbientes } from "@/hooks/useAmbientes";
 import { destinoDoAmbiente, filtrarAmbientes, precisaEscolher, type Ambiente } from "@/lib/ambientes";
+import { useQueryClient } from "@tanstack/react-query";
+import { confirmarSaida } from "@/components/layout/confirmar-saida";
 
 export const Route = createFileRoute("/acesso")({
   staticData: { sitemap: false },
@@ -29,6 +31,7 @@ export const Route = createFileRoute("/acesso")({
 
 function AcessoPage() {
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const { data: ambientes, isLoading } = useAmbientes();
   const [busca, setBusca] = useState("");
   const lista = useMemo(() => filtrarAmbientes(ambientes ?? [], busca), [ambientes, busca]);
@@ -45,7 +48,12 @@ function AcessoPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ambientes]);
 
-  const sair = async () => { await supabase.auth.signOut(); navigate({ to: "/login", replace: true }); };
+  const sair = () => confirmarSaida(async () => {
+    await queryClient.cancelQueries();
+    queryClient.clear();
+    await supabase.auth.signOut();
+    navigate({ to: "/login", replace: true });
+  });
   const pronto = !isLoading && !!ambientes && precisaEscolher(ambientes);
 
   return (
