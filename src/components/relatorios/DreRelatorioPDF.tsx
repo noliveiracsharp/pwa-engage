@@ -142,7 +142,12 @@ export function DreRelatorioDocumento(p: DreRelatorioProps) {
 
 /** Clona o documento para fora do layout e imprime só ele. */
 export function imprimirDre() {
-  const src = document.getElementById("dre-print");
+  imprimirDocumento("dre-print");
+}
+
+/** Uses an explicit source so overlapping previews cannot print the wrong report. */
+export function imprimirDocumento(id: string) {
+  const src = document.getElementById(id);
   if (!src) return;
   const host = document.createElement("div");
   host.className = "dre-print-host";

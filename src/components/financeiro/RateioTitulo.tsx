@@ -30,7 +30,7 @@ function opcoesArvore(rows: Row[], pai: string) {
 }
 
 /** Itens / rateio do título por centro de custo e conta gerencial. Grava direto, independente do formulário. */
-export type RateioApi = { temLinhas: boolean; soma: number; pendente: boolean; salvar: () => Promise<void> };
+export type RateioApi = { temLinhas: boolean; soma: number; pendente: boolean; salvar: () => Promise<void>; relatorio: () => string[][] };
 const qtdNum = (v: string) => num(String(v).replace(",", ".")) || 0;
 const fmtQtd = (n: number) => String(Math.round(n * 1000) / 1000).replace(".", ",");
 
@@ -75,7 +75,16 @@ export function RateioTitulo({ tituloId, empresaId, valorTitulo, readOnly, tipoT
   const dif = diferencaRateio(valorTitulo, linhas.map((l) => ({ valor: valorNum(l.valor) })));
   const soma = round2(linhas.reduce((s, l) => s + valorNum(l.valor), 0));
   const chaveAtual = JSON.stringify(linhas.map((l) => [l.descricao, l.quantidade, l.valor, l.centro_custo_id, l.plano_contas_id, l.item_id]));
-  if (apiRef) apiRef.current = q.data?.ok ? { temLinhas: linhas.length > 0, soma, pendente: chaveAtual !== salvo, salvar: () => gravar() } : null;
+  if (apiRef) apiRef.current = q.data?.ok ? { temLinhas: linhas.length > 0, soma, pendente: chaveAtual !== salvo, salvar: () => gravar(),
+    relatorio: () => linhas.map((l, i) => {
+      const it = itens.find((r) => text(rowId(r)) === l.item_id);
+      const tarifa = tarifaPorLinha(tarifaTitulo, linhas.map((r) => valorNum(r.valor)))[i] ?? 0;
+      const nome = (opts: { value: string; label: string }[], id: string) => opts.find((o) => o.value === id)?.label || (id ? "Cadastro indisponível" : "—");
+      return [String(i + 1), [text(it?.["tipo"]), text(it?.["codigo"]), l.descricao].filter(Boolean).join(" — "),
+        nome(centroOpts, l.centro_custo_id), nome(contaOpts, l.plano_contas_id), l.quantidade,
+        formatBRL(valorNum(l.unitario)), formatBRL(valorNum(l.valor)), formatBRL(tarifa), formatBRL(round2(valorNum(l.valor) - tarifa))];
+    }),
+  } : null;
   if (q.data && !q.data.ok) return null; // script do rateio ainda não rodado
   const tarifas = tarifaPorLinha(tarifaTitulo, linhas.map((l) => valorNum(l.valor)));
   const set = (i: number, p: Partial<Linha>) => setLinhas(linhas.map((l, k) => (k === i ? { ...l, ...p } : l)));

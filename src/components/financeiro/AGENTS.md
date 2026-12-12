@@ -5,6 +5,8 @@
 - Card invoice imports dedupe by `chave_importacao` (unique per empresa, from pure chavesImportacao in src/lib/fatura-importacao.ts) via upsert ignoreDuplicates; only current+future installments are created and invoice credits are negative rows, so reimports never duplicate and totals match the bank debit.
 - Contas a Pagar groups card titles by titular card (cartao_titular_id), since additional/virtual cards share one debit.
 
+- Title edit reports capture the current form and RateioApi read-only snapshot; saved series and uncreated previews remain distinct, and printing targets titulo-edicao-print explicitly to avoid overlapping-report collisions.
+
 - Fiscal creation uses company-authorized RPCs and a shared origin dialog; receivable amounts come from saved allocation, never full Offer prices, and manual/automatic NFS-e share a stable provider reference to prevent double issuance.
 - Focus NFe keeps one token per environment (cobranca_segredos.fiscal_token_homologacao/_producao); a DB trigger mirrors the active régua environment into fiscal_token, so emission functions stay unchanged.
 - Fiscal changes use invalidarFiscal for notes, receivable badges and origin caches to prevent stale drafts; emission uses a browser-session singleton with serial sending, bounded status polling, signout reset and no automatic retry of uncertain sends, so navigation does not interrupt work but browser closure can.

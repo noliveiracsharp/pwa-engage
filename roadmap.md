@@ -1,5 +1,10 @@
 # Roadmap
 
+## Relatório da edição financeira
+- [x] Visualizar campos atuais, rateio e série sem salvar; impressão no padrão existente.
+- [x] Compilação OK; 20 testes de recorrência/rateio passaram; relatório real testado isoladamente em 1280 e 390 px com dados simulados, PDF A4 de 3 páginas e impressão sem outros relatórios.
+- [ ] Validar o botão na edição de lançamentos reais — depende de sessão autorizada do banco próprio.
+
 ## Saída do sistema
 - [x] Confirmar saída no menu e na escolha de acesso, preservando inscrição push e limpeza de dados protegidos.
 - [x] 3 testes passaram; modal, cancelamento e saída verificados no navegador em 1280 e 440 px com dados simulados, sem desinscrever push.

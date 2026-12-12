@@ -1,4 +1,5 @@
 import { imprimirDre } from "@/components/relatorios/DreRelatorioPDF";
+import { TituloRelatorio, type TituloRelatorioDados } from "@/components/financeiro/TituloRelatorio";
 import { Carregando } from "@/components/financeiro/Carregando";
 import { ContextoFinanceiro } from "@/components/financeiro/ContextoFinanceiro";
 
@@ -1493,6 +1494,49 @@ function TituloSheet({ tipo, registro, modelo, presetCartao, parceiros, cartoes,
   };
 
   const rateioRef = useRef<RateioApi | null>(null);
+  const empresaRelatorio = useEmpresaAtiva();
+  const [relatorioEdicao, setRelatorioEdicao] = useState<TituloRelatorioDados | null>(null);
+  const visualizarEdicao = () => {
+    if (!registro) return;
+    const nome = (opts: { value: string; label: string }[], id: string) => opts.find((o) => o.value === id)?.label || (id ? "Cadastro indisponível" : "—");
+    const dinheiro = (s: string) => s ? formatBRL(num(s)) : "—";
+    const situacao = (t: Row) => SITUACAO_META[situacaoTitulo(t, hojeISO())].label(tipo);
+    const campos: [string, string][] = [
+      ["Origem", ORIGEM_LABEL[text(registro["origem_tipo"])] ?? "Manual"], ["Descrição", v.descricao],
+      [tipo === "receber" ? "Cliente" : "Fornecedor", nome(opcoes, v.parceiro_id)],
+      ["CPF / CNPJ", formatCpfCnpj(text(parceiros.find((p) => text(rowId(p)) === v.parceiro_id)?.["documento"]))],
+      ["Categoria", v.categoria], ["Data de competência", formatDate(v.data_competencia)],
+      ["Código de referência", v.codigo_referencia], ["Centro de custo", nome(centroOpts, v.centro_custo_id)],
+      ["Plano de contas (conta gerencial)", nome(planoOpts, v.plano_contas_id)],
+      ["Forma de pagamento", v.forma_pagamento], [tipo === "receber" ? "Conta de recebimento" : "Conta de pagamento", nome(contaOpts, v.conta_bancaria_id)],
+      ["Vencimento", formatDate(v.vencimento)], ["Valor do lançamento", dinheiro(v.valor)],
+      ["Situação", situacao({ ...registro, status: v.status, vencimento: v.vencimento })],
+    ];
+    if (v.status === "pago") campos.push([tipo === "receber" ? "Data do recebimento" : "Data do pagamento", formatDate(v.pago_em)],
+      [tipo === "receber" ? "Valor recebido" : "Valor pago", dinheiro(v.valor_pago)]);
+    if (cartaoReg) campos.push(["Cartão", nomeCartao(cartaoReg)], ["Data da compra", formatDate(v.data_compra)]);
+    if (tipo === "receber") campos.push(["NSU / autorização do cartão", v.nsu], ["Não emitir nota fiscal", v.nao_emitir_nf ? "Sim" : "Não"],
+      ["NF-e (produtos) nº", v.nfe_numero], ["Série NF-e", v.nfe_serie], ["Valor dos produtos", dinheiro(v.nfe_valor)],
+      ["NFS-e (serviços) nº", v.nfse_numero], ["RPS", v.nfse_rps], ["Valor dos serviços", dinheiro(v.nfse_valor)]);
+    if (temSerie) campos.push(["Desvincular desta série", v.desvincular ? "Sim (ainda não salvo)" : "Não"],
+      ["Quantidade informada da série", novoTotal], ["Posição informada da parcela", posAtual], ["Anteriores criadas como", statusAntSerie === "pago" ? "Pago" : "Em aberto"]);
+    if (podeConverter) campos.push(["Repetir lançamento", v.modo === "unico" ? "Único" : v.modo === "parcelado" ? "Parcelado (divide o valor total)" : "Mensal recorrente"],
+      ["Já pago / recebido", v.ja_pago ? "Sim" : "Não"], ...(v.modo !== "unico" ? [["Quantidade de parcelas", v.repetir], ["Parcela inicial", inicio], ["Incluir anteriores", incluirAnt ? "Sim" : "Não"], ["Situação das anteriores", statusAnt === "pago" ? "Pago" : "Em aberto"]] as [string, string][] : []));
+    campos.push(["Observação", v.observacao]);
+    const total = Math.max(serie.length, Math.floor(num(novoTotal)) || serie.length);
+    const parcelas = serie.map((t, i) => [ `${i + 1}/${total}${text(rowId(t)) === text(rowId(registro)) ? " • esta (salva)" : ""}`,
+      formatDate(t["vencimento"]), formatBRL(t["valor"]), situacao(t)]);
+    parcelas.push(...previaSerie.map((p, i) => [`${serie.length + i + 1}/${total}`, formatDate(p.vencimento), formatBRL(p.valor), "Nova — prévia, não criada"]));
+    if (serieOferta) parcelas.push(...irmasOferta.map((t) => [text(t["descricao"]), formatDate(t["vencimento"]), formatBRL(t["valor"]), situacao(t)]));
+    parcelas.push(...previa.map((p, i) => [p.rotulo ?? (p.n ? `${p.n}/${p.total}` : `${i + 1}/${previa.length}`), formatDate(p.vencimento), formatBRL(p.valor), "Prévia — não salva"]));
+    const avisos = ["Os dados do lançamento refletem a edição atual e podem conter alterações ainda não salvas."];
+    if (parcelas.length) avisos.push("As parcelas existentes mostram os dados salvos; as identificadas como prévia não foram criadas. Nenhuma mudança é aplicada à série por este relatório.");
+    const rateio = rateioRef.current;
+    if (rateio?.temLinhas && round2(rateio.soma) !== round2(num(v.valor))) avisos.push(`Atenção: soma dos itens ${formatBRL(rateio.soma)} difere do lançamento ${dinheiro(v.valor)}.`);
+    setRelatorioEdicao({ titulo: `Conta a ${tipo} — Espelho da edição`, emitido: new Date().toLocaleString("pt-BR"), campos,
+      kpis: [["Valor do lançamento", dinheiro(v.valor)], [tipo === "receber" ? "Valor recebido informado" : "Valor pago informado", dinheiro(v.valor_pago)], ["Total dos itens", rateio ? formatBRL(rateio.soma) : "Indisponível"]],
+      itens: rateio?.relatorio() ?? null, parcelas, avisos });
+  };
   const salvar = async (alcance?: EscopoRecorrencia) => {
     const valor = itensModo ? totalItens : round2(num(v.valor));
     const rateio = rateioRef.current;
@@ -1946,14 +1990,16 @@ function TituloSheet({ tipo, registro, modelo, presetCartao, parceiros, cartoes,
           <div className="space-y-1 sm:col-span-2"><Label>Observação</Label>
             <Textarea value={v.observacao} disabled={readOnly} onChange={(e) => setV({ ...v, observacao: e.target.value })} /></div>
         </div>
-        <div className="flex justify-end gap-2 border-t p-4">
+        <div className="flex flex-wrap justify-end gap-2 border-t p-4">
           {onDelete && <Button variant="destructive" className="mr-auto" disabled={salvando} onClick={onDelete}><Trash2 className="mr-1 h-4 w-4" />Excluir</Button>}
+          {registro && <Button type="button" variant="outline" disabled={salvando} onClick={visualizarEdicao}><FileText className="mr-1 h-4 w-4" />Visualizar / PDF</Button>}
           <Button variant="outline" onClick={onClose}>Cancelar</Button>
           {!readOnly && <Button disabled={salvando} onClick={() => void salvar()}>{salvando ? "Salvando…" : "Salvar"}</Button>}
         </div>
         <ParceiroSheet open={novoParc} onOpenChange={setNovoParc} record={null} parceiros={parceiros} readOnly={false} saving={salvandoParc} onSave={(vals) => void criarParceiro(vals)} />
       </SheetContent>
     </Sheet>
+    {relatorioEdicao && <TituloRelatorio dados={relatorioEdicao} empresa={{ nome: empresaRelatorio.nome ?? "—", ...(empresaRelatorio.logo ? { logo: empresaRelatorio.logo } : {}) }} onClose={() => setRelatorioEdicao(null)} />}
     <Dialog open={confirmarSerie} onOpenChange={(o) => !salvando && setConfirmarSerie(o)}>
       <DialogContent className="sm:max-w-2xl" aria-describedby="recorrencia-descricao">
         <DialogHeader><DialogTitle>Edição de lançamento recorrente</DialogTitle></DialogHeader>
