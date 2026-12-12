@@ -1,5 +1,12 @@
 # Roadmap
 
+## Ofuscar dados sensíveis no chat
+- [x] Detectar e ofuscar e-mail, CPF, CNPJ, telefone, cartão e senha em função pura testada (21 testes).
+- [x] Aviso na caixa de mensagem com Ofuscar/Desfazer; nota interna sem aviso; link protegido.
+- [x] Texto completo guardado só para a equipe: tabela nova, RLS e script SQL entregue em Arquivos.
+- [ ] Rodar atendeai-ofuscar-dados-chat.sql no banco próprio — depende do usuário.
+- [ ] Conferir o aviso no chat com atendimento real — depende de sessão autorizada (credenciais de teste do repositório foram recusadas pelo login).
+
 ## Relatório da edição financeira
 - [x] Visualizar campos atuais, rateio e série sem salvar; impressão no padrão existente.
 - [x] Compilação OK; 20 testes de recorrência/rateio passaram; relatório real testado isoladamente em 1280 e 390 px com dados simulados, PDF A4 de 3 páginas e impressão sem outros relatórios.

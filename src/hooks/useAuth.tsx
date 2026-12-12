@@ -7,7 +7,7 @@ import { tabelaLeitura } from "@/lib/procedures-lista";
 
 const CTX_KEY = "atendeai.empresaContexto";
 /** Mude este valor a cada atualização publicada: força novo login de todos. */
-const APP_RELEASE = "2026-12-12-relatorio-edicao-financeira";
+const APP_RELEASE = "2026-12-12-ofuscar-dados-chat";
 const RELEASE_KEY = "atendeai.release";
 
 type AuthContextValue = {

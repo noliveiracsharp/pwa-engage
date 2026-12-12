@@ -2,4 +2,5 @@
 - zapi-webhook hands the ticket to Humano whenever a flow run ends without fila/encerrar, so no ticket stays hidden in IA.
 - WhatsApp Atendimentos push: DB triggers (conectcon-push-atendimentos.sql) enqueue into push_fila on client messages and queue entry; zapi-webhook drains it right after each step.
 - One open ticket per contact: manual opening checks fn_atendimento_aberto_contato, the WhatsApp receiver locks per phone and reuses any open ticket of that phone in the company (conectcon-atendimentos-sem-duplicidade.sql), so duplicate pessoas or instances never split a conversation.
+- Ofuscação de dado sensível no chat é sempre sugestão: a detecção fica em src/lib/ofuscar-dados.ts (pura, testada) e só o atendente aplica; o texto completo de uma mensagem ofuscada vive em atendimentos_mensagem_original, tabela própria que o Portal do cliente não lê.
 - Lead→cliente matching by phone lives in src/lib/lead-cliente.ts (tested), shared by atendimento 'Enviar ao comercial' and LeadKanbanSheet, so a lead is never duplicated in Clientes.

@@ -12,7 +12,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { toast } from "sonner";
 import {
-  ArrowLeft, Ban, Bot, Clock, CornerUpLeft, Link2, Check, CheckCheck, FileText, Hand, Lock, MoreVertical, MoveRight, Paperclip, PanelRightClose, PanelRightOpen, Send, Smile, CheckCircle2, Loader2, Trash2, Users, Video, Phone, Wrench,
+  ArrowLeft, Ban, Bot, Clock, CornerUpLeft, Link2, Check, CheckCheck, EyeOff, FileText, Hand, Lock, MoreVertical, MoveRight, Paperclip, PanelRightClose, PanelRightOpen, Send, ShieldCheck, Smile, CheckCircle2, Loader2, Trash2, Users, Video, Phone, Wrench,
 } from "lucide-react";
 import { CitacaoNoBalao, FaixaResposta, lerCitacao, type Citacao } from "@/components/chat/Citacao";
 import { ChamadaFlutuante, duracao, linkConvite, novaSala, type Chamada } from "./ChamadaFlutuante";
@@ -38,6 +38,8 @@ import {
   A, M, dataDe, fotoPessoa, iniciais, isCliente, isIA, nomePessoa, tipoMidia,
   telefonePessoa, etapaHumano, etapaEncerrado, etapaPayload, isEncerrado, nomeEtapa,
 } from "@/lib/atendimentos";
+import { descreverSensiveis, detectarSensiveis, ofuscarTexto, type ItemSensivel } from "@/lib/ofuscar-dados";
+import { tabelaLeitura } from "@/lib/procedures-lista";
 import { aplicarReacao, apagarMensagemZapi, dispararMensagem, editarMensagemZapi, marcarEnvio, reagirMensagemZapi, type Reacao } from "@/lib/atendimentos-envio";
 import { X, Pencil } from "lucide-react";
 import { GravadorAudio } from "./GravadorAudio";
@@ -100,9 +102,24 @@ export function ChatPainel({ atendimento, pessoa, instancia, kanbans, etapas, no
     if (idRef.current === id) return;
     idRef.current = id;
     setTextoBruto(RASCUNHOS.get(id) ?? "");
+    setOfuscacao(null);
   }, [id]);
   const [respondendo, setRespondendo] = useState<Citacao | null>(null);
   const [interna, setInterna] = useState(false);
+  // Dado sensível digitado: o aviso aparece, mas só o atendente decide ofuscar.
+  const [ofuscacao, setOfuscacao] = useState<{ antes: string; depois: string; itens: ItemSensivel[] } | null>(null);
+  const sensiveis = useMemo(() => (interna ? [] : detectarSensiveis(texto)), [texto, interna]);
+  const ofuscarAgora = () => {
+    const r = ofuscarTexto(texto);
+    if (!r.itens.length) return;
+    setOfuscacao({ antes: texto, depois: r.texto, itens: r.itens });
+    setTexto(r.texto);
+  };
+  const desfazerOfuscacao = () => {
+    if (!ofuscacao) return;
+    setTexto(ofuscacao.antes);
+    setOfuscacao(null);
+  };
   const [enviando, setEnviando] = useState(false);
   const [pendentes, setPendentes] = useState<{ file: File; url: string }[]>([]);
   useEffect(() => () => pendentes.forEach((p) => URL.revokeObjectURL(p.url)), [pendentes]);
@@ -180,6 +197,18 @@ export function ChatPainel({ atendimento, pessoa, instancia, kanbans, etapas, no
       );
     },
   });
+
+  // Texto completo das mensagens que o atendente escolheu ofuscar: só a equipe vê.
+  const { data: originais = [] } = useQuery({
+    queryKey: ["table", "atendimentos_mensagem_original", "at", id],
+    staleTime: 60_000,
+    queryFn: async () => {
+      const r = await tabelaLeitura("atendimentos_mensagem_original").eq("atendimento_id", id);
+      if (r.error) { console.error(r.error); return [] as { mensagem_id: string; texto: string }[]; }
+      return (r.data ?? []) as { mensagem_id: string; texto: string }[];
+    },
+  });
+  const originalDe = useMemo(() => new Map(originais.map((o) => [String(o.mensagem_id), o.texto])), [originais]);
 
   // Mensagens novas chegam por WebSocket (Realtime), sem esperar o próximo ciclo.
   useEffect(() => {
@@ -333,9 +362,12 @@ export function ChatPainel({ atendimento, pessoa, instancia, kanbans, etapas, no
     if (!interna) payload["instancia_id"] = pick(atendimento, A.instancia);
     if (!interna) payload["status_envio"] = "pendente";
     // Envio otimista: limpa o campo e mostra o balão na hora, sem esperar banco nem Z-API.
+    // Ofuscação aplicada nesta mensagem: o texto completo fica guardado para a equipe.
+    const originalOfuscado = ofuscacao && conteudo === ofuscacao.depois ? ofuscacao.antes : null;
     const textoAnterior = texto;
     setTexto("");
     setRespondendo(null);
+    setOfuscacao(null);
     const chaveMsgs = ["table", "atendimentos_mensagem", "at", id];
     const tmpId = `tmp-${Date.now()}`;
     qc.setQueryData<Row[]>(chaveMsgs, (old) => [...(old ?? []), { ...payload, id: tmpId, created_at: new Date().toISOString() }]);
@@ -352,6 +384,14 @@ export function ChatPainel({ atendimento, pessoa, instancia, kanbans, etapas, no
       const sem = (old ?? []).filter((m) => m["id"] !== tmpId && m["id"] !== (salva as Row)["id"]);
       return [...sem, salva as Row];
     });
+    if (originalOfuscado) {
+      const { error: eO } = await supabase.from("atendimentos_mensagem_original").insert({
+        mensagem_id: rowId(salva), atendimento_id: id, empresa_id: empresaId, usuario_id: usuarioId, texto: originalOfuscado,
+      } as never);
+      // Banco sem a tabela ainda (script não rodado): a mensagem ofuscada segue normal.
+      if (eO) console.error("Original ofuscado não guardado:", eO.message);
+      else void qc.invalidateQueries({ queryKey: ["table", "atendimentos_mensagem_original", "at", id] });
+    }
     setEnviando(false);
     if (!interna) void desarmarSino(id, atendimento, colsAt).then(() => qc.invalidateQueries({ queryKey: ["table", "atendimentos"] }));
     // Handoff silencioso: humano respondeu numa conversa da IA.
@@ -734,7 +774,7 @@ export function ChatPainel({ atendimento, pessoa, instancia, kanbans, etapas, no
               {g.fim ? ` · encerrado em ${new Date(g.fim).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" })}` : ""}
               <span className="h-px flex-1 bg-border" />
             </p>
-            {g.msgs.map((m) => <Balao key={`ant-${text(rowId(m))}`} m={m} autores={autores} colsMsg={colsMsg} usuarioId={usuarioId} onResponder={(c) => setRespondendo(c)} />)}
+            {g.msgs.map((m) => <Balao key={`ant-${text(rowId(m))}`} m={m} autores={autores} colsMsg={colsMsg} usuarioId={usuarioId} original={originalDe.get(text(rowId(m)))} onResponder={(c) => setRespondendo(c)} />)}
           </div>
         ))}
         {verAnteriores && blocosAnteriores.length > 0 && (
@@ -745,7 +785,7 @@ export function ChatPainel({ atendimento, pessoa, instancia, kanbans, etapas, no
         {linhaTempo.map((it) =>
           it.tipo === "ck"
             ? <ChecklistEventoCard key={`ck-${text(rowId(it.row))}`} c={it.row} />
-            : <Balao key={text(rowId(it.row))} m={it.row} autores={autores} colsMsg={colsMsg} usuarioId={usuarioId} onResponder={(c) => setRespondendo(c)}
+            : <Balao key={text(rowId(it.row))} m={it.row} autores={autores} colsMsg={colsMsg} usuarioId={usuarioId} original={originalDe.get(text(rowId(it.row)))} onResponder={(c) => setRespondendo(c)}
                 onEditarWhats={(zid, t) => editarMensagemZapi(instancia, telefonePessoa(pessoa), zid, comAssinatura(t))}
                 onApagarWhats={(zid, owner) => apagarMensagemZapi(instancia, telefonePessoa(pessoa), zid, owner)}
                 onReagirWhats={(zid, e) => reagirMensagemZapi(instancia, telefonePessoa(pessoa), zid, e)} />,
@@ -832,6 +872,22 @@ export function ChatPainel({ atendimento, pessoa, instancia, kanbans, etapas, no
           </div>
         )}
         {respondendo && <FaixaResposta citacao={respondendo} onCancelar={() => setRespondendo(null)} />}
+        {(ofuscacao ? texto === ofuscacao.depois : sensiveis.length > 0) && (
+          <div className="mb-2 flex flex-wrap items-center gap-2 rounded-md border border-border bg-muted/40 px-3 py-2 text-sm">
+            <EyeOff className="h-4 w-4 shrink-0 text-muted-foreground" />
+            <span className="text-muted-foreground">
+              Detectei {descreverSensiveis(ofuscacao ? ofuscacao.itens : sensiveis)} nesta mensagem.
+            </span>
+            {ofuscacao && texto === ofuscacao.depois ? (
+              <>
+                <span className="inline-flex items-center gap-1 font-medium text-primary"><ShieldCheck className="h-4 w-4" /> Ofuscado</span>
+                <Button size="sm" variant="ghost" onClick={desfazerOfuscacao}>Desfazer</Button>
+              </>
+            ) : (
+              <Button size="sm" variant="outline" onClick={ofuscarAgora}>Ofuscar</Button>
+            )}
+          </div>
+        )}
         <div className={cn("rounded-xl border border-input bg-background focus-within:ring-2 focus-within:ring-ring", interna && "bg-warning/15")}>
           <Textarea
             value={texto}
@@ -986,8 +1042,8 @@ function VistoLeitura({ status }: { status: string }) {
   return null;
 }
 
-function Balao({ m, autores, colsMsg, usuarioId, onResponder, onEditarWhats, onApagarWhats, onReagirWhats }: {
-  m: Row; autores: Map<string, string>; colsMsg: string[] | undefined; usuarioId: string | number | null | undefined; onResponder: (c: Citacao) => void;
+function Balao({ m, autores, colsMsg, usuarioId, original, onResponder, onEditarWhats, onApagarWhats, onReagirWhats }: {
+  m: Row; autores: Map<string, string>; colsMsg: string[] | undefined; usuarioId: string | number | null | undefined; original?: string | undefined; onResponder: (c: Citacao) => void;
   onEditarWhats?: (zid: string, t: string) => Promise<unknown>;
   onApagarWhats?: (zid: string, owner: boolean) => Promise<unknown>;
   onReagirWhats?: (zid: string, emoji: string) => Promise<unknown>;
@@ -1006,6 +1062,7 @@ function Balao({ m, autores, colsMsg, usuarioId, onResponder, onEditarWhats, onA
   const autor = cliente ? "" : (uid && autores.get(uid)) || (interna ? "" : robo ? "🤖 Robô" : "Sistema");
   const qc = useQueryClient();
   const [menu, setMenu] = useState(false);
+  const [mostraOriginal, setMostraOriginal] = useState(false);
   const [apagando, setApagando] = useState(false);
   const mid = rowId(m);
   const tirarDaTela = () => {
@@ -1149,6 +1206,17 @@ function Balao({ m, autores, colsMsg, usuarioId, onResponder, onEditarWhats, onA
           </Button>
         )}
         {corpo.startsWith(REG_CHAMADA) ? <RegistroChamada corpo={corpo} /> : corpo && !(url && corpo === text(m["nome_arquivo"])) && <CorpoMsg corpo={corpo} />}
+        {original && original !== corpo && (
+          <div className="mt-1">
+            {mostraOriginal ? (
+              <p className="whitespace-pre-wrap break-words rounded bg-background/10 p-1 text-[11px] leading-4 opacity-90">{original}</p>
+            ) : (
+              <button type="button" className="text-[10px] underline underline-offset-2 opacity-80" onClick={() => setMostraOriginal(true)}>
+                Dados ofuscados · ver original
+              </button>
+            )}
+          </div>
+        )}
         <p className="mt-1 flex items-center justify-end gap-1 text-[10px]">
           <span className="opacity-70">{hora}</span>
           {!interna && !cliente && <VistoLeitura status={text(m["status_envio"]).toLowerCase()} />}
