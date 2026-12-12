@@ -1,7 +1,7 @@
 import type { Row } from "@/lib/row";
 import { num } from "@/lib/orcamentos";
 
-export type EscopoRecorrencia = "atual" | "nao_vencidos" | "abertos" | "todos";
+export type EscopoRecorrencia = "atual" | "nao_vencidos" | "abertos" | "futuros" | "todos";
 
 export function mesmaSerie(atual: Row, candidato: Row): boolean {
   return !!atual["origem_id"] && atual["origem_tipo"] === "manual"
@@ -14,6 +14,8 @@ export function alvosRecorrencia(atual: Row, titulos: Row[], escopo: EscopoRecor
     if (t["id"] === atual["id"]) return true;
     if (escopo === "atual" || !mesmaSerie(atual, t)) return false;
     if (escopo === "todos") return true;
+    // Futuros: este e todos com vencimento igual ou posterior ao dele, inclusive já baixados.
+    if (escopo === "futuros") return String(t["vencimento"] ?? "").slice(0, 10) >= String(atual["vencimento"] ?? "").slice(0, 10);
     const semBaixa = !t["pago_em"] && num(t["valor_pago"]) === 0;
     return t["status"] === "aberto" && semBaixa
       && (escopo === "abertos" || String(t["vencimento"] ?? "").slice(0, 10) >= hoje);

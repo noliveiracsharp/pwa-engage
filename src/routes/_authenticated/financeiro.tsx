@@ -1144,6 +1144,7 @@ function Titulos({ tipo, perms }: { tipo: TipoTitulo; perms: Perms }) {
                   ["atual", "Somente o lançamento atual"],
                   ["nao_vencidos", "Lançamento atual e todos os não vencidos que não possuam baixas"],
                   ["abertos", "Lançamento atual e todos os em aberto (vencidos + a vencer) que não possuam baixas"],
+                  ["futuros", "Lançamento atual e todos os futuros"],
                   ["todos", "Todos os lançamentos"],
                 ] as const).map(([valor, label]) => <label key={valor} className="flex cursor-pointer items-start gap-3 text-sm">
                   <input type="radio" name="escopo-exclusao" checked={escopoExc === valor} disabled={excluindo} onChange={() => setEscopoExc(valor)} className="mt-0.5 h-4 w-4 shrink-0 accent-primary" />
@@ -1151,6 +1152,7 @@ function Titulos({ tipo, perms }: { tipo: TipoTitulo; perms: Perms }) {
                 </label>)}
               </div>
               {escopoExc === "todos" && <p className="text-sm text-warning">Inclui lançamentos já pagos, recebidos e cancelados da série.</p>}
+              {escopoExc === "futuros" && <p className="text-sm text-warning">Inclui as parcelas seguintes já pagas, recebidas ou canceladas; as anteriores ficam intactas.</p>}
             </>}
           </>}
           <DialogFooter>
@@ -1961,6 +1963,7 @@ function TituloSheet({ tipo, registro, modelo, presetCartao, parceiros, cartoes,
             ["atual", "Somente o lançamento atual"],
             ["nao_vencidos", "Lançamento atual e todos os não vencidos que não possuam baixas"],
             ["abertos", "Lançamento atual e todos os em aberto (vencidos + a vencer) que não possuam baixas"],
+            ["futuros", "Lançamento atual e todos os futuros"],
             ["todos", "Todos os lançamentos"],
           ] as const).map(([valor, label]) => <label key={valor} className="flex cursor-pointer items-start gap-3 text-sm">
             <input type="radio" name="escopo-recorrencia" value={valor} checked={escopo === valor} disabled={salvando} onChange={() => setEscopo(valor)} className="mt-0.5 h-4 w-4 shrink-0 accent-primary" />
@@ -1968,6 +1971,7 @@ function TituloSheet({ tipo, registro, modelo, presetCartao, parceiros, cartoes,
           </label>)}
         </div>
         {escopo === "todos" && <p className="text-sm text-warning">Inclui pagos, recebidos e cancelados. Valores e datas das baixas já registradas serão preservados.</p>}
+        {escopo === "futuros" && <p className="text-sm text-warning">Só este e os seguintes; os anteriores ficam intactos. Valores e datas das baixas já registradas serão preservados.</p>}
         <DialogFooter>
           <Button variant="outline" disabled={salvando} onClick={() => setConfirmarSerie(false)}>Cancelar</Button>
           <Button disabled={salvando} onClick={() => void salvar(escopo)}>{salvando ? "Salvando…" : "Confirmar"}</Button>
