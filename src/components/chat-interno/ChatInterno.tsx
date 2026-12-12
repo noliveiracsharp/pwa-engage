@@ -624,16 +624,41 @@ function Conversa({ me, empresaId, sel, usuarios, isOnline, onBack, onModoMeet, 
     endRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [msgs, me, canalId]);
 
+  // Arquivos colados ou escolhidos ficam pendentes junto do texto até o atendente enviar.
+  const [anexosPend, setAnexosPend] = useState<{ file: File; url: string }[]>([]);
+  const anexosPendRef = useRef(anexosPend);
+  anexosPendRef.current = anexosPend;
+  useEffect(() => () => anexosPendRef.current.forEach((p) => URL.revokeObjectURL(p.url)), []);
+  useEffect(() => { setAnexosPend((l) => { l.forEach((p) => URL.revokeObjectURL(p.url)); return []; }); }, [canalId]);
+  const removerPendente = (i: number) => setAnexosPend((l) => { const p = l[i]; if (p) URL.revokeObjectURL(p.url); return l.filter((_, j) => j !== i); });
+
+  const subir = async (original: File): Promise<Anexo | null> => {
+    const file = original.type.startsWith("image/") ? await comprimirImagem(original, "chat") : original;
+    const path = `interno/${crypto.randomUUID()}-${file.name.replace(/[^\w.-]/g, "_")}`;
+    const up = await supabase.storage.from("chat_media").upload(path, file, file.type ? { contentType: file.type } : undefined);
+    if (up.error) { toast.error(up.error.message); return null; }
+    const url = supabase.storage.from("chat_media").getPublicUrl(path).data.publicUrl;
+    const t = file.type;
+    return { url, nome: file.name, tipo: t.startsWith("image/") ? "imagem" : t.startsWith("audio/") ? "audio" : t.startsWith("video/") ? "video" : "documento" };
+  };
+
   const enviar = async (anexo?: Anexo) => {
-    const msg = texto.trim();
-    if ((!msg && !anexo) || !canalId) return;
+    const msg = anexo ? "" : texto.trim();
+    const pend = anexo ? [] : anexosPend;
+    if ((!msg && !anexo && !pend.length) || !canalId) return;
     setEnviando(true);
+    const lista: Anexo[] = anexo ? [anexo] : [];
+    for (const p of pend) {
+      const a = await subir(p.file);
+      if (!a) { setEnviando(false); return; }
+      lista.push(a);
+    }
     const linha: Record<string, unknown> = {
       empresa_id: empresaId,
       canal_id: canalId,
       remetente_id: me,
-      mensagem: msg || anexo?.nome || "",
-      anexos: anexo ? [anexo] : [],
+      mensagem: msg || lista[0]?.nome || "",
+      anexos: lista,
       lida_por: [me],
     };
     if (respondendo) linha["citacao"] = respondendo;
@@ -645,22 +670,22 @@ function Conversa({ me, empresaId, sel, usuarios, isOnline, onBack, onModoMeet, 
     }
     setEnviando(false);
     if (error) { toast.error(error.message); return; }
-    setTexto("");
-    setRespondendo(null);
+    if (!anexo) { setTexto(""); setRespondendo(null); }
+    if (pend.length) { pend.forEach((p) => URL.revokeObjectURL(p.url)); setAnexosPend([]); }
     void qc.invalidateQueries({ queryKey: key });
   };
 
-  const anexar = async (original: File) => {
-    const file = original.type.startsWith("image/") ? await comprimirImagem(original, "chat") : original;
-    setEnviando(true);
-    const path = `interno/${crypto.randomUUID()}-${file.name.replace(/[^\w.-]/g, "_")}`;
-    const up = await supabase.storage.from("chat_media").upload(path, file, file.type ? { contentType: file.type } : undefined);
-    setEnviando(false);
-    if (up.error) { toast.error(up.error.message); return; }
-    const url = supabase.storage.from("chat_media").getPublicUrl(path).data.publicUrl;
-    const t = file.type;
-    await enviar({ url, nome: file.name, tipo: t.startsWith("image/") ? "imagem" : t.startsWith("audio/") ? "audio" : t.startsWith("video/") ? "video" : "documento" });
+  /** Clipe e colar: o arquivo fica pendente junto do texto, sem enviar. */
+  const anexar = (original: File) => {
+    setAnexosPend((l) => [...l, { file: original, url: URL.createObjectURL(original) }]);
     if (fileRef.current) fileRef.current.value = "";
+  };
+  /** Áudio gravado: sobe e envia na hora, sem mexer no texto digitado. */
+  const enviarArquivo = async (f: File) => {
+    setEnviando(true);
+    const a = await subir(f);
+    setEnviando(false);
+    if (a) await enviar(a);
   };
 
   const colar = (e: import("react").ClipboardEvent<HTMLTextAreaElement>) => {
@@ -669,7 +694,7 @@ function Conversa({ me, empresaId, sel, usuarios, isOnline, onBack, onModoMeet, 
     if (!f) return;
     e.preventDefault();
     const ext = f.type.split("/")[1] || "png";
-    void anexar(new File([f], `print-${Date.now()}.${ext}`, { type: f.type }));
+    anexar(new File([f], `print-${Date.now()}.${ext}`, { type: f.type }));
   };
 
   const [gravando, setGravando] = useState(false);
@@ -694,7 +719,7 @@ function Conversa({ me, empresaId, sel, usuarios, isOnline, onBack, onModoMeet, 
         const tipo = rec.mimeType || "audio/webm";
         const blob = new Blob(partes, { type: tipo });
         if (blob.size > 0 && !(rec as MediaRecorder & { cancelado?: boolean }).cancelado) {
-          void anexar(new File([blob], `audio-${Date.now()}.${tipo.includes("ogg") ? "ogg" : tipo.includes("mp4") ? "m4a" : "webm"}`, { type: tipo }));
+          void enviarArquivo(new File([blob], `audio-${Date.now()}.${tipo.includes("ogg") ? "ogg" : tipo.includes("mp4") ? "m4a" : "webm"}`, { type: tipo }));
         }
       };
       recRef.current = rec;
@@ -846,7 +871,7 @@ function Conversa({ me, empresaId, sel, usuarios, isOnline, onBack, onModoMeet, 
                       </button>
                     ),
                   )}
-                  {anexos.length === 0 && <p className="break-words whitespace-pre-wrap"><Linkify text={String(m["mensagem"] ?? "")} /></p>}
+                  {(anexos.length === 0 || (txt.trim() !== "" && !anexos.some((a) => a.nome === txt))) && <p className="break-words whitespace-pre-wrap"><Linkify text={String(m["mensagem"] ?? "")} /></p>}
                   {(() => {
                     const leitores = leitoresDe(m).filter((u) => u !== me);
                     const vista = leitores.length > 0;
@@ -890,7 +915,7 @@ function Conversa({ me, empresaId, sel, usuarios, isOnline, onBack, onModoMeet, 
           void enviar();
         }}
       >
-        <input ref={fileRef} type="file" accept="image/*,video/*,audio/*,application/pdf,.doc,.docx,.xls,.xlsx,.csv,.txt,.zip" hidden onChange={(e) => e.target.files?.[0] && void anexar(e.target.files[0])} />
+        <input ref={fileRef} type="file" accept="image/*,video/*,audio/*,application/pdf,.doc,.docx,.xls,.xlsx,.csv,.txt,.zip" hidden onChange={(e) => e.target.files?.[0] && anexar(e.target.files[0])} />
         {gravando ? (
           <div className="flex items-center gap-1">
             <Button type="button" variant="ghost" size="icon" className="h-9 w-9 shrink-0" onClick={cancelarGravacao} aria-label="Cancelar gravação">
@@ -905,6 +930,22 @@ function Conversa({ me, empresaId, sel, usuarios, isOnline, onBack, onModoMeet, 
           </div>
         ) : (
           <div className="rounded-xl border border-input bg-background focus-within:ring-2 focus-within:ring-ring">
+            {anexosPend.length > 0 && (
+              <div className="flex flex-wrap gap-2 px-2 pt-2">
+                {anexosPend.map((p, i) => (
+                  <div key={p.url} className="relative">
+                    {p.file.type.startsWith("image/") ? (
+                      <img src={p.url} alt={p.file.name} className="h-16 w-16 rounded-md border border-border object-cover" />
+                    ) : (
+                      <div className="flex h-16 max-w-40 items-center gap-1 rounded-md border border-border px-2 text-xs"><FileText className="h-4 w-4 shrink-0" /><span className="truncate">{p.file.name}</span></div>
+                    )}
+                    <button type="button" onClick={() => removerPendente(i)} aria-label={`Remover ${p.file.name}`} title="Remover anexo" className="absolute -right-1.5 -top-1.5 rounded-full bg-foreground p-0.5 text-background">
+                      <X className="h-3 w-3" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
             <textarea
               ref={(el) => { if (el) { el.style.height = "auto"; el.style.height = `${Math.min(Math.max(el.scrollHeight, 64), 220)}px`; } }}
               rows={3}
@@ -922,7 +963,7 @@ function Conversa({ me, empresaId, sel, usuarios, isOnline, onBack, onModoMeet, 
               </Button>
               <UploadInfo perfil="chat" arquivos />
               <div className="ml-auto" />
-              {texto.trim() ? (
+              {texto.trim() || anexosPend.length ? (
                 <Button type="submit" size="icon" className="h-8 w-8 shrink-0" disabled={enviando || !canalId} aria-label="Enviar">
                   {enviando ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
                 </Button>

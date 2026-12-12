@@ -48,11 +48,13 @@ create policy msg_orig_ler on public.atendimentos_mensagem_original for select t
   using (exists (select 1 from public.atendimentos_mensagem m where m.id = mensagem_id));
 
 -- Grava quem enviou o balão ofuscado.
-drop policy if exists msg_orig_gravar on public.atendimentos_mensagem_original for insert to authenticated
+drop policy if exists msg_orig_gravar on public.atendimentos_mensagem_original;
+create policy msg_orig_gravar on public.atendimentos_mensagem_original for insert to authenticated
   with check (exists (select 1 from public.atendimentos_mensagem m where m.id = mensagem_id));
 
 -- Sem política de UPDATE: o original registrado não é reescrito.
-drop policy if exists msg_orig_apagar on public.atendimentos_mensagem_original for delete to authenticated
+drop policy if exists msg_orig_apagar on public.atendimentos_mensagem_original;
+create policy msg_orig_apagar on public.atendimentos_mensagem_original for delete to authenticated
   using (exists (select 1 from public.atendimentos_mensagem m where m.id = mensagem_id));
 
 -- 3) Procedure de leitura do sistema -----------------------------------------
