@@ -1,0 +1,2 @@
+- New reimbursements open LoteDespesasSheet: each row (receipt with OCR or km) is inserted as its own despesas_lancamentos row with its own parcelas, so approval, Contas a Pagar and the WhatsApp agent keep working per item; editing still uses the single DespesaSheet.
+- Km value = km × R$/km via pure kmPercorrido/valorDeslocamento in src/lib/reembolsos.ts; default R$/km is despesas_politica.valor_km (Configurações), category 'km' falls back to 'transporte' until atendeai-reembolsos-lote-km.sql runs.

@@ -110,3 +110,18 @@ export function fornecedorPorDocumento(fornecedores: Row[], doc: string | null |
   const f = fornecedores.find((p) => String(p["documento"] ?? p["cnpj_cpf"] ?? "").replace(/\D/g, "") === alvo);
   return f ? String(f["id"] ?? "") : "";
 }
+
+/** Categoria das linhas de quilometragem (sem comprovante; valor = km × R$/km). */
+export const CATEGORIA_KM = "km";
+CATEGORIAS_DESPESA[CATEGORIA_KM] = "Quilometragem (KM)";
+
+/** Km rodados: KM final − KM inicial (modo trecho) ou o total digitado; nunca negativo. */
+export function kmPercorrido(modo: "trecho" | "total", inicial: unknown, final: unknown, total: unknown): number {
+  const km = modo === "trecho" ? n(final) - n(inicial) : n(total);
+  return Math.max(0, Math.round(km * 10) / 10);
+}
+
+/** Valor do deslocamento: km × valor por km, em centavos. */
+export function valorDeslocamento(km: number, valorKm: unknown): number {
+  return r2(Math.max(0, km) * Math.max(0, n(valorKm)));
+}

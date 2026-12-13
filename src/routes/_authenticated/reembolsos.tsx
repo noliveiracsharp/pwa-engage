@@ -2,7 +2,7 @@ import { useMemo, useRef, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
-import { CalendarClock, Check, CreditCard, Loader2, Paperclip, ScanText, X } from "lucide-react";
+import { CalendarClock, Check, Settings, CreditCard, Loader2, Paperclip, ScanText, X } from "lucide-react";
 import { toast } from "sonner";
 import { DataTable, type Column } from "@/components/data-table/DataTable";
 import { FilterInput, FilterSelect } from "@/components/data-table/FilterField";
@@ -32,6 +32,7 @@ import type { Row } from "@/lib/row";
 import { cn } from "@/lib/utils";
 import { perguntar } from "@/components/layout/DialogoGlobal";
 import { SearchSelect } from "@/components/data-table/SearchSelect";
+import { LoteDespesasSheet } from "@/components/reembolsos/LoteDespesasSheet";
 
 export const Route = createFileRoute("/_authenticated/reembolsos")({
   staticData: { sitemap: false },
@@ -83,7 +84,7 @@ function usePolitica() {
   const { empresaId } = useAudit();
   const { data = [] } = useTableRows("despesas_politica");
   const p = data.find((r) => text(r["empresa_id"]) === text(empresaId)) ?? data[0];
-  return { row: p, dias: diasPagamento(p?.["dias_pagamento"]), corte: Math.max(0, Math.round(num(p?.["dias_corte"]))) };
+  return { row: p, dias: diasPagamento(p?.["dias_pagamento"]), corte: Math.max(0, Math.round(num(p?.["dias_corte"]))), valorKm: round2(num(p?.["valor_km"])) };
 }
 /** Fornecedores (cadastro único em empresas, is_fornecedor) para o seletor, em ordem alfabética. */
 function useFornecedores(atual?: string) {
@@ -142,6 +143,8 @@ function Despesas({ lanc, cartoes, usuarios, loading, perms }: { lanc: Row[]; ca
   const [aprovando, setAprovando] = useState<{ l: Row; venc: string; forn: string } | null>(null);
   const forn = useFornecedores(aprovando?.forn);
   const [politicaAberta, setPoliticaAberta] = useState(false);
+  const [lote, setLote] = useState(false);
+  const fornLote = useFornecedores();
   const pedirAprovacao = (l: Row) => {
     if (l["modalidade"] !== "reembolso") return void aprovar(l, hojeISO(), "");
     setAprovando({ l, venc: proximaDataPagamento(hojeISO(), politica.dias, politica.corte), forn: text(l["fornecedor_id"]) });
@@ -243,7 +246,7 @@ function Despesas({ lanc, cartoes, usuarios, loading, perms }: { lanc: Row[]; ca
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3 text-sm">
           <span className="flex items-center gap-2"><CalendarClock className="text-primary h-4 w-4" />
             {politica.dias.length ? `Reembolsos são pagos no ${textoDias(politica.dias)} de cada mês${politica.corte ? ` (lançar até ${politica.corte} dia(s) antes)` : ""}.` : "Nenhum dia de pagamento definido: o reembolso vence na data da aprovação."}</span>
-          <Button size="sm" variant="outline" onClick={() => setPoliticaAberta(true)}>Dias de pagamento</Button>
+          <Button size="sm" variant="outline" onClick={() => setPoliticaAberta(true)}><Settings className="mr-2 h-4 w-4" />Configurações</Button>
         </div>
       )}
       <DataTable
@@ -253,7 +256,7 @@ function Despesas({ lanc, cartoes, usuarios, loading, perms }: { lanc: Row[]; ca
         loading={loading}
         getValue={(r, fs) => r[fs[0] ?? ""]}
         rowKey={(r, i) => text(rowId(r)) || String(i)}
-        onAdd={perms.canCreate ? () => setEditar(null) : undefined}
+        onAdd={perms.canCreate ? () => setLote(true) : undefined}
         onEdit={(r) => setEditar(r)}
         editReadOnly={!perms.canUpdate && !perms.canCreate}
         onDelete={perms.canDelete ? excluir : undefined}
@@ -307,6 +310,7 @@ function Despesas({ lanc, cartoes, usuarios, loading, perms }: { lanc: Row[]; ca
           </DialogContent>
         </Dialog>
       )}
+      {lote && <LoteDespesasSheet cartoes={cartoes} fornecedores={fornLote.lista} politica={politica} onClose={() => setLote(false)} onSaved={invalidar} />}
       {politicaAberta && <PoliticaDialog atual={politica} onClose={() => setPoliticaAberta(false)} />}
     </div>
   );
@@ -499,16 +503,22 @@ function PoliticaDialog({ atual, onClose }: { atual: ReturnType<typeof usePoliti
   const { empresaId } = useAudit();
   const [dias, setDias] = useState(atual.dias.join(", "));
   const [corte, setCorte] = useState(String(atual.corte));
+  const [valorKm, setValorKm] = useState(atual.valorKm ? atual.valorKm.toFixed(2).replace(".", ",") : "");
   const [salvando, setSalvando] = useState(false);
   const lista = diasPagamento(dias);
   const salvar = async () => {
     setSalvando(true);
-    const { error } = await supabase.from("despesas_politica").upsert(
-      { empresa_id: atual.row?.["empresa_id"] ?? empresaId, dias_pagamento: lista, dias_corte: Math.max(0, Math.round(num(corte))) } as never,
-      { onConflict: "empresa_id" });
+    const base = { empresa_id: atual.row?.["empresa_id"] ?? empresaId, dias_pagamento: lista, dias_corte: Math.max(0, Math.round(num(corte))) };
+    const km = round2(Math.max(0, num(valorKm)));
+    const gravar = (d: Record<string, unknown>) => supabase.from("despesas_politica").upsert(d as never, { onConflict: "empresa_id" });
+    let { error } = await gravar({ ...base, valor_km: km });
+    if (error && /valor_km/i.test(error.message) && /column|schema cache/i.test(error.message)) {
+      ({ error } = await gravar(base));
+      if (!error && km > 0) toast.warning("Valor do km não foi guardado: rode o script atendeai-reembolsos-lote-km.sql no SQL Editor.");
+    }
     setSalvando(false);
     if (error) return void toast.error(/relation|does not exist|schema cache/i.test(error.message) ? "Rode o script atendeai-reembolsos-pagamento.sql no SQL Editor." : erroFinanceiro(error));
-    toast.success("Dias de pagamento salvos.");
+    toast.success("Configurações salvas.");
     qc.invalidateQueries({ queryKey: ["table", "despesas_politica"] });
     onClose();
   };
@@ -516,7 +526,7 @@ function PoliticaDialog({ atual, onClose }: { atual: ReturnType<typeof usePoliti
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>Dias de pagamento de reembolsos</DialogTitle>
+          <DialogTitle>Configurações de reembolso</DialogTitle>
           <DialogDescription>Quem lança o reembolso vê a previsão, e o aprovador recebe a data já sugerida.</DialogDescription>
         </DialogHeader>
         <div className="space-y-3">
@@ -526,6 +536,9 @@ function PoliticaDialog({ atual, onClose }: { atual: ReturnType<typeof usePoliti
           <div className="space-y-1"><Label>Prazo de corte (dias antes)</Label>
             <Input type="number" min={0} value={corte} onChange={(e) => setCorte(e.target.value)} />
             <p className="text-muted-foreground text-xs">Despesa lançada depois do corte fica para o próximo dia de pagamento.</p></div>
+          <div className="space-y-1"><Label>Valor do km rodado (R$)</Label>
+            <Input inputMode="decimal" value={valorKm} onChange={(e) => setValorKm(e.target.value)} placeholder="Ex.: 1,20" />
+            <p className="text-muted-foreground text-xs">Usado nas linhas de quilometragem. Quem lança pode ajustar em cada linha.</p></div>
           {lista.length > 0 && <p className="text-sm">Exemplo: lançado hoje, paga em <b>{formatDate(proximaDataPagamento(hojeISO(), lista, num(corte)))}</b>.</p>}
         </div>
         <DialogFooter>
