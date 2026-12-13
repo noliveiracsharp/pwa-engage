@@ -15,7 +15,7 @@ import { confirmar } from "@/components/layout/DialogoGlobal";
 import { useEmpresaAtiva } from "@/hooks/useEmpresaAtiva";
 import { imprimirElemento } from "@/lib/propostas";
 import {
-  FREQUENCIAS, MODELOS_PADRAO, PRIORIDADES, STATUS, TIPOS, checklistDoModelo, enviarWhatsappEmpresa, linkAtivo, linkOs, meta,
+  FREQUENCIAS, MODELOS_PADRAO, PRIORIDADES, STATUS, TIPOS, checklistDoModelo, linkAtivo, linkOs, meta,
   prazoSla, preventivasAGerar, proximoNumeroOs, resumoChecklist, somarMeses, type ItemChecklist,
 } from "@/lib/manutencoes";
 import { SITUACAO_PLANO, STATUS_PATRIMONIO, canaisAviso, processarAvisosManutencao, mensagemResponsaveis, observacoesComAtraso, osAtrasada, situacaoPlano } from "@/lib/cond-manutencoes";
@@ -29,6 +29,7 @@ import { EstoqueCond, MateriaisOs, useEstoqueCond } from "./EstoqueCond";
 import { ManutencoesConfig, useConfigManutencoes } from "./ManutencoesConfig";
 import { CONFIG_MANUTENCOES, canalManutencaoHabilitado, planoComPoucaAntecedencia, type ConfigManutencoes } from "@/lib/cond-manutencoes-config";
 import { custoMateriais } from "@/lib/cond-estoque";
+import { criarEnvioWhatsappCondominio } from "@/lib/cond-manutencoes-envio";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const db = supabase as any;
@@ -327,7 +328,9 @@ function Ordens(c: Ctx) {
   );
 }
 
-function OsSheet({ condominioId, nomeCondominio, perms, ativos, modelos, invalidar, registro, onClose, config }: Ctx & { registro: Row; onClose: () => void }) {
+function OsSheet({ condominioId, nomeCondominio, perms, ativos, modelos, invalidar, registro: inicial, onClose, config }: Ctx & { registro: Row; onClose: () => void }) {
+  const [registro, setRegistro] = useState(inicial);
+  const [avisos, setAvisos] = useState<Awaited<ReturnType<typeof processarAvisosManutencao>> | null>(null);
   const novo = !registro["id"];
   const [v, setV] = useState({
     tipo: s(registro["tipo"]) || "corretiva", prioridade: s(registro["prioridade"]) || "normal", ativo_id: s(registro["ativo_id"]),
@@ -373,7 +376,7 @@ function OsSheet({ condominioId, nomeCondominio, perms, ativos, modelos, invalid
     setSalvando(true);
     try { await gravar(); toast.success("Ordem salva."); invalidar(); onClose(); } catch (err) { toast.error((err as Error).message); } finally { setSalvando(false); }
   };
-  const iniciar = async () => { setSalvando(true); try { await gravar({ status: "em_execucao", iniciado_em: new Date().toISOString() }); invalidar(); toast.success("Execução iniciada."); onClose(); } catch (err) { toast.error((err as Error).message); } finally { setSalvando(false); } };
+  const iniciar = async () => { setSalvando(true); try { const salvo = await gravar({ status: "em_execucao", iniciado_em: new Date().toISOString() }); setRegistro((atual) => ({ ...atual, ...salvo })); invalidar(); toast.success("Execução iniciada."); } catch (err) { toast.error((err as Error).message); } finally { setSalvando(false); } };
 
   const concluir = async () => {
     if (r.total && r.respondidos < r.total) return void toast.error(`Responda todos os itens do checklist (${r.respondidos}/${r.total}).`);
@@ -383,26 +386,36 @@ function OsSheet({ condominioId, nomeCondominio, perms, ativos, modelos, invalid
     try {
       const extraAtraso: Row = atrasada ? { observacoes: observacoesComAtraso(v.observacoes, justificativa, new Date().toLocaleDateString("pt-BR")) } : {};
       const salvo = await gravar({ status: "concluida", concluido_em: new Date().toISOString(), ...extraAtraso });
+      setRegistro((atual) => ({ ...atual, ...salvo }));
       invalidar();
+      let manterAberta = false;
       try {
         const dest = config.avisar_whatsapp || config.avisar_email ? canaisAviso(await buscarDiretoria(condominioId), hoje()).filter(d => canalManutencaoHabilitado(config, d.canal)) : [];
         const texto = mensagemResponsaveis({ condominio: nomeCondominio, numero: s(salvo["numero"]), tipo: meta(TIPOS, salvo["tipo"]).label.toLowerCase(), titulo: s(salvo["equipamento"]) || s(salvo["descricao"]), quando: dh(salvo["concluido_em"]), total: r.total, naoConformes: r.naoConformes, link: linkOs(salvo["token"] ?? registro["token"]), ...(atrasada ? { atraso: justificativa } : {}) });
+        const enviarWhatsapp = criarEnvioWhatsappCondominio(condominioId);
         const resultado = await processarAvisosManutencao(dest, async (d) => {
-          if (d.canal === "whatsapp") return enviarWhatsappEmpresa(condominioId, d.destino, texto);
+          if (d.canal === "whatsapp") return enviarWhatsapp(d.destino, texto);
           // Reuse the exact condominium e-mail engine and its branded Offer template.
           const { data, error } = await supabase.functions.invoke("cobranca-regua", { body: {
             acao: "cond_aviso_email", condominio_id: condominioId, para: d.destino, nome: d.nome,
             titulo: `Manutenção ${s(salvo["numero"])} concluída`, tipo_label: "Manutenção",
             mensagem: texto.split("\n").map((l) => `<p>${l.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;")}</p>`).join(""),
           } });
-          return error ? error.message : (data as Row | null)?.["erro"] ? s((data as Row)["erro"]) : (data as Row | null)?.["ok"] === true ? null : "Envio não confirmado.";
+          if (error) {
+            const resposta = (error as { context?: Response }).context;
+            const detalhe = resposta ? await resposta.clone().json().catch(() => null) as Row | null : null;
+            return `${resposta?.status ?? ""} ${s(detalhe?.["erro"]) || error.message}`;
+          }
+          return (data as Row | null)?.["erro"] ? s((data as Row)["erro"]) : (data as Row | null)?.["ok"] === true ? null : "Envio não confirmado.";
         });
+        setAvisos(resultado);
+        manterAberta = resultado.falhas > 0;
         if (!config.avisar_whatsapp && !config.avisar_email) toast.success("Manutenção concluída. Avisos desativados nas configurações.");
         else if (!dest.length) toast.warning("Manutenção concluída. Nenhum responsável vigente com WhatsApp ou e-mail válido cadastrado.");
         else if (resultado.falhas) toast.warning(`Manutenção concluída. Envios confirmados: ${resultado.whatsapp} WhatsApp e ${resultado.email} e-mail. ${resultado.falhas} envio(s) falharam ou não foram confirmados.`);
         else toast.success(`Manutenção concluída. Envios confirmados: ${resultado.whatsapp} WhatsApp e ${resultado.email} e-mail.`);
-      } catch (e) { toast.warning(`Manutenção concluída, mas não foi possível consultar ou avisar os responsáveis: ${e instanceof Error ? e.message : "Tente verificar os contatos da diretoria."}`); }
-      onClose();
+      } catch { manterAberta = true; toast.warning("Manutenção concluída, mas não foi possível consultar ou avisar os responsáveis. Confira os contatos da diretoria e os serviços de envio."); }
+      if (!manterAberta) onClose();
     } catch (err) { toast.error((err as Error).message); } finally { setSalvando(false); }
   };
 
@@ -421,6 +434,11 @@ function OsSheet({ condominioId, nomeCondominio, perms, ativos, modelos, invalid
           <SheetDescription>{novo ? "Corretiva aberta conforme a necessidade (NBR 5674)." : `Prevista para ${dh(registro["data_prevista"])}`}</SheetDescription>
         </SheetHeader>
         <form onSubmit={salvar} className="flex flex-1 flex-col">
+          {avisos && avisos.falhas > 0 && <section role="status" className="m-4 space-y-2 rounded-lg border border-warning/40 bg-warning/10 p-4 text-sm">
+            <p className="font-medium">Manutenção concluída. Avisos não confirmados.</p>
+            <p>Envios confirmados: {avisos.whatsapp} WhatsApp e {avisos.email} e-mail. A conclusão está salva; não houve reenvio automático.</p>
+            <ul className="space-y-2">{avisos.detalhes.map((d, i) => <li key={i}><strong>{d.canal === "whatsapp" ? "WhatsApp" : "E-mail"} · {d.nome || "Responsável"}:</strong> {d.motivo}</li>)}</ul>
+          </section>}
           <fieldset disabled={!pode} className="grid gap-4 p-4 sm:grid-cols-2">
             <Campo id="o-tipo" label="Tipo"><SearchSelect id="o-tipo" value={v.tipo} allowClear={false} onChange={(x) => setV((o) => ({ ...o, tipo: x }))} options={alfa(TIPOS)} disabled={!pode} /></Campo>
             <Campo id="o-pri" label="Prioridade (SLA)"><SearchSelect id="o-pri" value={v.prioridade} allowClear={false} onChange={(x) => setV((o) => ({ ...o, prioridade: x }))} options={alfa(PRIORIDADES.map((p) => ({ value: p.value, label: `${p.label} · ${p.horas}h` })))} disabled={!pode} /></Campo>

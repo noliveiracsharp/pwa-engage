@@ -15,5 +15,5 @@ it("não avisa colaboradores comuns, inativos ou fora de vigência",()=>{
  expect(canaisAviso([{cargo:'zelador',email:'qa@example.com'},{cargo:'gerente',status:false,email:'qa@example.com'},{cargo:'subsindico',fim:'2026-01-01',email:'qa@example.com'},{cargo:'sindico_morador',inicio:'2027-01-01',email:'qa@example.com'}],'2026-12-13')).toEqual([]);
 });
 it("falha de WhatsApp não interrompe e-mail nem outros gestores e não repete",async()=>{
- const r=await processarAvisosManutencao([{nome:'A',canal:'whatsapp',destino:'5511988887777'},{nome:'A',canal:'email',destino:'qa@example.com'},{nome:'B',canal:'email',destino:'qb@example.com'}],async(d)=>{if(d.canal==='whatsapp') throw new Error('Offline');return null;});expect(r).toEqual({whatsapp:0,email:2,falhas:1});
+ const r=await processarAvisosManutencao([{nome:'A',canal:'whatsapp',destino:'5511988887777'},{nome:'A',canal:'email',destino:'qa@example.com'},{nome:'B',canal:'email',destino:'qb@example.com'}],async(d)=>{if(d.canal==='whatsapp') throw new Error('Offline');return null;});expect(r).toMatchObject({whatsapp:0,email:2,falhas:1});expect(r.detalhes).toHaveLength(1);
 });

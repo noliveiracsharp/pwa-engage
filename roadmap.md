@@ -1,5 +1,11 @@
 # Roadmap
 
+## Manutenções — execução e diagnóstico de avisos
+- [x] Manter execução aberta com status salvo e preservar checklist.
+- [x] Resolver WhatsApp próprio/gestora vinculada, sem repetir envio incerto, e detalhar falhas.
+- [x] Conferir início, conclusão única e diagnóstico por canal no navegador com dados simulados, incluindo celular.
+- [ ] Conferir envio real e motivo do aviso anterior — depende de publicação e serviços do banco próprio do usuário.
+
 ## Manutenções — configurações por condomínio
 - [x] Criar parâmetros protegidos, com padrões e preservação dos planos antigos.
 - [x] Integrar configuração, orientação de serviço pontual e avisos sem conversão automática.

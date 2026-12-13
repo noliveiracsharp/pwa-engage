@@ -71,12 +71,31 @@ export function canaisAviso(equipe: (Membro & { email?: unknown; status?: unknow
 }
 /** A delivery failure never undoes completion and never stops another channel. No automatic retries. */
 export async function processarAvisosManutencao(destinos: DestinoManutencao[], enviar: (d: DestinoManutencao) => Promise<string | null>) {
-  const resultado = { whatsapp: 0, email: 0, falhas: 0 };
+  const resultado = { whatsapp: 0, email: 0, falhas: 0, detalhes: [] as { nome: string; canal: "whatsapp" | "email"; motivo: string }[] };
   for (const d of destinos) {
-    try { if (await enviar(d)) resultado.falhas++; else resultado[d.canal]++; }
-    catch { resultado.falhas++; }
+    let erro: unknown;
+    try { erro = await enviar(d); if (!erro) resultado[d.canal]++; }
+    catch (e) { erro = e; }
+    if (erro) {
+      resultado.falhas++;
+      resultado.detalhes.push({ nome: d.nome, canal: d.canal, motivo: motivoAvisoManutencao(erro, d.canal) });
+    }
   }
   return resultado;
+}
+
+/** Whitelisted diagnosis: provider responses may contain credentials or private payloads. */
+export function motivoAvisoManutencao(erro: unknown, canal: "whatsapp" | "email") {
+  const texto = erro instanceof Error ? erro.message : String(erro ?? "");
+  if (texto.startsWith("Nenhum WhatsApp disponível")) return "Nenhum WhatsApp disponível no condomínio ou na administradora vinculada. Confira as conexões da empresa.";
+  if (/Não foi possível consultar (o WhatsApp autorizado|a administradora vinculada|a empresa gestora)/.test(texto)) return "Não foi possível consultar as conexões ou a gestora vinculada. Confira seu acesso às empresas.";
+  if (/SMTP|e-mail.*configur|email.*configur/i.test(texto)) return "Confira a configuração de e-mail da empresa responsável pelo envio.";
+  if (/401|403|permiss|Unauthorized|Forbidden/i.test(texto)) return "Envio recusado por falta de autorização. Confira o acesso e a conexão do canal.";
+  if (/404|ação.*(inválida|desconhecida)|acao.*(invalida|desconhecida)|PGRST202/i.test(texto)) return "Serviço de envio indisponível ou desatualizado. Confira a função de envio instalada.";
+  if (/token|Instance ID/i.test(texto)) return "Confira as credenciais da conexão de WhatsApp da empresa.";
+  if (/telefone|e-mail inválido/i.test(texto)) return "Confira o contato do responsável cadastrado na diretoria.";
+  if (/Failed to fetch|network|timeout|fetch failed/i.test(texto)) return "A comunicação com o serviço falhou. O envio não foi confirmado; não houve nova tentativa automática.";
+  return `${canal === "whatsapp" ? "WhatsApp" : "E-mail"} não confirmado pelo serviço. Confira os registros do canal antes de reenviar.`;
 }
 
 /** OS em aberto cuja data prevista (dia, fuso de Brasília) já passou. */
