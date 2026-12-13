@@ -78,6 +78,11 @@ export function isoParaBr(iso: string | null | undefined): string {
   return m ? `${m[3]}/${m[2]}/${m[1]}` : "";
 }
 
+/** Não apaga o fragmento quando o formulário controlado apenas ecoa a digitação local. */
+export function sincronizarTextoData(valor: string, textoAtual: string): string {
+  return valor === textoAtual ? textoAtual : isoParaBr(valor);
+}
+
 /** Máscara de digitação dd/mm/aaaa. */
 export function mascaraData(v: string): string {
   const d = v.replace(/\D/g, "").slice(0, 8);

@@ -5,13 +5,13 @@ import { Button } from "@/components/ui/button";
 import { Calendar } from "@/components/ui/calendar";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
-import { dataBrParaIso, isoParaBr, mascaraData } from "@/lib/cond-pessoa";
+import { dataBrParaIso, isoParaBr, mascaraData, sincronizarTextoData } from "@/lib/cond-pessoa";
 
 /** Data dd/mm/aaaa com ícone que abre o calendário. Valor em ISO (aaaa-mm-dd). */
 export function CampoData({ id, value, onChange, disabled, inicio = 1920, nascimento = false, fim, estrita = false }: { id?: string; value: string; onChange: (iso: string) => void; disabled?: boolean; inicio?: number; nascimento?: boolean; fim?: number; estrita?: boolean }) {
   const [txt, setTxt] = useState(isoParaBr(value));
   const [aberto, setAberto] = useState(false);
-  useEffect(() => { setTxt(isoParaBr(value)); }, [value]);
+  useEffect(() => { setTxt((atual) => sincronizarTextoData(value, atual)); }, [value]);
   const candidata = /^\d{4}-\d{2}-\d{2}$/.test(value) ? new Date(`${value}T12:00:00`) : undefined;
   const data = candidata && Number.isFinite(candidata.getTime()) ? candidata : undefined;
   return (

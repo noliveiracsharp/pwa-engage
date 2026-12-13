@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dataBrParaIso, exigeAceite, funcaoPadrao, funcoesDoPapel, podeDelegarSindico, isoParaBr, mascaraData, preferenciasDoPapel, valoresPreferencias } from "./cond-pessoa";
+import { dataBrParaIso, exigeAceite, funcaoPadrao, funcoesDoPapel, podeDelegarSindico, isoParaBr, mascaraData, preferenciasDoPapel, sincronizarTextoData, valoresPreferencias } from "./cond-pessoa";
 
 const cat = [
   { chave: "boleto_email", descricao: "Boleto", publico: "titular", padrao: true, ordem: 3 },
@@ -17,6 +17,14 @@ describe("datas de nascimento", () => {
   });
   it("aplica a máscara enquanto digita", () => {
     expect(mascaraData("25061985")).toBe("25/06/1985");
+  });
+  it("preserva cada fragmento devolvido pelo formulário durante a digitação", () => {
+    expect(sincronizarTextoData("1", "1")).toBe("1");
+    expect(sincronizarTextoData("15/03/202", "15/03/202")).toBe("15/03/202");
+  });
+  it("sincroniza uma data completa e permite limpar o campo", () => {
+    expect(sincronizarTextoData("2027-03-15", "15/03/202")).toBe("15/03/2027");
+    expect(sincronizarTextoData("", "15/03/2027")).toBe("");
   });
 });
 
