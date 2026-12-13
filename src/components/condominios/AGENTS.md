@@ -8,3 +8,6 @@
 - Unit permission switches use cond_vinculo_permissao_salvar and the returned saved row; responsibility is per link and never grants financial management access.
 - Condo maintenance completion uses cond_manutencao_concluir to claim completion once; notification failures are separate, with channel deduplication and no uncertain-send retries, and mail reuses cobranca-regua cond_aviso_email.
 - Condo preventive OS creation goes through gerarOsDoPlano (ManutencoesCondPanel), which reuses an existing OS for the same plan+day; late-completion justification is appended to observacoes (no schema change).
+
+- Maintenance settings use cond_manutencoes_config_ler/salvar only; new plans capture defaults, existing schedules retain their own values, and near dates prompt without changing maintenance type.
+- Configured notification channels filter the existing delivery path; cond_manutencao_validar_atraso enforces the configured justification requirement on completion without changing ERP-only orders.

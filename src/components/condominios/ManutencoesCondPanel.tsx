@@ -26,6 +26,8 @@ import { AcaoIcone } from "./AcaoIcone";
 import { CampoData } from "./CampoData";
 import { s, useCondRows } from "./cond-data";
 import { EstoqueCond, MateriaisOs, useEstoqueCond } from "./EstoqueCond";
+import { ManutencoesConfig, useConfigManutencoes } from "./ManutencoesConfig";
+import { CONFIG_MANUTENCOES, canalManutencaoHabilitado, planoComPoucaAntecedencia, type ConfigManutencoes } from "@/lib/cond-manutencoes-config";
 import { custoMateriais } from "@/lib/cond-estoque";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -92,13 +94,15 @@ export function ManutencoesCondPanel({ condominioId, nomeCondominio, perms }: { 
   const { data: espacos = [] } = useCondRows("cond_espacos", "condominio_id", condominioId);
   const invalidar = useInvalidar();
   const [aba, setAba] = useState("os");
+  const configQuery = useConfigManutencoes(condominioId);
+  const config = configQuery.data?.valores ?? CONFIG_MANUTENCOES;
 
   // Gera as OS preventivas dos planos que chegaram na antecedência (motor do módulo de Manutenções).
   const gerando = useRef(false);
   const assinaturaPlanos = planos.map((p) => `${s(p["id"])}:${s(p["proxima_data"])}:${String(p["ativo"])}`).join("|");
   useEffect(() => {
-    if (!perms.canCreate || !planos.length || gerando.current) return;
-    const pend = preventivasAGerar(planos.map((p) => ({ id: s(p["id"]), ativo: p["ativo"] !== false, proxima_data: s(p["proxima_data"]), frequencia_meses: Number(p["frequencia_meses"] ?? 1), antecedencia_dias: Number(p["antecedencia_dias"] ?? 7) })), hoje());
+    if (!configQuery.data || configQuery.isError || !perms.canCreate || !planos.length || gerando.current) return;
+    const pend = preventivasAGerar(planos.map((p) => ({ id: s(p["id"]), ativo: p["ativo"] !== false, proxima_data: s(p["proxima_data"]), frequencia_meses: Number(p["frequencia_meses"] ?? 1), antecedencia_dias: Number(p["antecedencia_dias"] ?? CONFIG_MANUTENCOES.antecedencia_dias) })), hoje());
     if (!pend.length) return;
     gerando.current = true;
     void (async () => {
@@ -109,7 +113,7 @@ export function ManutencoesCondPanel({ condominioId, nomeCondominio, perms }: { 
           if (!p) continue;
           let ok = true;
           for (const data of pl.datas) {
-            try { if ((await gerarOsDoPlano(condominioId, { ...p, proxima_data: "" }, data, ativos, modelos)).nova) n++; } catch { ok = false; }
+            try { if ((await gerarOsDoPlano(condominioId, { ...p, proxima_data: "", hora: p["hora"] || CONFIG_MANUTENCOES.horario }, data, ativos, modelos)).nova) n++; } catch { ok = false; }
           }
           // Só avança o plano se todas as ordens foram gravadas; senão tenta de novo na próxima abertura.
           if (ok) await db.from("manutencao_planos").update({ proxima_data: pl.proxima }).eq("id", pl.id);
@@ -119,9 +123,11 @@ export function ManutencoesCondPanel({ condominioId, nomeCondominio, perms }: { 
       invalidar();
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [assinaturaPlanos, condominioId, perms.canCreate]);
+  }, [assinaturaPlanos, condominioId, perms.canCreate, configQuery.data, configQuery.isError]);
 
-  const ctx = { condominioId, nomeCondominio, perms, ativos, planos, os, modelos, espacos, invalidar };
+  const ctx = { condominioId, nomeCondominio, perms, ativos, planos, os, modelos, espacos, invalidar, config };
+  if (configQuery.isPending) return <p role="status">Carregando configurações de manutenção…</p>;
+  if (configQuery.isError) return <div role="alert"><p>Não foi possível consultar as configurações de manutenção. Nenhuma ordem automática foi gerada nesta abertura.</p><Button variant="outline" onClick={() => void configQuery.refetch()}>Tentar novamente</Button></div>;
   return (
     <Tabs value={aba} onValueChange={setAba} className="space-y-4">
       <TabsList className="h-auto flex-wrap">
@@ -132,6 +138,7 @@ export function ManutencoesCondPanel({ condominioId, nomeCondominio, perms }: { 
         <TabsTrigger value="estoque">Estoque & Insumos</TabsTrigger>
         <TabsTrigger value="modelos">Modelos de checklist</TabsTrigger>
         <TabsTrigger value="relatorio">Relatório</TabsTrigger>
+        <TabsTrigger value="config">Configurações</TabsTrigger>
       </TabsList>
       <TabsContent value="os"><Ordens {...ctx} /></TabsContent>
       <TabsContent value="calendario"><Calendario {...ctx} /></TabsContent>
@@ -140,11 +147,12 @@ export function ManutencoesCondPanel({ condominioId, nomeCondominio, perms }: { 
       <TabsContent value="estoque"><EstoqueCond condominioId={condominioId} perms={perms} /></TabsContent>
       <TabsContent value="modelos"><Modelos {...ctx} /></TabsContent>
       <TabsContent value="relatorio"><Relatorio {...ctx} /></TabsContent>
+      <TabsContent value="config"><ManutencoesConfig key={condominioId} condominioId={condominioId} valores={config} podeEditar={perms.canUpdate} instalado={configQuery.data?.instalado === true} /></TabsContent>
     </Tabs>
   );
 }
 
-type Ctx = { condominioId: string; nomeCondominio: string; perms: Perms; ativos: Row[]; planos: Row[]; os: Row[]; modelos: Row[]; espacos: Row[]; invalidar: () => void };
+type Ctx = { condominioId: string; nomeCondominio: string; perms: Perms; ativos: Row[]; planos: Row[]; os: Row[]; modelos: Row[]; espacos: Row[]; config: ConfigManutencoes; invalidar: () => void };
 
 function Busca({ valor, onChange, ph }: { valor: string; onChange: (v: string) => void; ph: string }) {
   return (
@@ -319,7 +327,7 @@ function Ordens(c: Ctx) {
   );
 }
 
-function OsSheet({ condominioId, nomeCondominio, perms, ativos, modelos, invalidar, registro, onClose }: Ctx & { registro: Row; onClose: () => void }) {
+function OsSheet({ condominioId, nomeCondominio, perms, ativos, modelos, invalidar, registro, onClose, config }: Ctx & { registro: Row; onClose: () => void }) {
   const novo = !registro["id"];
   const [v, setV] = useState({
     tipo: s(registro["tipo"]) || "corretiva", prioridade: s(registro["prioridade"]) || "normal", ativo_id: s(registro["ativo_id"]),
@@ -369,15 +377,15 @@ function OsSheet({ condominioId, nomeCondominio, perms, ativos, modelos, invalid
 
   const concluir = async () => {
     if (r.total && r.respondidos < r.total) return void toast.error(`Responda todos os itens do checklist (${r.respondidos}/${r.total}).`);
-    if (atrasada && !justificativa.trim()) { document.getElementById("o-atraso")?.focus(); return void toast.error("Esta manutenção está atrasada. Informe a justificativa do atraso antes de concluir."); }
-    if (!(await confirmar({ title: "Concluir manutenção", description: "Concluir e avisar os síndicos, subsíndicos e gerentes vigentes pelos canais disponíveis (WhatsApp e e-mail)?", confirmText: "Concluir" }))) return;
+    if (atrasada && config.exigir_justificativa && !justificativa.trim()) { document.getElementById("o-atraso")?.focus(); return void toast.error("Esta manutenção está atrasada. Informe a justificativa do atraso antes de concluir."); }
+    if (!(await confirmar({ title: "Concluir manutenção", description: config.avisar_whatsapp || config.avisar_email ? "Concluir e avisar os síndicos, subsíndicos e gerentes pelos canais habilitados nas configurações?" : "Concluir a manutenção sem enviar avisos? Os dois canais estão desativados nas configurações.", confirmText: "Concluir" }))) return;
     setSalvando(true);
     try {
       const extraAtraso: Row = atrasada ? { observacoes: observacoesComAtraso(v.observacoes, justificativa, new Date().toLocaleDateString("pt-BR")) } : {};
       const salvo = await gravar({ status: "concluida", concluido_em: new Date().toISOString(), ...extraAtraso });
       invalidar();
       try {
-        const dest = canaisAviso(await buscarDiretoria(condominioId), hoje());
+        const dest = config.avisar_whatsapp || config.avisar_email ? canaisAviso(await buscarDiretoria(condominioId), hoje()).filter(d => canalManutencaoHabilitado(config, d.canal)) : [];
         const texto = mensagemResponsaveis({ condominio: nomeCondominio, numero: s(salvo["numero"]), tipo: meta(TIPOS, salvo["tipo"]).label.toLowerCase(), titulo: s(salvo["equipamento"]) || s(salvo["descricao"]), quando: dh(salvo["concluido_em"]), total: r.total, naoConformes: r.naoConformes, link: linkOs(salvo["token"] ?? registro["token"]), ...(atrasada ? { atraso: justificativa } : {}) });
         const resultado = await processarAvisosManutencao(dest, async (d) => {
           if (d.canal === "whatsapp") return enviarWhatsappEmpresa(condominioId, d.destino, texto);
@@ -389,7 +397,8 @@ function OsSheet({ condominioId, nomeCondominio, perms, ativos, modelos, invalid
           } });
           return error ? error.message : (data as Row | null)?.["erro"] ? s((data as Row)["erro"]) : (data as Row | null)?.["ok"] === true ? null : "Envio não confirmado.";
         });
-        if (!dest.length) toast.warning("Manutenção concluída. Nenhum responsável vigente com WhatsApp ou e-mail válido cadastrado.");
+        if (!config.avisar_whatsapp && !config.avisar_email) toast.success("Manutenção concluída. Avisos desativados nas configurações.");
+        else if (!dest.length) toast.warning("Manutenção concluída. Nenhum responsável vigente com WhatsApp ou e-mail válido cadastrado.");
         else if (resultado.falhas) toast.warning(`Manutenção concluída. Envios confirmados: ${resultado.whatsapp} WhatsApp e ${resultado.email} e-mail. ${resultado.falhas} envio(s) falharam ou não foram confirmados.`);
         else toast.success(`Manutenção concluída. Envios confirmados: ${resultado.whatsapp} WhatsApp e ${resultado.email} e-mail.`);
       } catch (e) { toast.warning(`Manutenção concluída, mas não foi possível consultar ou avisar os responsáveis: ${e instanceof Error ? e.message : "Tente verificar os contatos da diretoria."}`); }
@@ -443,7 +452,7 @@ function OsSheet({ condominioId, nomeCondominio, perms, ativos, modelos, invalid
           )}
           <div className="px-4 pb-4"><Campo id="o-obs" label="Observações da execução"><Textarea id="o-obs" rows={3} value={v.observacoes} disabled={encerrada} onChange={(e) => setV((o) => ({ ...o, observacoes: e.target.value }))} /></Campo></div>
           {atrasada && perms.canUpdate && (
-            <div className="px-4 pb-4"><Campo id="o-atraso" label="Justificativa do atraso (obrigatória para concluir)">
+            <div className="px-4 pb-4"><Campo id="o-atraso" label={config.exigir_justificativa ? "Justificativa do atraso (obrigatória para concluir)" : "Justificativa do atraso (opcional)"}>
               <Textarea id="o-atraso" rows={2} value={justificativa} onChange={(e) => setJustificativa(e.target.value)} placeholder="Ex.: prestador não compareceu, aguardando peça, chuva…" />
             </Campo><p className="mt-1 text-xs text-muted-foreground">Fica registrada nas observações da ordem e vai no aviso aos síndicos e gestores.</p></div>
           )}
@@ -464,7 +473,9 @@ function OsSheet({ condominioId, nomeCondominio, perms, ativos, modelos, invalid
 
 /* ------------------------------- Preventivas ------------------------------- */
 
-function Planos({ condominioId, perms, planos, ativos, modelos, invalidar }: Ctx) {
+function Planos(c: Ctx) {
+  const { condominioId, perms, planos, ativos, modelos, invalidar, config } = c;
+  const [corretiva, setCorretiva] = useState<Row | null>(null);
   const [edit, setEdit] = useState<Row | null>(null);
   const nomeA = new Map(ativos.map((a) => [s(a["id"]), s(a["nome"])]));
   const lista = [...planos].sort((a, b) => s(a["proxima_data"]).localeCompare(s(b["proxima_data"])));
@@ -491,20 +502,22 @@ function Planos({ condominioId, perms, planos, ativos, modelos, invalidar }: Ctx
           </li>
         ))}</ul>
       )}
-      {edit && <PlanoSheet registro={edit} condominioId={condominioId} ativos={ativos} modelos={modelos} onClose={() => setEdit(null)} onSaved={invalidar} />}
+      {edit && <PlanoSheet registro={edit} condominioId={condominioId} ativos={ativos} modelos={modelos} config={config} onCorretiva={(dados) => { setEdit(null); setCorretiva(dados); }} onClose={() => setEdit(null)} onSaved={invalidar} />}
+      {corretiva && <OsSheet {...c} registro={corretiva} onClose={() => setCorretiva(null)} />}
     </section>
   );
 }
 
-function PlanoSheet({ registro, condominioId, ativos, modelos, onClose, onSaved }: { registro: Row; condominioId: string; ativos: Row[]; modelos: Row[]; onClose: () => void; onSaved: () => void }) {
+function PlanoSheet({ registro, condominioId, ativos, modelos, config, onCorretiva, onClose, onSaved }: { registro: Row; condominioId: string; ativos: Row[]; modelos: Row[]; config: ConfigManutencoes; onCorretiva: (dados: Row) => void; onClose: () => void; onSaved: () => void }) {
   const [v, setV] = useState({
     nome: s(registro["nome"]), ativo_id: s(registro["ativo_id"]), modelo_id: s(registro["modelo_id"]), frequencia_meses: s(registro["frequencia_meses"]) || "1",
-    proxima_data: s(registro["proxima_data"]) || hoje(), hora: s(registro["hora"]) || "09:00", antecedencia_dias: s(registro["antecedencia_dias"]) || "7", ativo: registro["ativo"] !== false,
+    proxima_data: s(registro["proxima_data"]) || hoje(), hora: s(registro["hora"]) || config.horario, antecedencia_dias: s(registro["antecedencia_dias"]) || String(config.antecedencia_dias), ativo: registro["ativo"] !== false,
   });
   const [salvando, setSalvando] = useState(false);
   const salvar = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!v.nome.trim()) return void toast.error("Informe o nome do plano.");
+    if (!registro["id"] && planoComPoucaAntecedencia(v.proxima_data, hoje(), Number(v.antecedencia_dias)) && !(await confirmar({ title: "Primeira preventiva próxima ou vencida", description: "Este plano é recorrente e a primeira OS será gerada na abertura do módulo. Se é apenas um reparo pontual, cancele e use Criar OS corretiva. Deseja manter o cronograma recorrente?", confirmText: "Continuar como recorrente" }))) return;
     setSalvando(true);
     const payload = { ...v, ativo_id: v.ativo_id || null, modelo_id: v.modelo_id || null, frequencia_meses: Number(v.frequencia_meses), antecedencia_dias: Number(v.antecedencia_dias || 0) };
     const r = registro["id"] ? await db.from("manutencao_planos").update(payload).eq("id", registro["id"]) : await db.from("manutencao_planos").insert({ ...payload, empresa_id: condominioId, condominio_id: condominioId });
@@ -531,6 +544,7 @@ function PlanoSheet({ registro, condominioId, ativos, modelos, onClose, onSaved 
               <span className="text-sm">Plano ativo</span>
             </div>
           </div>
+          {!registro["id"] && planoComPoucaAntecedencia(v.proxima_data, hoje(), Number(v.antecedencia_dias)) && <div className="mx-4 mb-4 space-y-2 rounded-lg border border-warning/40 bg-warning/10 p-3"><p className="text-sm">A primeira data está próxima ou já passou. Preventiva é um cronograma recorrente; a data próxima não a transforma em corretiva. Para um conserto pontual, crie uma OS corretiva, sem cadastrar este plano.</p><Button type="button" variant="outline" disabled={salvando} onClick={() => onCorretiva({ tipo: "corretiva", descricao: v.nome, ativo_id: v.ativo_id, modelo_id: v.modelo_id, data_prevista: v.proxima_data, checklist: checklistDoModelo(modelos.find(m => s(m["id"]) === v.modelo_id)?.["itens"] ?? []) })}>Criar OS corretiva</Button></div>}
           <Rodape onCancel={onClose} salvando={salvando} />
         </form>
       </SheetContent>

@@ -1,5 +1,11 @@
 # Roadmap
 
+## Manutenções — configurações por condomínio
+- [x] Criar parâmetros protegidos, com padrões e preservação dos planos antigos.
+- [x] Integrar configuração, orientação de serviço pontual e avisos sem conversão automática.
+- [x] Testar regras, isolamento SQL e telas com respostas simuladas; script entregue para instalação.
+- [ ] Aplicar script e conferir envio real — depende do usuário no banco próprio.
+
 ## Condomínios — gestão e avisos integrados
 - [x] Unificar leitura de diretoria/contatos e salvar mandato sem retirar outros síndicos.
 - [x] Exibir funções nas unidades e confirmar permissões salvas sem sobrescrever valores financeiros.
