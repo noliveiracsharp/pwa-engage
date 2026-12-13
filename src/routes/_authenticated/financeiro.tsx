@@ -16,7 +16,7 @@ import { ImportarContaDialog } from "@/components/financeiro/ImportarContaDialog
 import { DdaInbox } from "@/components/financeiro/DdaInbox";
 import { ComissoesView } from "@/routes/_authenticated/comissoes";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { MoreHorizontal, Tags, Download } from "lucide-react";
+import { MoreHorizontal, Tags, Download, Landmark } from "lucide-react";
 import { ReciboDialog } from "@/components/financeiro/ReciboDialog";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
@@ -193,7 +193,7 @@ function FinanceiroConteudo() {
         {visiveis.map((s) => <TabsTrigger key={s.key} value={s.key}>{s.label}</TabsTrigger>)}
       </TabsList>
       </div>
-      {["receber", "pagar", "caixa"].includes(aba) && <SaldosBancarios />}
+      {["receber", "pagar"].includes(aba) && <SaldosBancarios />}
       <TabsContent value="receber">{aba === "receber" && <Titulos tipo="receber" perms={p("receber")} />}</TabsContent>
       <TabsContent value="pagar">
         <Tabs defaultValue="titulos" className="space-y-4">
@@ -2167,7 +2167,7 @@ function Caixa() {
   } satisfies ChartConfig;
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-end gap-3">
+      <div className="flex flex-wrap items-start gap-3">
         <PeriodoNavegavel label="Período" value={per} onChange={setPer} />
         <Button type="button" className="h-9" disabled={processando} onClick={() => { setAplicado(per); }}>
           {processando ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <RefreshCw className="mr-1 h-4 w-4" />}Processar
@@ -2181,11 +2181,9 @@ function Caixa() {
               <SelectItem value="ambos">Previsto e realizado</SelectItem>
             </SelectContent>
           </Select></div>
-        <div className="space-y-1"><Label>Saldo inicial (R$)</Label>
-          <div className="flex items-center gap-2">
-            <Input className="h-9 w-36" inputMode="decimal" value={saldoInicial} onChange={(e) => setSaldoInicial(mascaraMoeda(e.target.value))} placeholder="0,00" />
-            {somaBancos.total !== null && <Button type="button" variant="outline" size="sm" className="h-9 shrink-0" title={`Bancos: ${formatBRL(somaBancos.total)}${somaBancos.pendentes ? ` • ${somaBancos.pendentes} conta(s) sem consulta` : ""}`} onClick={() => setSaldoInicial(moedaDeNumero(somaBancos.total ?? 0))}>Puxar bancos</Button>}
-          </div>
+        <div className="w-full space-y-1 sm:w-auto"><Label htmlFor="caixa-saldo-inicial">Saldo inicial (R$)</Label>
+          <Input id="caixa-saldo-inicial" className="h-9 w-full sm:w-44" inputMode="decimal" value={saldoInicial} onChange={(e) => setSaldoInicial(mascaraMoeda(e.target.value))} placeholder="0,00" />
+          {somaBancos.total !== null && <Button type="button" variant="link" size="sm" className="h-auto p-0" title={`Bancos: ${formatBRL(somaBancos.total)}${somaBancos.pendentes ? ` • ${somaBancos.pendentes} conta(s) sem consulta` : ""}`} onClick={() => setSaldoInicial(moedaDeNumero(somaBancos.total ?? 0))}><Landmark className="mr-1 h-3.5 w-3.5" />Puxar saldo do banco ({formatBRL(somaBancos.total)})</Button>}
         </div>
       </div>
       {erroCaixa && <p className="text-destructive text-sm">Não foi possível carregar os títulos: {(erroCaixa as Error).message}</p>}

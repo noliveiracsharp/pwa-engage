@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Landmark, Loader2, RefreshCw, Wallet } from "lucide-react";
+import { ChevronDown, Landmark, Loader2, RefreshCw, Wallet } from "lucide-react";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/hooks/useAuth";
@@ -49,36 +50,57 @@ export function SaldosBancarios() {
   if (isLoading) return <p className="text-muted-foreground text-xs" role="status">Carregando saldos bancários…</p>;
   if (isError) return <div className="flex flex-wrap items-center gap-2 text-sm"><span className="text-destructive">Não foi possível carregar os saldos.</span><Button size="sm" variant="outline" onClick={() => void refetch()}>Tentar novamente</Button></div>;
   if (!contas.length) return null;
+  const unica = contas.length === 1 ? contas[0] : undefined;
+  const valorChip = unica ? saldoConsultado(unica) : soma.total;
+  const rotuloChip = unica ? text(unica["descricao"]) || "Conta bancária" : soma.pendentes ? "Bancos (parcial)" : "Saldo dos bancos";
+  const ocupado = ocupadas.length > 0;
+  const comFalha = Object.keys(falhas).length > 0;
   return (
-    <section aria-label="Saldos bancários" className="min-w-0 space-y-2">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="text-muted-foreground flex items-center gap-2 text-xs font-semibold"><Landmark className="h-4 w-4" />Saldos bancários • última consulta</h2>
-        {!!integradas.length && <Button size="sm" variant="outline" disabled={ocupadas.length > 0} onClick={() => void atualizar(integradas)}>
-          {ocupadas.length ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}Atualizar saldos
-        </Button>}
-      </div>
-      <div className="grid min-w-0 gap-2 sm:grid-cols-2 xl:grid-cols-4">
-        {contas.length > 1 && <div className="bg-primary/5 border-primary/30 min-w-0 rounded-md border p-3">
-          <p className="text-primary flex items-center gap-2 text-xs font-semibold"><Wallet className="h-4 w-4 shrink-0" />{soma.pendentes ? "Total parcial dos bancos" : "Total dos bancos"}</p>
-          <p className={cn("mt-1 break-words text-lg font-bold tabular-nums", (soma.total ?? 0) < 0 && "text-destructive")}>{soma.total === null ? "—" : formatBRL(soma.total)}</p>
-          <p className="text-muted-foreground text-xs">{soma.consultadas} de {contas.length} contas com saldo{soma.pendentes ? ` • ${soma.pendentes} sem consulta` : ""}</p>
-        </div>}
-        {contas.map((c) => {
-          const id = text(rowId(c));
-          const saldo = saldoConsultado(c);
-          const podeConsultar = integradas.some((i) => text(rowId(i)) === id);
-          return <div key={id} className="bg-card min-w-0 rounded-md border p-3">
-            <div className="flex items-start justify-between gap-2">
-              <p className="min-w-0 break-words text-xs font-semibold">{text(c["descricao"]) || "Conta bancária"}{c["ativo"] === false ? " • Inativa" : ""}</p>
-              {podeConsultar && <Button size="icon" variant="ghost" className="h-6 w-6 shrink-0" aria-label={`Atualizar saldo de ${text(c["descricao"])}`} title="Atualizar saldo" disabled={ocupadas.includes(id)} onClick={() => void atualizar([c])}>
-                {ocupadas.includes(id) ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
+    <section aria-label="Saldos bancários" className="flex min-w-0 justify-end">
+      <div className={cn("bg-card grid min-w-0 max-w-full grid-cols-[minmax(0,1fr)_auto] items-center rounded-full border shadow-xs", comFalha && "border-destructive/50")}>
+        <Popover>
+          <PopoverTrigger asChild>
+            <button type="button" className="hover:bg-muted/60 flex min-w-0 items-center gap-2 rounded-l-full py-1.5 pr-2 pl-3 text-left text-sm transition-colors" aria-label={`Ver saldos bancários: ${rotuloChip}`}>
+              <Landmark className="text-muted-foreground h-4 w-4 shrink-0" />
+              <span className="text-muted-foreground min-w-0 truncate text-xs">{rotuloChip}</span>
+              <span className={cn("shrink-0 font-semibold tabular-nums", (valorChip ?? 0) < 0 && "text-destructive")}>{valorChip === null ? "—" : formatBRL(valorChip)}</span>
+              <ChevronDown className="text-muted-foreground h-3.5 w-3.5 shrink-0" />
+            </button>
+          </PopoverTrigger>
+          <PopoverContent align="end" className="w-[calc(100vw-2rem)] max-w-sm p-0">
+            <div className="flex items-center justify-between gap-2 border-b px-3 py-2">
+              <p className="flex items-center gap-2 text-xs font-semibold"><Wallet className="h-4 w-4" />Saldos bancários</p>
+              {!!integradas.length && <Button size="sm" variant="ghost" className="h-7" disabled={ocupado} onClick={() => void atualizar(integradas)}>
+                {ocupado ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}Atualizar todos
               </Button>}
             </div>
-            <p className={cn("mt-1 break-words text-lg font-semibold tabular-nums", (saldo ?? 0) < 0 && "text-destructive")}>{saldo === null ? "—" : formatBRL(saldo)}</p>
-            <p className="text-muted-foreground text-xs">{saldo === null ? "Saldo não consultado" : haQuanto(c["saldo_consultado_em"])}{!podeConsultar ? " • Sem integração ativa" : ""}</p>
-            {falhas[id] && <p role="status" className="text-destructive mt-1 break-words text-xs">Atualização falhou; última consulta preservada.</p>}
-          </div>;
-        })}
+            <ul className="max-h-[60vh] divide-y overflow-y-auto">
+              {contas.map((c) => {
+                const id = text(rowId(c));
+                const saldo = saldoConsultado(c);
+                const podeConsultar = integradas.some((i) => text(rowId(i)) === id);
+                return <li key={id} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 px-3 py-2">
+                  <div className="min-w-0">
+                    <p className="truncate text-xs font-semibold">{text(c["descricao"]) || "Conta bancária"}{c["ativo"] === false ? " • Inativa" : ""}</p>
+                    <p className={cn("font-semibold tabular-nums", (saldo ?? 0) < 0 && "text-destructive")}>{saldo === null ? "—" : formatBRL(saldo)}</p>
+                    <p className="text-muted-foreground text-[11px]">{saldo === null ? "Saldo não consultado" : haQuanto(c["saldo_consultado_em"])}{!podeConsultar ? " • Sem integração ativa" : ""}</p>
+                    {falhas[id] && <p role="status" className="text-destructive text-[11px]">Atualização falhou; última consulta preservada.</p>}
+                  </div>
+                  {podeConsultar && <Button size="icon" variant="ghost" className="h-8 w-8 shrink-0" aria-label={`Atualizar saldo de ${text(c["descricao"])}`} title="Atualizar saldo" disabled={ocupadas.includes(id)} onClick={() => void atualizar([c])}>
+                    {ocupadas.includes(id) ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
+                  </Button>}
+                </li>;
+              })}
+            </ul>
+            {contas.length > 1 && <div className="bg-primary/5 flex items-center justify-between gap-2 border-t px-3 py-2 text-sm">
+              <span className="text-primary text-xs font-semibold">{soma.pendentes ? "Total parcial" : "Total"} · {soma.consultadas} de {contas.length}</span>
+              <span className={cn("font-bold tabular-nums", (soma.total ?? 0) < 0 && "text-destructive")}>{soma.total === null ? "—" : formatBRL(soma.total)}</span>
+            </div>}
+          </PopoverContent>
+        </Popover>
+        {!!integradas.length && <Button size="icon" variant="ghost" className="h-8 w-8 shrink-0 rounded-r-full rounded-l-none border-l" aria-label="Atualizar saldos" title="Atualizar saldos" disabled={ocupado} onClick={() => void atualizar(integradas)}>
+          {ocupado ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <RefreshCw className="h-3.5 w-3.5" />}
+        </Button>}
       </div>
     </section>
   );
