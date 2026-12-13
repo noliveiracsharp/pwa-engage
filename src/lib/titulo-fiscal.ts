@@ -52,12 +52,13 @@ export function parcelasPontuaisOferta(titulos: Row[]): string[] {
     .filter(Boolean);
 }
 
-export type NotaVenda = { tipo: "nfe" | "nfse"; valor: number; parceiro_id: string; orcamento_id: string };
+export type NotaVenda = { tipo: "nfe" | "nfse"; valor: number; parceiro_id: string; orcamento_id: string; numero?: string | null; serie?: string | null };
+export type NumerosVenda = { nfe_numero: string | null; nfe_serie: string | null; nfse_numero: string | null };
 
 /** Nota integral de venda parcelada: todas as parcelas pontuais do mesmo pagador recebem o valor integral
  *  de cada nota; a 1ª parcela (menor vencimento) fica com a nota e as demais passam a "Não emitir nota fiscal". */
-export function planoFiscalParcelas(titulos: Row[], notas: NotaVenda[]): { id: string; campos: { nfe_valor: number | null; nfse_valor: number | null; nao_emitir_nf: boolean } }[] {
-  const out: { id: string; campos: { nfe_valor: number | null; nfse_valor: number | null; nao_emitir_nf: boolean } }[] = [];
+export function planoFiscalParcelas(titulos: Row[], notas: NotaVenda[]): { id: string; campos: { nfe_valor: number | null; nfse_valor: number | null; nao_emitir_nf: boolean }; numeros: NumerosVenda }[] {
+  const out: { id: string; campos: { nfe_valor: number | null; nfse_valor: number | null; nao_emitir_nf: boolean }; numeros: NumerosVenda }[] = [];
   const grupos = new Map<string, Row[]>();
   for (const t of titulos) {
     if (t["tipo"] !== "receber" || t["status"] === "cancelado" || t["categoria"] === "Mensalidade de contrato") continue;
@@ -76,8 +77,26 @@ export function planoFiscalParcelas(titulos: Row[], notas: NotaVenda[]): { id: s
     if (!doGrupo.length) continue;
     const soma = (tipo: "nfe" | "nfse") => { const v = doGrupo.filter((n) => n.tipo === tipo); return v.length ? round2(v.reduce((s, n) => s + num(n.valor), 0)) : null; };
     const nfe_valor = soma("nfe"); const nfse_valor = soma("nfse");
-    [...lista].sort((a, b) => String(a["vencimento"] ?? "").localeCompare(String(b["vencimento"] ?? "")))
-      .forEach((t, i) => out.push({ id: String(t["id"]), campos: { nfe_valor, nfse_valor, nao_emitir_nf: i > 0 } }));
+    const junta = (tipo: "nfe" | "nfse", k: "numero" | "serie") => [...new Set(doGrupo.filter((n) => n.tipo === tipo).map((n) => String(n[k] ?? "").trim()).filter(Boolean))].join(", ") || null;
+    const numeros: NumerosVenda = { nfe_numero: junta("nfe", "numero"), nfe_serie: junta("nfe", "serie"), nfse_numero: junta("nfse", "numero") };
+    [...lista].sort((a, b) => String(a["vencimento"] ?? "").localeCompare(String(b["vencimento"] ?? "")) || String(a["id"] ?? "").localeCompare(String(b["id"] ?? "")))
+      .forEach((t, i) => out.push({ id: String(t["id"]), campos: { nfe_valor, nfse_valor, nao_emitir_nf: i > 0 }, numeros }));
   }
   return out;
+}
+
+/** Notas autorizadas de venda (emitidas pela Oferta, sem parcela própria e fora da mensalidade). */
+export function notasVendaAutorizadas(notas: Row[], ofertaId: string): NotaVenda[] {
+  return notas
+    .filter((n) => String(n["orcamento_id"] ?? "") === ofertaId && !n["titulo_id"] && n["status"] === "autorizada" && !n["competencia"]
+      && (n["tipo"] === "nfe" || n["tipo"] === "nfse"))
+    .map((n) => ({ tipo: n["tipo"] as "nfe" | "nfse", valor: num(n["valor"]), parceiro_id: String(n["parceiro_id"] ?? ""), orcamento_id: ofertaId,
+      numero: n["numero"] == null ? null : String(n["numero"]), serie: n["serie"] == null ? null : String(n["serie"]) }));
+}
+
+/** Quadro "Documentos fiscais" de uma parcela de venda parcelada: número, série e valor integral das notas;
+ *  só a 1ª parcela fica com a nota, as demais vêm com "Não emitir nota fiscal". */
+export function fiscalDaParcelaVenda(id: string, parcelas: Row[], notas: NotaVenda[]) {
+  const p = planoFiscalParcelas(parcelas, notas).find((x) => x.id === id);
+  return p ? { ...p.numeros, ...p.campos } : null;
 }

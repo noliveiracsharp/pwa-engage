@@ -129,7 +129,8 @@ import { Bar, CartesianGrid, ComposedChart, Line, XAxis, YAxis } from "recharts"
 import { ChartContainer, ChartLegend, ChartLegendContent, ChartTooltip, ChartTooltipContent, type ChartConfig } from "@/components/ui/chart";
 import { confirmar, perguntar } from "@/components/layout/DialogoGlobal";
 import { OfertaConsultaSheet, VincularOfertaDialog, ofertaDoTitulo } from "@/components/financeiro/OfertaVinculo";
-import { camposFiscais, rotulosFiscais, elegiveisNota, semNotaFiscal, temNotaRegistrada } from "@/lib/titulo-fiscal";
+import { camposFiscais, rotulosFiscais, elegiveisNota, semNotaFiscal, temNotaRegistrada, fiscalDaParcelaVenda, notasVendaAutorizadas } from "@/lib/titulo-fiscal";
+import { fiscalRpc } from "@/lib/fiscal-api";
 import { RateioTitulo, type RateioApi } from "@/components/financeiro/RateioTitulo";
 import { ItensChip, ItensTituloDialog, useItensPorTitulo } from "@/components/financeiro/ItensTituloResumo";
 import { ApoioCrud } from "@/components/itens/ApoioCrud";
@@ -1277,6 +1278,23 @@ function TituloSheet({ tipo, registro, modelo, presetCartao, parceiros, cartoes,
     return () => { vivo = false; };
   }, [registro, tipo]);
   const serieOferta = irmasOferta.length > 1;
+  // Venda parcelada com nota integral pela Oferta: o quadro fiscal mostra número, série e valor integral das notas.
+  const [vendaIntegral, setVendaIntegral] = useState(false);
+  useEffect(() => {
+    if (tipo !== "receber" || !registro || registro["origem_tipo"] !== "oferta" || !registro["origem_id"] || !irmasOferta.length
+      || registro["categoria"] === "Mensalidade de contrato") return;
+    let vivo = true;
+    void fiscalRpc<Row[]>("fn_fiscal_notas", { p_empresa_id: text(registro["empresa_id"]), p_titulo_ids: null }).then((rows) => {
+      const f = fiscalDaParcelaVenda(text(rowId(registro)), irmasOferta, notasVendaAutorizadas(rows ?? [], text(registro["origem_id"])));
+      if (!vivo || !f) return;
+      setVendaIntegral(true);
+      setV((s) => ({ ...s, nfe_numero: f.nfe_numero ?? s.nfe_numero, nfe_serie: f.nfe_serie ?? s.nfe_serie,
+        nfe_valor: f.nfe_valor != null ? moedaDeNumero(f.nfe_valor) : s.nfe_valor,
+        nfse_numero: f.nfse_numero ?? s.nfse_numero, nfse_valor: f.nfse_valor != null ? moedaDeNumero(f.nfse_valor) : s.nfse_valor,
+        nao_emitir_nf: f.nao_emitir_nf }));
+    }).catch(() => undefined);
+    return () => { vivo = false; };
+  }, [registro, tipo, irmasOferta]);
   const qc = useQueryClient();
   const [novoParc, setNovoParc] = useState(false);
   const [novoCentro, setNovoCentro] = useState(false);
@@ -1588,7 +1606,9 @@ function TituloSheet({ tipo, registro, modelo, presetCartao, parceiros, cartoes,
           const alvos = alvosOferta(registro, irmasOferta, alcance, hojeISO());
           replicarPara.push(...alvos.map((t) => text(t["id"])).filter((id) => id !== text(registro["id"])));
           for (const t of alvos) {
-            const patch = t["id"] === registro["id"] ? base : patchRecorrencia(registro, t, base);
+            const patch: Row = t["id"] === registro["id"] ? base : { ...patchRecorrencia(registro, t, base) };
+            // Venda com nota integral: cada parcela mantém o próprio "Não emitir nota fiscal" (só a 1ª fica com a nota).
+            if (vendaIntegral && t["id"] !== registro["id"]) delete patch["nao_emitir_nf"];
             if (!Object.keys(patch).length) continue;
             const { error } = await supabase.from("financeiro_titulos").update(patch as never).eq("id", text(t["id"]));
             if (error) throw error;
@@ -1831,7 +1851,10 @@ function TituloSheet({ tipo, registro, modelo, presetCartao, parceiros, cartoes,
                 <div className="space-y-1"><Label>Valor dos serviços (R$)</Label>
                   <Input inputMode="decimal" value={v.nfse_valor} disabled={readOnly} placeholder="0,00" onChange={(e) => setV({ ...v, nfse_valor: mascaraMoeda(e.target.value) })} /></div>
               </div>
-              {(v.nfe_valor || v.nfse_valor) && Math.abs(round2(num(v.nfe_valor) + num(v.nfse_valor)) - round2(num(v.valor))) > 0.009 && (
+              {vendaIntegral && (
+                <p className="text-muted-foreground text-xs">Venda parcelada: as notas foram emitidas com o valor integral da venda. {v.nao_emitir_nf ? "Esta parcela fica só com boleto." : "Esta é a parcela que leva a nota."}</p>
+              )}
+              {!vendaIntegral && (v.nfe_valor || v.nfse_valor) && Math.abs(round2(num(v.nfe_valor) + num(v.nfse_valor)) - round2(num(v.valor))) > 0.009 && (
                 <p className="text-destructive text-xs">A soma das notas ({moedaDeNumero(round2(num(v.nfe_valor) + num(v.nfse_valor)))}) difere do valor do lançamento ({moedaDeNumero(round2(num(v.valor)))}).</p>
               )}
             </div>

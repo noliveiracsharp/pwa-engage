@@ -35,7 +35,7 @@ describe("planoFiscalParcelas", () => {
       { id: "m", tipo: "receber", status: "aberto", categoria: "Mensalidade de contrato", vencimento: "2026-12-10", origem_id: "o", parceiro_id: "c" },
     ];
     const r = planoFiscalParcelas(tits, [{ tipo: "nfe", valor: 463.44, parceiro_id: "c", orcamento_id: "o" }, { tipo: "nfse", valor: 1290.32, parceiro_id: "c", orcamento_id: "o" }]);
-    expect(r).toEqual([
+    expect(r.map((x) => ({ id: x.id, campos: x.campos }))).toEqual([
       { id: "p1", campos: { nfe_valor: 463.44, nfse_valor: 1290.32, nao_emitir_nf: false } },
       { id: "p2", campos: { nfe_valor: 463.44, nfse_valor: 1290.32, nao_emitir_nf: true } },
     ]);
@@ -57,5 +57,28 @@ describe("planoFiscalParcelas com pagador divergente", () => {
       { id: "b", tipo: "receber", status: "aberto", categoria: "Implantação / Venda", vencimento: "2026-12-21", origem_id: "o", parceiro_id: "y" },
     ];
     expect(planoFiscalParcelas(tits, [{ tipo: "nfe", valor: 10, parceiro_id: "z", orcamento_id: "o" }])).toEqual([]);
+  });
+});
+
+import { fiscalDaParcelaVenda, notasVendaAutorizadas } from "./titulo-fiscal";
+describe("quadro Documentos fiscais da venda parcelada", () => {
+  const parcelas = [
+    { id: "p1", tipo: "receber", status: "aberto", categoria: "Implantação / Venda", vencimento: "2026-12-21", origem_id: "o", parceiro_id: "cli2" },
+    { id: "p2", tipo: "receber", status: "aberto", categoria: "Implantação / Venda", vencimento: "2027-01-21", origem_id: "o", parceiro_id: "cli2" },
+  ];
+  const notas = notasVendaAutorizadas([
+    { orcamento_id: "o", tipo: "nfe", status: "autorizada", numero: "5", serie: "1", valor: 463.44, parceiro_id: "cli1" },
+    { orcamento_id: "o", tipo: "nfse", status: "autorizada", numero: "595", valor: 1290.32, parceiro_id: "cli1" },
+    { orcamento_id: "o", tipo: "nfse", status: "rascunho", valor: 645.16, parceiro_id: "cli1" },
+    { orcamento_id: "o", tipo: "nfse", status: "autorizada", numero: "700", valor: 300, parceiro_id: "cli1", competencia: "2026-12-01" },
+  ], "o");
+  it("1ª parcela: números e valores integrais, com nota", () => {
+    expect(fiscalDaParcelaVenda("p1", parcelas, notas)).toEqual({ nfe_numero: "5", nfe_serie: "1", nfse_numero: "595", nfe_valor: 463.44, nfse_valor: 1290.32, nao_emitir_nf: false });
+  });
+  it("2ª parcela: mesmos números e valores, marcada Não emitir nota fiscal", () => {
+    expect(fiscalDaParcelaVenda("p2", parcelas, notas)).toEqual({ nfe_numero: "5", nfe_serie: "1", nfse_numero: "595", nfe_valor: 463.44, nfse_valor: 1290.32, nao_emitir_nf: true });
+  });
+  it("sem nota autorizada não altera o quadro", () => {
+    expect(fiscalDaParcelaVenda("p1", parcelas, [])).toBeNull();
   });
 });
