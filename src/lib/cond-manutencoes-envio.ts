@@ -2,7 +2,19 @@ import { tabelaLeitura } from "./procedures-lista";
 import { instanciaParaAvisos } from "./instancia-finalidade";
 import type { Row } from "./row";
 
-/** Only the condominium's current, authorized owner may supply a fallback instance. */
+const COLUNAS_GESTORA = ["administradora_id", "parceiro_pai_id", "empresa_id", "empresa_pai_id"] as const;
+
+/** Gestoras persistidas do condomínio, na ordem: administradora, matriz/empresa pai, empresa dona. */
+export function gestorasDoCondominio(condominioId: string, ...registros: (Row | null | undefined)[]): string[] {
+  const ids: string[] = [];
+  for (const col of COLUNAS_GESTORA) for (const r of registros) {
+    const id = String(r?.[col] ?? "");
+    if (id && id !== condominioId && !ids.includes(id)) ids.push(id);
+  }
+  return ids;
+}
+
+/** Only the condominium's current, persisted owners may supply a fallback instance. */
 export async function instanciaAvisoCondominio(condominioId: string): Promise<Row | undefined> {
   const ler = async (empresaId: string) => {
     const { data, error } = await tabelaLeitura("empresas_instancias").eq("empresa_id", empresaId as never);
@@ -11,15 +23,16 @@ export async function instanciaAvisoCondominio(condominioId: string): Promise<Ro
   };
   const propria = await ler(condominioId);
   if (propria) return propria;
-  const { data: parceiro, error } = await tabelaLeitura("parceiros").select("id,administradora_id,empresa_id").eq("id", condominioId as never).maybeSingle();
+  const { data: parceiro, error } = await tabelaLeitura("parceiros").select("id,administradora_id,parceiro_pai_id,empresa_id").eq("id", condominioId as never).maybeSingle();
   if (error) throw new Error("Não foi possível consultar a administradora vinculada ao condomínio.");
-  let gestora = String(parceiro?.["administradora_id"] || parceiro?.["empresa_id"] || "");
-  if (!gestora || gestora === condominioId) {
-    const { data: empresa, error: erroEmpresa } = await tabelaLeitura("empresas").select("id,empresa_pai_id").eq("id", condominioId as never).maybeSingle();
-    if (erroEmpresa) throw new Error("Não foi possível consultar a empresa gestora do condomínio.");
-    gestora = String(empresa?.["empresa_pai_id"] || "");
-  }
-  return gestora && gestora !== condominioId ? ler(gestora) : undefined;
+  let gestoras = gestorasDoCondominio(condominioId, parceiro as Row | null);
+  for (const id of gestoras) { const inst = await ler(id); if (inst) return inst; }
+  const { data: empresa, error: erroEmpresa } = await tabelaLeitura("empresas").select("id,administradora_id,empresa_pai_id").eq("id", condominioId as never).maybeSingle();
+  if (erroEmpresa) throw new Error("Não foi possível consultar a empresa gestora do condomínio.");
+  const vistos = new Set(gestoras);
+  gestoras = gestorasDoCondominio(condominioId, empresa as Row | null).filter((id) => !vistos.has(id));
+  for (const id of gestoras) { const inst = await ler(id); if (inst) return inst; }
+  return undefined;
 }
 
 /** Resolve once per completion; never change instance after an attempted dispatch. */
@@ -28,7 +41,7 @@ export function criarEnvioWhatsappCondominio(condominioId: string) {
   return async (telefone: string, texto: string): Promise<string | null> => {
     instancia ??= instanciaAvisoCondominio(condominioId);
     const inst = await instancia;
-    if (!inst) return "Nenhum WhatsApp disponível no condomínio ou na administradora vinculada. Confira as conexões da empresa.";
+    if (!inst) return "Nenhum WhatsApp disponível no condomínio, na administradora ou na empresa pai. Confira as conexões da empresa.";
     const { dispararMensagem } = await import("./atendimentos-envio");
     await dispararMensagem({ instancia: inst, mensagemId: null, atendimentoId: null, telefone, texto });
     return null;

@@ -40,6 +40,21 @@ const dh = (v: unknown) => (v ? new Date(s(v)).toLocaleString("pt-BR", { dateSty
 const brl = (v: unknown) => (v == null || v === "" ? "—" : Number(v).toLocaleString("pt-BR", { style: "currency", currency: "BRL" }));
 const norm = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 const alfa = <T extends { label: string }>(l: T[]) => [...l].sort((a, b) => a.label.localeCompare(b.label, "pt-BR"));
+/** Local do bem: espaço social vinculado ou o local livre do cadastro. */
+const localDoBem = (a: Row | undefined, espacos: Row[]) => !a ? "" : s(espacos.find((e) => s(e["id"]) === s(a["espaco_id"]))?.["nome"]) || s(a["local"]);
+/** Sugestões de local: espaços sociais + locais já usados nos bens (Guarita, Barrilete…), sem repetir. */
+function sugestoesLocal(espacos: Row[], ativos: Row[]): string[] {
+  const m = new Map<string, string>();
+  for (const x of [...espacos.map((e) => s(e["nome"])), ...ativos.map((a) => s(a["local"]))]) if (x.trim()) m.set(x.trim().toLocaleLowerCase("pt-BR"), x.trim());
+  return [...m.values()].sort((a, b) => a.localeCompare(b, "pt-BR"));
+}
+/** Local com busca nas áreas cadastradas e digitação livre (locais técnicos não ficam em Espaços). */
+function CampoLocal({ id, value, onChange, sugestoes, disabled }: { id: string; value: string; onChange: (v: string) => void; sugestoes: string[]; disabled?: boolean }) {
+  return <>
+    <Input id={id} list={`${id}-lista`} value={value} disabled={disabled} maxLength={120} autoComplete="off" onChange={(e) => onChange(e.target.value)} placeholder="Escolha ou digite: Guarita, Hall, Casa de máquinas…" />
+    <datalist id={`${id}-lista`}>{sugestoes.map((x) => <option key={x} value={x} />)}</datalist>
+  </>;
+}
 const Pill = ({ m }: { m: { label: string; cls: string } }) => <span className={cn("whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium", m.cls)}>{m.label}</span>;
 const TABELAS = ["manutencao_ativos", "manutencao_planos", "manutencao_os", "manutencao_modelos"];
 
@@ -57,7 +72,7 @@ async function gerarOsDoPlano(condominioId: string, p: Row, data: string, ativos
   const numero = await proximoNumeroOs(condominioId);
   const { data: os, error } = await db.from("manutencao_os").insert({
     empresa_id: condominioId, condominio_id: condominioId, numero, tipo: "preventiva", prioridade: "normal", status: "agendada",
-    plano_id: p["id"], ativo_id: p["ativo_id"] ?? null, modelo_id: p["modelo_id"] ?? null, equipamento: s(a?.["nome"]) || s(p["nome"]), local: s(a?.["local"]) || null,
+    plano_id: p["id"], ativo_id: p["ativo_id"] ?? null, modelo_id: p["modelo_id"] ?? null, equipamento: s(a?.["nome"]) || s(p["nome"]), local: s(p["local"]) || s(a?.["local"]) || null,
     descricao: s(p["nome"]), data_prevista: new Date(`${data}T${s(p["hora"]).slice(0, 5) || "09:00"}:00-03:00`).toISOString(),
     checklist: m ? checklistDoModelo(m["itens"]) : [],
   }).select("id,numero,status,token,tipo,equipamento,descricao,data_prevista,checklist,ativo_id,modelo_id,prioridade,observacoes,solicitante,local,concluido_em").single();
@@ -328,12 +343,12 @@ function Ordens(c: Ctx) {
   );
 }
 
-function OsSheet({ condominioId, nomeCondominio, perms, ativos, modelos, invalidar, registro: inicial, onClose, config }: Ctx & { registro: Row; onClose: () => void }) {
+function OsSheet({ condominioId, nomeCondominio, perms, ativos, espacos, modelos, invalidar, registro: inicial, onClose, config }: Ctx & { registro: Row; onClose: () => void }) {
   const [registro, setRegistro] = useState(inicial);
   const [avisos, setAvisos] = useState<Awaited<ReturnType<typeof processarAvisosManutencao>> | null>(null);
   const novo = !registro["id"];
   const [v, setV] = useState({
-    tipo: s(registro["tipo"]) || "corretiva", prioridade: s(registro["prioridade"]) || "normal", ativo_id: s(registro["ativo_id"]),
+    tipo: s(registro["tipo"]) || "corretiva", prioridade: s(registro["prioridade"]) || "normal", ativo_id: s(registro["ativo_id"]), local: s(registro["local"]),
     modelo_id: s(registro["modelo_id"]), descricao: s(registro["descricao"]), observacoes: s(registro["observacoes"]),
     data: s(registro["data_prevista"]).slice(0, 10) || hoje(), solicitante: s(registro["solicitante"]),
   });
@@ -346,11 +361,12 @@ function OsSheet({ condominioId, nomeCondominio, perms, ativos, modelos, invalid
   const [justificativa, setJustificativa] = useState("");
   const r = resumoChecklist(ck);
   const ativo = ativos.find((a) => s(a["id"]) === v.ativo_id);
+  const locais = useMemo(() => sugestoesLocal(espacos, ativos), [espacos, ativos]);
 
   const gravar = async (extra: Row = {}) => {
     const payload: Row = {
       tipo: v.tipo, prioridade: v.prioridade, ativo_id: v.ativo_id || null, modelo_id: v.modelo_id || null,
-      equipamento: s(ativo?.["nome"]) || s(registro["equipamento"]) || v.descricao.slice(0, 80), local: s(ativo?.["local"]) || s(registro["local"]) || null,
+      equipamento: s(ativo?.["nome"]) || s(registro["equipamento"]) || v.descricao.slice(0, 80), local: v.local.trim() || null,
       descricao: v.descricao, observacoes: v.observacoes || null, solicitante: v.solicitante || null, checklist: ck,
       data_prevista: new Date(`${v.data}T09:00:00-03:00`).toISOString(), ...extra,
     };
@@ -442,7 +458,8 @@ function OsSheet({ condominioId, nomeCondominio, perms, ativos, modelos, invalid
           <fieldset disabled={!pode} className="grid gap-4 p-4 sm:grid-cols-2">
             <Campo id="o-tipo" label="Tipo"><SearchSelect id="o-tipo" value={v.tipo} allowClear={false} onChange={(x) => setV((o) => ({ ...o, tipo: x }))} options={alfa(TIPOS)} disabled={!pode} /></Campo>
             <Campo id="o-pri" label="Prioridade (SLA)"><SearchSelect id="o-pri" value={v.prioridade} allowClear={false} onChange={(x) => setV((o) => ({ ...o, prioridade: x }))} options={alfa(PRIORIDADES.map((p) => ({ value: p.value, label: `${p.label} · ${p.horas}h` })))} disabled={!pode} /></Campo>
-            <Campo id="o-bem" label="Bem / equipamento"><SearchSelect id="o-bem" value={v.ativo_id} onChange={(x) => setV((o) => ({ ...o, ativo_id: x }))} placeholder="Selecione" options={alfa(ativos.map((a) => ({ value: s(a["id"]), label: `${s(a["nome"])}${a["local"] ? ` · ${s(a["local"])}` : ""}` })))} disabled={!pode} /></Campo>
+            <Campo id="o-local" label="Área comum / local (onde)"><CampoLocal id="o-local" value={v.local} onChange={(x) => setV((o) => ({ ...o, local: x }))} sugestoes={locais} disabled={!pode} /></Campo>
+            <Campo id="o-bem" label="Bem / equipamento (opcional)"><SearchSelect id="o-bem" value={v.ativo_id} onChange={(x) => setV((o) => ({ ...o, ativo_id: x, local: o.local || localDoBem(ativos.find((a) => s(a["id"]) === x), espacos) }))} placeholder="Nenhum (ex.: limpeza)" options={alfa(ativos.map((a) => ({ value: s(a["id"]), label: `${s(a["nome"])}${a["local"] ? ` · ${s(a["local"])}` : ""}` })))} disabled={!pode} /></Campo>
             <Campo id="o-data" label="Data prevista"><CampoData id="o-data" value={v.data} onChange={(x) => setV((o) => ({ ...o, data: x }))} inicio={2020} disabled={!pode} /></Campo>
             <Campo id="o-desc" label="Descrição do problema / serviço" className="sm:col-span-2"><Textarea id="o-desc" rows={3} value={v.descricao} onChange={(e) => setV((o) => ({ ...o, descricao: e.target.value }))} /></Campo>
             <Campo id="o-sol" label="Solicitante"><Input id="o-sol" value={v.solicitante} onChange={(e) => setV((o) => ({ ...o, solicitante: e.target.value }))} placeholder="Ex.: Zelador, portaria" /></Campo>
@@ -492,7 +509,7 @@ function OsSheet({ condominioId, nomeCondominio, perms, ativos, modelos, invalid
 /* ------------------------------- Preventivas ------------------------------- */
 
 function Planos(c: Ctx) {
-  const { condominioId, perms, planos, ativos, modelos, invalidar, config } = c;
+  const { condominioId, perms, planos, ativos, espacos, modelos, invalidar, config } = c;
   const [corretiva, setCorretiva] = useState<Row | null>(null);
   const [edit, setEdit] = useState<Row | null>(null);
   const nomeA = new Map(ativos.map((a) => [s(a["id"]), s(a["nome"])]));
@@ -520,25 +537,30 @@ function Planos(c: Ctx) {
           </li>
         ))}</ul>
       )}
-      {edit && <PlanoSheet registro={edit} condominioId={condominioId} ativos={ativos} modelos={modelos} config={config} onCorretiva={(dados) => { setEdit(null); setCorretiva(dados); }} onClose={() => setEdit(null)} onSaved={invalidar} />}
+      {edit && <PlanoSheet registro={edit} condominioId={condominioId} ativos={ativos} espacos={espacos} modelos={modelos} config={config} onCorretiva={(dados) => { setEdit(null); setCorretiva(dados); }} onClose={() => setEdit(null)} onSaved={invalidar} />}
       {corretiva && <OsSheet {...c} registro={corretiva} onClose={() => setCorretiva(null)} />}
     </section>
   );
 }
 
-function PlanoSheet({ registro, condominioId, ativos, modelos, config, onCorretiva, onClose, onSaved }: { registro: Row; condominioId: string; ativos: Row[]; modelos: Row[]; config: ConfigManutencoes; onCorretiva: (dados: Row) => void; onClose: () => void; onSaved: () => void }) {
+function PlanoSheet({ registro, condominioId, ativos, espacos, modelos, config, onCorretiva, onClose, onSaved }: { registro: Row; condominioId: string; ativos: Row[]; espacos: Row[]; modelos: Row[]; config: ConfigManutencoes; onCorretiva: (dados: Row) => void; onClose: () => void; onSaved: () => void }) {
   const [v, setV] = useState({
-    nome: s(registro["nome"]), ativo_id: s(registro["ativo_id"]), modelo_id: s(registro["modelo_id"]), frequencia_meses: s(registro["frequencia_meses"]) || "1",
+    nome: s(registro["nome"]), local: s(registro["local"]), ativo_id: s(registro["ativo_id"]), modelo_id: s(registro["modelo_id"]), frequencia_meses: s(registro["frequencia_meses"]) || "1",
     proxima_data: s(registro["proxima_data"]) || hoje(), hora: s(registro["hora"]) || config.horario, antecedencia_dias: s(registro["antecedencia_dias"]) || String(config.antecedencia_dias), ativo: registro["ativo"] !== false,
   });
   const [salvando, setSalvando] = useState(false);
+  const locais = useMemo(() => sugestoesLocal(espacos, ativos), [espacos, ativos]);
   const salvar = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!v.nome.trim()) return void toast.error("Informe o nome do plano.");
     if (!registro["id"] && planoComPoucaAntecedencia(v.proxima_data, hoje(), Number(v.antecedencia_dias)) && !(await confirmar({ title: "Primeira preventiva próxima ou vencida", description: "Este plano é recorrente e a primeira OS será gerada na abertura do módulo. Se é apenas um reparo pontual, cancele e use Criar OS corretiva. Deseja manter o cronograma recorrente?", confirmText: "Continuar como recorrente" }))) return;
     setSalvando(true);
-    const payload = { ...v, ativo_id: v.ativo_id || null, modelo_id: v.modelo_id || null, frequencia_meses: Number(v.frequencia_meses), antecedencia_dias: Number(v.antecedencia_dias || 0) };
-    const r = registro["id"] ? await db.from("manutencao_planos").update(payload).eq("id", registro["id"]) : await db.from("manutencao_planos").insert({ ...payload, empresa_id: condominioId, condominio_id: condominioId });
+    const { local, ...resto } = v;
+    const base = { ...resto, ativo_id: v.ativo_id || null, modelo_id: v.modelo_id || null, frequencia_meses: Number(v.frequencia_meses), antecedencia_dias: Number(v.antecedencia_dias || 0) };
+    const gravarPlano = (payload: Row) => registro["id"] ? db.from("manutencao_planos").update(payload).eq("id", registro["id"]) : db.from("manutencao_planos").insert({ ...payload, empresa_id: condominioId, condominio_id: condominioId });
+    let r = await gravarPlano({ ...base, local: local.trim() || null });
+    // Sem o script atendeai-condominios-manutencoes-local.sql a coluna "local" não existe: salva o restante.
+    if (r.error && /local/i.test(r.error.message ?? "")) { r = await gravarPlano(base); if (!r.error && local.trim()) toast.warning("Plano salvo sem o local: rode o script de locais das manutenções."); }
     setSalvando(false);
     if (r.error) return void toast.error(r.error.message);
     toast.success("Plano salvo."); onSaved(); onClose();
@@ -550,7 +572,8 @@ function PlanoSheet({ registro, condominioId, ativos, modelos, config, onCorreti
         <form onSubmit={salvar} className="flex flex-1 flex-col">
           <div className="grid gap-4 p-4 sm:grid-cols-2">
             <Campo id="p-nome" label="Nome do plano" className="sm:col-span-2"><Input id="p-nome" value={v.nome} onChange={(e) => setV((o) => ({ ...o, nome: e.target.value }))} placeholder="Ex.: Limpeza das caixas d'água" /></Campo>
-            <Campo id="p-bem" label="Bem / equipamento"><SearchSelect id="p-bem" value={v.ativo_id} onChange={(x) => setV((o) => ({ ...o, ativo_id: x }))} placeholder="Área comum" options={alfa(ativos.map((a) => ({ value: s(a["id"]), label: s(a["nome"]) })))} /></Campo>
+            <Campo id="p-local" label="Área comum / local (onde)"><CampoLocal id="p-local" value={v.local} onChange={(x) => setV((o) => ({ ...o, local: x }))} sugestoes={locais} /></Campo>
+            <Campo id="p-bem" label="Bem / equipamento (opcional)"><SearchSelect id="p-bem" value={v.ativo_id} onChange={(x) => setV((o) => ({ ...o, ativo_id: x, local: o.local || localDoBem(ativos.find((a) => s(a["id"]) === x), espacos) }))} placeholder="Nenhum (ex.: limpeza)" options={alfa(ativos.map((a) => ({ value: s(a["id"]), label: s(a["nome"]) })))} /></Campo>
             <Campo id="p-mod" label="Checklist"><SearchSelect id="p-mod" value={v.modelo_id} onChange={(x) => setV((o) => ({ ...o, modelo_id: x }))} placeholder="Sem checklist" options={alfa(modelos.map((m) => ({ value: s(m["id"]), label: s(m["nome"]) })))} /></Campo>
             <Campo id="p-freq" label="Frequência"><SearchSelect id="p-freq" value={v.frequencia_meses} allowClear={false} onChange={(x) => setV((o) => ({ ...o, frequencia_meses: x }))} options={alfa(FREQUENCIAS)} /></Campo>
             <Campo id="p-prox" label="Próxima data"><CampoData id="p-prox" value={v.proxima_data} onChange={(x) => setV((o) => ({ ...o, proxima_data: x }))} inicio={2020} /></Campo>
@@ -562,7 +585,7 @@ function PlanoSheet({ registro, condominioId, ativos, modelos, config, onCorreti
               <span className="text-sm">Plano ativo</span>
             </div>
           </div>
-          {!registro["id"] && planoComPoucaAntecedencia(v.proxima_data, hoje(), Number(v.antecedencia_dias)) && <div className="mx-4 mb-4 space-y-2 rounded-lg border border-warning/40 bg-warning/10 p-3"><p className="text-sm">A primeira data está próxima ou já passou. Preventiva é um cronograma recorrente; a data próxima não a transforma em corretiva. Para um conserto pontual, crie uma OS corretiva, sem cadastrar este plano.</p><Button type="button" variant="outline" disabled={salvando} onClick={() => onCorretiva({ tipo: "corretiva", descricao: v.nome, ativo_id: v.ativo_id, modelo_id: v.modelo_id, data_prevista: v.proxima_data, checklist: checklistDoModelo(modelos.find(m => s(m["id"]) === v.modelo_id)?.["itens"] ?? []) })}>Criar OS corretiva</Button></div>}
+          {!registro["id"] && planoComPoucaAntecedencia(v.proxima_data, hoje(), Number(v.antecedencia_dias)) && <div className="mx-4 mb-4 space-y-2 rounded-lg border border-warning/40 bg-warning/10 p-3"><p className="text-sm">A primeira data está próxima ou já passou. Preventiva é um cronograma recorrente; a data próxima não a transforma em corretiva. Para um conserto pontual, crie uma OS corretiva, sem cadastrar este plano.</p><Button type="button" variant="outline" disabled={salvando} onClick={() => onCorretiva({ tipo: "corretiva", descricao: v.nome, local: v.local, ativo_id: v.ativo_id, modelo_id: v.modelo_id, data_prevista: v.proxima_data, checklist: checklistDoModelo(modelos.find(m => s(m["id"]) === v.modelo_id)?.["itens"] ?? []) })}>Criar OS corretiva</Button></div>}
           <Rodape onCancel={onClose} salvando={salvando} />
         </form>
       </SheetContent>

@@ -60,4 +60,13 @@ it("diagnostica autorização e SMTP sem expor respostas privadas", () => {
   expect(motivoAvisoManutencao("SMTP não configurado", "email")).toContain("configuração de e-mail");
   expect(motivoAvisoManutencao("Z-API respondeu 403: token=segredo", "whatsapp")).toContain("falta de autorização");
   expect(motivoAvisoManutencao("erro desconhecido token=segredo", "whatsapp")).not.toContain("segredo");
+});it("usa a matriz/empresa pai do cadastro (parceiro_pai_id) quando a administradora não tem WhatsApp", async () => {
+  rows["parceiros:c"] = { administradora_id: "gk", parceiro_pai_id: "conectcon" };
+  rows["empresas_instancias:conectcon"] = [{ id: "conectcon", finalidade: "notificacoes" }];
+  expect(await instanciaAvisoCondominio("c")).toEqual({ id: "conectcon", finalidade: "notificacoes" });
+  expect(consultas).toEqual(["empresas_instancias:c", "parceiros:c", "empresas_instancias:gk", "empresas_instancias:conectcon"]);
+});
+it("usa a empresa dona do condomínio como último recurso", async () => {
+  rows["parceiros:c"] = { empresa_id: "dona" }; rows["empresas_instancias:dona"] = [{ id: "dona" }];
+  expect(await instanciaAvisoCondominio("c")).toEqual({ id: "dona" });
 });

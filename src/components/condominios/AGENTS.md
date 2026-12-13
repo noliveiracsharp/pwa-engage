@@ -12,4 +12,5 @@
 - Maintenance settings use cond_manutencoes_config_ler/salvar only; new plans capture defaults, existing schedules retain their own values, and near dates prompt without changing maintenance type.
 - Configured notification channels filter the existing delivery path; cond_manutencao_validar_atraso enforces the configured justification requirement on completion without changing ERP-only orders.
 - Starting an OS keeps its editor open and merges the saved status without resetting checklist drafts; failed notices keep the concluded OS read-only with safe per-channel diagnosis.
-- Maintenance WhatsApp resolves the condo instance once per completion, then only its persisted current administrator/parent if absent; never fall back after dispatch or use the user's active company.
+- Maintenance WhatsApp resolves the condo instance once per completion, then its persisted administradora, parent (parceiro_pai_id/empresa_pai_id) and owner (empresa_id) in that order; never fall back after dispatch or use the user's active company.
+- Maintenance plans and OS keep "where" (free-text local, suggested from cond_espacos and asset locations) separate from the optional asset, so cleaning-type services need no asset.
