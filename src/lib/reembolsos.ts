@@ -84,3 +84,29 @@ export function proximaDataPagamento(baseISO: string, dias: number[], corte = 0)
   }
   return isoLocal(base);
 }
+
+/**
+ * Divide um reembolso parcelado (compra no cartão pessoal) em parcelas mensais.
+ * Centavos de arredondamento ficam na última parcela; meses curtos usam o último dia;
+ * sábado/domingo passam para a segunda-feira.
+ */
+export function parcelasReembolso(valor: number, parcelas: number, primeiroVencISO: string) {
+  const qtd = Math.min(24, Math.max(1, Math.round(n(parcelas))));
+  const total = r2(n(valor));
+  const base = r2(Math.floor((total / qtd) * 100) / 100);
+  const [y, m, d] = primeiroVencISO.slice(0, 10).split("-").map(Number);
+  return Array.from({ length: qtd }, (_, i) => {
+    const ultimo = new Date(y!, m! - 1 + i + 1, 0).getDate();
+    const alvo = new Date(y!, m! - 1 + i, Math.min(d!, ultimo));
+    if (i > 0) while (alvo.getDay() === 0 || alvo.getDay() === 6) alvo.setDate(alvo.getDate() + 1);
+    return { n: i + 1, total: qtd, vencimento: isoLocal(alvo), valor: i === qtd - 1 ? r2(total - base * (qtd - 1)) : base };
+  });
+}
+
+/** Fornecedor cadastrado cujo CPF/CNPJ é igual ao lido no comprovante. */
+export function fornecedorPorDocumento(fornecedores: Row[], doc: string | null | undefined): string {
+  const alvo = String(doc ?? "").replace(/\D/g, "");
+  if (alvo.length < 11) return "";
+  const f = fornecedores.find((p) => String(p["documento"] ?? p["cnpj_cpf"] ?? "").replace(/\D/g, "") === alvo);
+  return f ? String(f["id"] ?? "") : "";
+}

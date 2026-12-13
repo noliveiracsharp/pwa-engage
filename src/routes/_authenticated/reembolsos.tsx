@@ -27,10 +27,11 @@ import { comprimirImagem } from "@/lib/image-compress";
 import { erroFinanceiro } from "@/lib/financeiro-db";
 import { hojeISO } from "@/lib/financeiro";
 import { lerComprovante } from "@/lib/reembolsos.functions";
-import { CATEGORIAS_DESPESA, STATUS_DESPESA, diasPagamento, disponivelCartao, proximaDataPagamento, resumoDespesas, usoCartaoMes, type StatusDespesa } from "@/lib/reembolsos";
+import { CATEGORIAS_DESPESA, STATUS_DESPESA, diasPagamento, fornecedorPorDocumento, parcelasReembolso, disponivelCartao, proximaDataPagamento, resumoDespesas, usoCartaoMes, type StatusDespesa } from "@/lib/reembolsos";
 import type { Row } from "@/lib/row";
 import { cn } from "@/lib/utils";
 import { perguntar } from "@/components/layout/DialogoGlobal";
+import { SearchSelect } from "@/components/data-table/SearchSelect";
 
 export const Route = createFileRoute("/_authenticated/reembolsos")({
   staticData: { sitemap: false },
@@ -84,6 +85,16 @@ function usePolitica() {
   const p = data.find((r) => text(r["empresa_id"]) === text(empresaId)) ?? data[0];
   return { row: p, dias: diasPagamento(p?.["dias_pagamento"]), corte: Math.max(0, Math.round(num(p?.["dias_corte"]))) };
 }
+/** Fornecedores (cadastro único em empresas, is_fornecedor) para o seletor, em ordem alfabética. */
+function useFornecedores(atual?: string) {
+  const { data = [] } = useTableRows("parceiros");
+  const lista = data.filter((p) => p["is_fornecedor"] === true || (!!atual && text(rowId(p)) === atual));
+  const opcoes = lista.map((p) => ({ value: text(rowId(p)), label: text(p["nome_fantasia"] || p["razao_social"] || p["nome"]) || "—",
+    ...(p["documento"] ? { hint: text(p["documento"]) } : {}) })).sort((a, b) => a.label.localeCompare(b.label, "pt-BR"));
+  return { lista, opcoes, nome: (id: unknown) => opcoes.find((o) => o.value === text(id))?.label ?? "" };
+}
+const erroColunaNova = (e: { message?: string } | null) => !!e && /fornecedor_id|parcelas/i.test(e.message ?? "") && /column|schema cache/i.test(e.message ?? "");
+
 const textoDias = (dias: number[]) => dias.length ? `dia${dias.length > 1 ? "s" : ""} ${dias.join(", ").replace(/, (\d+)$/, " e $1")}` : "";
 
 function ReembolsosPage() {
@@ -128,31 +139,36 @@ function Despesas({ lanc, cartoes, usuarios, loading, perms }: { lanc: Row[]; ca
   };
 
   const politica = usePolitica();
-  const [aprovando, setAprovando] = useState<{ l: Row; venc: string } | null>(null);
+  const [aprovando, setAprovando] = useState<{ l: Row; venc: string; forn: string } | null>(null);
+  const forn = useFornecedores(aprovando?.forn);
   const [politicaAberta, setPoliticaAberta] = useState(false);
   const pedirAprovacao = (l: Row) => {
-    if (l["modalidade"] !== "reembolso") return void aprovar(l, hojeISO());
-    setAprovando({ l, venc: proximaDataPagamento(hojeISO(), politica.dias, politica.corte) });
+    if (l["modalidade"] !== "reembolso") return void aprovar(l, hojeISO(), "");
+    setAprovando({ l, venc: proximaDataPagamento(hojeISO(), politica.dias, politica.corte), forn: text(l["fornecedor_id"]) });
   };
-  const aprovar = async (l: Row, vencimento: string) => {
+  const aprovar = async (l: Row, vencimento: string, fornecedorId: string) => {
     const id = text(rowId(l));
     let tituloId: string | null = null;
     if (l["modalidade"] === "reembolso") {
       const colab = nomeUsuario(userById.get(text(l["usuario_id"]))) || "colaborador";
-      const { data, error } = await supabase.from("financeiro_titulos").insert({
-        empresa_id: l["empresa_id"] ?? empresaId, tipo: "pagar", categoria: "Reembolsos",
-        descricao: `Reembolso — ${colab} — ${text(l["estabelecimento"]) || CATEGORIAS_DESPESA[text(l["categoria"])] || "Despesa"}`,
-        vencimento, valor: round2(num(l["valor"])), origem_tipo: "reembolso", origem_id: id, parcela_n: 1,
-        comprovante: l["comprovante"] ?? null,
-      } as never).select("id").single();
+      const quem = forn.nome(fornecedorId) || text(l["estabelecimento"]) || CATEGORIAS_DESPESA[text(l["categoria"])] || "Despesa";
+      const parc = parcelasReembolso(num(l["valor"]), num(l["parcelas"]) || 1, vencimento);
+      const { data, error } = await supabase.from("financeiro_titulos").insert(parc.map((p) => ({
+        empresa_id: l["empresa_id"] ?? empresaId, tipo: "pagar", categoria: "Reembolsos", parceiro_id: fornecedorId || null,
+        descricao: `Reembolso — ${colab} — ${quem}${p.total > 1 ? ` (${p.n}/${p.total})` : ""}`,
+        vencimento: p.vencimento, data_competencia: text(l["data"]).slice(0, 10) || p.vencimento, valor: p.valor,
+        origem_tipo: "reembolso", origem_id: id, parcela_n: p.n, comprovante: l["comprovante"] ?? null,
+      })) as never).select("id, parcela_n");
       if (error) return void toast.error(erroFinanceiro(error));
-      tituloId = text((data as Row)["id"]);
+      const criados = (data ?? []) as Row[];
+      tituloId = text((criados.find((t) => num(t["parcela_n"]) === 1) ?? criados[0])?.["id"]) || null;
     }
-    const { error } = await supabase.from("despesas_lancamentos").update({
-      status: "aprovado", motivo: null, aprovado_por: usuarioId ?? null, aprovado_em: new Date().toISOString(), titulo_id: tituloId,
-    } as never).eq("id", id);
+    const aprov = { status: "aprovado", motivo: null, aprovado_por: usuarioId ?? null, aprovado_em: new Date().toISOString(), titulo_id: tituloId };
+    let { error } = await supabase.from("despesas_lancamentos").update((fornecedorId ? { ...aprov, fornecedor_id: fornecedorId } : aprov) as never).eq("id", id);
+    if (erroColunaNova(error)) ({ error } = await supabase.from("despesas_lancamentos").update(aprov as never).eq("id", id));
     if (error) return void toast.error(erroFinanceiro(error));
-    toast.success(tituloId ? `Aprovado. Reembolso lançado em Contas a Pagar para ${formatDate(vencimento)}.` : "Despesa do cartão aprovada.");
+    const qtdParc = Math.max(1, Math.round(num(l["parcelas"]) || 1));
+    toast.success(tituloId ? (qtdParc > 1 ? `Aprovado. ${qtdParc} parcelas lançadas em Contas a Pagar a partir de ${formatDate(vencimento)}.` : `Aprovado. Reembolso lançado em Contas a Pagar para ${formatDate(vencimento)}.`) : "Despesa do cartão aprovada.");
     setAprovando(null); invalidar();
   };
   const reprovar = async (l: Row) => {
@@ -180,7 +196,7 @@ function Despesas({ lanc, cartoes, usuarios, loading, perms }: { lanc: Row[]; ca
     { key: "mod", header: "Pagamento", fields: [], render: (l) => l["modalidade"] === "cartao"
       ? <span className="inline-flex items-center gap-1 text-sm"><CreditCard className="h-3.5 w-3.5" />{text(cartaoById.get(text(l["cartao_id"]))?.["descricao"]) || "Cartão"}</span>
       : <span className="text-sm">Reembolso</span> },
-    { key: "valor", header: "Valor", fields: ["valor"], render: (l) => <span className="font-semibold tabular-nums">{formatBRL(l["valor"])}</span> },
+    { key: "valor", header: "Valor", fields: ["valor"], render: (l) => <span className="font-semibold tabular-nums">{formatBRL(l["valor"])}{num(l["parcelas"]) > 1 && <span className="text-muted-foreground block text-xs font-normal">em {Math.round(num(l["parcelas"]))}x</span>}</span> },
     { key: "st", header: "Situação", fields: [], render: (l) => {
       const s = (text(l["status"]) || "pendente") as StatusDespesa;
       return (
@@ -267,13 +283,26 @@ function Despesas({ lanc, cartoes, usuarios, loading, perms }: { lanc: Row[]; ca
               </DialogDescription>
             </DialogHeader>
             <div className="space-y-1">
-              <Label>Data de pagamento (vencimento em Contas a Pagar)</Label>
+              <Label>Fornecedor</Label>
+              <SearchSelect value={aprovando.forn} options={forn.opcoes} placeholder="Sem fornecedor cadastrado" searchPlaceholder="Nome ou CNPJ…"
+                emptyText="Não encontrado. Cadastre em Parceiros." onChange={(x) => setAprovando({ ...aprovando, forn: x })} />
+              <p className="text-muted-foreground text-xs">Aparece na coluna Fornecedor do Contas a Pagar. O nome do colaborador continua na descrição.</p>
+            </div>
+            <div className="space-y-1">
+              <Label>{num(aprovando.l["parcelas"]) > 1 ? "Vencimento da 1ª parcela" : "Data de pagamento (vencimento em Contas a Pagar)"}</Label>
               <Input type="date" value={aprovando.venc} onChange={(e) => setAprovando({ ...aprovando, venc: e.target.value })} />
+              {num(aprovando.l["parcelas"]) > 1 && aprovando.venc && (
+                <ul className="bg-muted/40 mt-2 space-y-0.5 rounded-md border p-2 text-xs tabular-nums">
+                  {parcelasReembolso(num(aprovando.l["valor"]), num(aprovando.l["parcelas"]), aprovando.venc).map((p) => (
+                    <li key={p.n} className="flex justify-between gap-2"><span>{p.n}/{p.total} — {formatDate(p.vencimento)}</span><span>{formatBRL(p.valor)}</span></li>
+                  ))}
+                </ul>
+              )}
               <p className="text-muted-foreground text-xs">{politica.dias.length ? `Sugerida pela política da empresa (${textoDias(politica.dias)}). Você pode antecipar ou adiar.` : "Sem dias de pagamento definidos. Escolha a data."}</p>
             </div>
             <DialogFooter>
               <Button variant="outline" onClick={() => setAprovando(null)}>Cancelar</Button>
-              <Button disabled={!aprovando.venc} onClick={() => aprovar(aprovando.l, aprovando.venc)}>Aprovar e lançar</Button>
+              <Button disabled={!aprovando.venc} onClick={() => aprovar(aprovando.l, aprovando.venc, aprovando.forn)}>Aprovar e lançar</Button>
             </DialogFooter>
           </DialogContent>
         </Dialog>
@@ -299,7 +328,10 @@ function DespesaSheet({ registro, cartoes, lanc, readOnly, onClose, onSaved }: {
     cartao_id: text(registro?.["cartao_id"]),
     comprovante: text(registro?.["comprovante"]),
     observacao: text(registro?.["observacao"]),
+    fornecedor_id: text(registro?.["fornecedor_id"]),
+    parcelas: String(Math.max(1, Math.round(num(registro?.["parcelas"]) || 1))),
   });
+  const forn = useFornecedores(v.fornecedor_id);
   const [lendo, setLendo] = useState(false);
   const [salvando, setSalvando] = useState(false);
   const ativos = cartoes.filter((c) => c["ativo"] !== false || text(rowId(c)) === v.cartao_id);
@@ -337,6 +369,7 @@ function DespesaSheet({ registro, cartoes, lanc, readOnly, onClose, onSaved }: {
         estabelecimento: r.estabelecimento ?? s.estabelecimento,
         cnpj: r.cnpj ?? s.cnpj,
         categoria: r.categoria && CATEGORIAS_DESPESA[r.categoria] ? r.categoria : s.categoria,
+        fornecedor_id: s.fornecedor_id || fornecedorPorDocumento(forn.lista, r.cnpj),
       }));
       toast.success("Dados lidos do comprovante. Confira antes de salvar.");
     } catch (e) {
@@ -354,9 +387,17 @@ function DespesaSheet({ registro, cartoes, lanc, readOnly, onClose, onSaved }: {
       categoria: v.categoria, valor, modalidade: v.cartao ? "cartao" : "reembolso", cartao_id: v.cartao ? v.cartao_id : null,
       comprovante: v.comprovante || null, observacao: v.observacao.trim() || null,
     };
-    const { error } = registro
-      ? await supabase.from("despesas_lancamentos").update(base as never).eq("id", text(rowId(registro)))
-      : await supabase.from("despesas_lancamentos").insert({ ...base, empresa_id: empresaId, usuario_id: usuarioId ?? null, status: "pendente" } as never);
+    const qtd = v.cartao ? 1 : Math.min(24, Math.max(1, Math.round(num(v.parcelas))));
+    const novos = { fornecedor_id: v.fornecedor_id || null, parcelas: qtd };
+    const gravar = (dados: Record<string, unknown>) => registro
+      ? supabase.from("despesas_lancamentos").update(dados as never).eq("id", text(rowId(registro)))
+      : supabase.from("despesas_lancamentos").insert({ ...dados, empresa_id: empresaId, usuario_id: usuarioId ?? null, status: "pendente" } as never);
+    let { error } = await gravar({ ...base, ...novos });
+    if (erroColunaNova(error)) {
+      if (qtd > 1) { setSalvando(false); return void toast.error("Para parcelar, rode o script atendeai-reembolsos-fornecedor-parcelas.sql no SQL Editor."); }
+      ({ error } = await gravar(base));
+      if (!error) toast.warning("Fornecedor não foi guardado: rode o script atendeai-reembolsos-fornecedor-parcelas.sql.");
+    }
     setSalvando(false);
     if (error) return void toast.error(erroFinanceiro(error));
     toast.success("Despesa enviada para aprovação."); onSaved(); onClose();
@@ -393,6 +434,10 @@ function DespesaSheet({ registro, cartoes, lanc, readOnly, onClose, onSaved }: {
             <Input type="date" value={v.data} disabled={readOnly} onChange={(e) => setV({ ...v, data: e.target.value })} /></div>
           <div className="space-y-1"><Label>Estabelecimento</Label>
             <Input value={v.estabelecimento} disabled={readOnly} onChange={(e) => setV({ ...v, estabelecimento: e.target.value })} /></div>
+          <div className="space-y-1 sm:col-span-2"><Label>Fornecedor</Label>
+            <SearchSelect value={v.fornecedor_id} disabled={readOnly} options={forn.opcoes} placeholder="Escolha o fornecedor (opcional)" searchPlaceholder="Nome ou CNPJ…"
+              emptyText="Não encontrado. Cadastre em Parceiros ou deixe em branco." onChange={(x) => setV({ ...v, fornecedor_id: x })} />
+            <p className="text-muted-foreground text-xs">Preenchido sozinho quando o CNPJ do comprovante já está cadastrado.</p></div>
           <div className="space-y-1"><Label>CNPJ</Label>
             <Input value={v.cnpj} disabled={readOnly} inputMode="numeric" onChange={(e) => setV({ ...v, cnpj: e.target.value })} /></div>
           <div className="space-y-1"><Label>Categoria</Label>
@@ -416,6 +461,16 @@ function DespesaSheet({ registro, cartoes, lanc, readOnly, onClose, onSaved }: {
                   {round2(num(v.valor)) > disponivel ? " — esta despesa passa do limite." : ""}
                 </p>
               )}
+            </div>
+          )}
+          {!v.cartao && (
+            <div className="space-y-1 sm:col-span-2"><Label>Parcelas (compra no cartão pessoal)</Label>
+              <Select value={v.parcelas} disabled={readOnly} onValueChange={(x) => setV({ ...v, parcelas: x })}>
+                <SelectTrigger className="sm:w-40"><SelectValue /></SelectTrigger>
+                <SelectContent>{Array.from({ length: 24 }, (_, i) => String(i + 1)).map((k) => <SelectItem key={k} value={k}>{k === "1" ? "À vista (1x)" : `${k}x`}</SelectItem>)}</SelectContent>
+              </Select>
+              {num(v.parcelas) > 1 && round2(num(v.valor)) > 0 && (() => { const p = parcelasReembolso(round2(num(v.valor)), num(v.parcelas), hojeISO());
+                return <p className="text-muted-foreground text-xs">{formatBRL(round2(num(v.valor)))} em {p.length}x de {formatBRL(p[0]?.valor)}{p[p.length - 1]?.valor !== p[0]?.valor ? ` (última ${formatBRL(p[p.length - 1]?.valor)})` : ""} — uma conta a pagar por mês.</p>; })()}
             </div>
           )}
           {!v.cartao && (

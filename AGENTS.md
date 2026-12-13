@@ -62,3 +62,4 @@
 - Chained reads use tabelaLeitura(tabela) (src/lib/procedures-lista.ts): records filters, runs fn_lista_<tabela>, falls back to the table until the SQL runs; every cond_* table has a procedure.
 - tabelaLeitura tries fn_lista_<tabela> for any table and retries the table on any RPC error (RLS still applies either way); browser-only — server functions keep their own clients.
 
+
