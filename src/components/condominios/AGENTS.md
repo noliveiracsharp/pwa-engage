@@ -1,0 +1,5 @@
+- Assembly proxies use one lifecycle via cond_procuracao_* RPCs for resident requests and desk registration; approved delegates vote per represented unit, never by multiplying their own ballot.
+- Assembly management combines condominium scope with explicit section permissions or an active syndic/subsyndic link; mere company visibility must never make a resident a desk member.
+- Preserve existing ballots and legacy desk-only proxies; revocation removes future representation, not audit history, and owners must retain a read/revoke path after delegating.
+- Proxy documents use the dedicated private assembleias-procuracoes bucket; authorized legacy documents retain cond-documentos paths so existing files remain readable.
+- Dates use a bounded scheduling-only CampoData mode, so assembly validation never restricts historical dates elsewhere.

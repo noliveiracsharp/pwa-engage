@@ -1,3 +1,4 @@
+import { tr, useIdioma } from "@/lib/i18n";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { DndContext, KeyboardSensor, PointerSensor, closestCenter, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
@@ -29,7 +30,7 @@ import { comprimirImagem } from "@/lib/image-compress";
 import { imprimirElemento } from "@/lib/propostas";
 import {
   OPCOES_PADRAO, QUORUNS, STATUS_ASSEMBLEIA, abaInicialAssembleias, emSessao, grupoAssembleia, type GrupoAssembleia, segundaConvocacao, validarAntecedencia, vereditoPauta, alternarEscolha,
-  type OpcaoTotal, type Quorum, type StatusAssembleia,
+  validarDataAssembleia, type OpcaoTotal, type Quorum, type StatusAssembleia,
 } from "@/lib/assembleias";
 import type { Row } from "@/lib/row";
 import { cn } from "@/lib/utils";
@@ -37,6 +38,7 @@ import { AcaoIcone } from "./AcaoIcone";
 import { DebatePauta } from "./DebatePauta";
 import { CampoData } from "./CampoData";
 import { ordemNatural, s, useCondRows } from "./cond-data";
+import { ProcuracoesPanel } from "./ProcuracoesPanel";
 import { tabelaLeitura } from "@/lib/procedures-lista";
 
 type Perms = { canCreate: boolean; canUpdate: boolean; canDelete: boolean };
@@ -59,7 +61,7 @@ const fmtPeso = (n: number, criterio: string) => (criterio === "unidade" ? Strin
 
 type Resultado = {
   total_condominio: number; unidades_total: number; presentes: number; presentes_peso: number; com_voto: number;
-  pautas: { id: string; ordem: number; titulo: string; quorum: Quorum; status: string; opcoes: OpcaoTotal[] }[];
+  pautas: { id: string; ordem: number; titulo: string; quorum: Quorum; status: string; multipla_escolha?: boolean; max_escolhas?: number; opcoes: OpcaoTotal[] }[];
 };
 
 function useResultado(assembleiaId: string, tempoReal = false) {
@@ -91,14 +93,15 @@ function useResultado(assembleiaId: string, tempoReal = false) {
 
 /** Assembleias: gestão (síndico/administradora por perfil) e participação dos condôminos. */
 export function AssembleiasPanel({ condominioId, blocos, unidades, perms }: { condominioId: string; blocos: Row[]; unidades: Row[]; perms: Perms }) {
+  useIdioma();
   const gestor = perms.canCreate || perms.canUpdate;
   if (!gestor) return <AssembleiasMorador condominioId={condominioId} />;
   return (
     <Tabs defaultValue="gestao" className="space-y-3">
       <TabsList>
-        <TabsTrigger value="gestao">Gestão</TabsTrigger>
-        <TabsTrigger value="participar">Participar</TabsTrigger>
-        <TabsTrigger value="config">Configurações</TabsTrigger>
+        <TabsTrigger value="gestao">{tr("assembleia.ui0")}</TabsTrigger>
+        <TabsTrigger value="participar">{tr("assembleia.ui1")}</TabsTrigger>
+        <TabsTrigger value="config">{tr("assembleia.ui2")}</TabsTrigger>
       </TabsList>
       <TabsContent value="gestao"><Gestao condominioId={condominioId} blocos={blocos} unidades={unidades} perms={perms} /></TabsContent>
       <TabsContent value="participar"><AssembleiasMorador condominioId={condominioId} /></TabsContent>
@@ -226,7 +229,7 @@ function CampoDataHora({ id, rotulo, valor, onChange }: { id: string; rotulo: st
     <div>
       <Label htmlFor={id} className="mb-1.5 block">{rotulo}</Label>
       <div className="flex gap-2">
-        <div className="flex-1"><CampoData id={id} value={valor.data} onChange={(d) => onChange({ ...valor, data: d })} inicio={2020} /></div>
+        <div className="flex-1"><CampoData id={id} value={valor.data} onChange={(d) => onChange({ ...valor, data: d })} estrita inicio={new Date().getFullYear() - 1} fim={new Date().getFullYear() + 5} /></div>
         <Input type="time" aria-label={`${rotulo} — horário`} className="w-28" value={valor.hora} onChange={(e) => onChange({ ...valor, hora: e.target.value })} />
       </div>
     </div>
@@ -248,6 +251,7 @@ function AssembleiaSheet({ condominioId, assembleia, onClose, onSalvo }: { condo
   const salvar = async () => {
     if (!v.titulo.trim()) { toast.error("Informe o título da assembleia."); return; }
     if (online && v.link_video && !/^https?:\/\//i.test(v.link_video.trim())) { toast.error("O link da sala deve começar com https://"); return; }
+    if (![d1.data, d2.data].every((d) => validarDataAssembleia(d))) { toast.error("Informe datas válidas entre o ano anterior e os próximos 5 anos."); return; }
     const p1 = juntar(d1.data, d1.hora);
     const p2 = juntar(d2.data, d2.hora) ?? (p1 ? segundaConvocacao(p1) : null);
     if (p1 && p2 && new Date(p2) <= new Date(p1)) { toast.error("A 2ª convocação deve ser depois da 1ª."); return; }
@@ -271,7 +275,7 @@ function AssembleiaSheet({ condominioId, assembleia, onClose, onSalvo }: { condo
     <Sheet open onOpenChange={(o) => !o && onClose()}>
       <SheetContent className="flex w-full flex-col gap-0 p-0 sm:max-w-none lg:w-[60vw]">
         <SheetHeader className="border-b p-4">
-          <SheetTitle>{assembleia ? "Editar assembleia" : "Nova assembleia"}</SheetTitle>
+          <SheetTitle>{assembleia ? "Editar assembleia" : tr("assembleia.ui7")}</SheetTitle>
           <SheetDescription>Dados da convocação. A assembleia nasce como rascunho e só os gestores a veem.</SheetDescription>
         </SheetHeader>
         <div className="flex-1 space-y-4 overflow-y-auto p-4">
@@ -300,8 +304,8 @@ function AssembleiaSheet({ condominioId, assembleia, onClose, onSalvo }: { condo
           <div><Label className="mb-1.5 block">Edital de convocação</Label><TextoRico value={v.edital} onChange={(h) => setV({ ...v, edital: h })} minHeight={160} placeholder="Texto do edital enviado aos condôminos" /></div>
         </div>
         <div className="flex justify-end gap-2 border-t p-4">
-          <Button variant="outline" onClick={onClose}>Cancelar</Button>
-          <Button onClick={salvar} disabled={salvando}>{salvando ? "Salvando…" : "Salvar"}</Button>
+          <Button variant="outline" onClick={onClose}>{tr("assembleia.ui9")}</Button>
+          <Button onClick={salvar} disabled={salvando}>{salvando ? "Salvando…" : tr("assembleia.ui10")}</Button>
         </div>
       </SheetContent>
     </Sheet>
@@ -323,8 +327,9 @@ function Detalhe({ assembleia: a, blocos, unidades, perms, onVoltar, onEditar, o
   };
   const finalizar = async () => {
     if (!(await confirmar({ title: "Finalizar assembleia?", description: "As pautas em votação serão encerradas e ninguém poderá votar mais.", confirmText: "Finalizar" }))) return;
-    await db.from("cond_assembleia_pautas").update({ status: "encerrada", encerrada_em: new Date().toISOString() }).eq("assembleia_id", id).eq("status", "em_votacao");
-    await mudar("finalizada", { finalizada_em: new Date().toISOString() }, "Assembleia finalizada. Gere a ata na aba Ata.");
+    const { error } = await db.rpc("cond_assembleia_finalizar", { p_assembleia: id });
+    if (error) { toast.error(erroMsg(error)); return; }
+    toast.success("Assembleia finalizada. Gere a ata na aba Ata."); onAtualizar();
   };
   const excluir = async () => {
     if (!(await confirmar({ title: "Excluir assembleia?", description: "Só rascunhos podem ser excluídos.", confirmText: "Excluir", destructive: true }))) return;
@@ -387,11 +392,11 @@ function Detalhe({ assembleia: a, blocos, unidades, perms, onVoltar, onEditar, o
       </div>
       <Tabs defaultValue="pautas" className="space-y-3">
         <TabsList className="flex h-auto flex-wrap justify-start">
-          <TabsTrigger value="config"><Gavel className="size-4 sm:mr-1" aria-hidden /><span className="sr-only sm:not-sr-only">Configurações</span></TabsTrigger>
-          <TabsTrigger value="pautas"><Vote className="size-4 sm:mr-1" aria-hidden /><span className="sr-only sm:not-sr-only">Pautas</span></TabsTrigger>
-          <TabsTrigger value="recepcao"><UserCheck className="size-4 sm:mr-1" aria-hidden /><span className="sr-only sm:not-sr-only">Recepção</span></TabsTrigger>
-          <TabsTrigger value="telao"><Maximize2 className="size-4 sm:mr-1" aria-hidden /><span className="sr-only sm:not-sr-only">Telão</span></TabsTrigger>
-          <TabsTrigger value="ata"><FileSignature className="size-4 sm:mr-1" aria-hidden /><span className="sr-only sm:not-sr-only">Ata e auditoria</span></TabsTrigger>
+          <TabsTrigger value="config"><Gavel className="size-4 sm:mr-1" aria-hidden /><span className="sr-only sm:not-sr-only">{tr("assembleia.ui2")}</span></TabsTrigger>
+          <TabsTrigger value="pautas"><Vote className="size-4 sm:mr-1" aria-hidden /><span className="sr-only sm:not-sr-only">{tr("assembleia.ui3")}</span></TabsTrigger>
+          <TabsTrigger value="recepcao"><UserCheck className="size-4 sm:mr-1" aria-hidden /><span className="sr-only sm:not-sr-only">{tr("assembleia.ui4")}</span></TabsTrigger>
+          <TabsTrigger value="telao"><Maximize2 className="size-4 sm:mr-1" aria-hidden /><span className="sr-only sm:not-sr-only">{tr("assembleia.ui5")}</span></TabsTrigger>
+          <TabsTrigger value="ata"><FileSignature className="size-4 sm:mr-1" aria-hidden /><span className="sr-only sm:not-sr-only">{tr("assembleia.ui6")}</span></TabsTrigger>
         </TabsList>
         <TabsContent value="config"><Configuracoes a={a} /></TabsContent>
         <TabsContent value="pautas"><Pautas assembleia={a} unidades={unidades} blocos={blocos} pode={pode} /></TabsContent>
@@ -415,8 +420,9 @@ function SessaoPermanenteDialog({ onClose, onConfirmar }: { onClose: () => void;
         </DialogHeader>
         <CampoDataHora id="sp-ate" rotulo="Votação aberta até" valor={v} onChange={setV} />
         <DialogFooter>
-          <Button variant="outline" onClick={onClose}>Cancelar</Button>
+          <Button variant="outline" onClick={onClose}>{tr("assembleia.ui9")}</Button>
           <Button onClick={() => {
+            if (!validarDataAssembleia(v.data)) { toast.error("Informe uma data válida."); return; }
             const ate = juntar(v.data, v.hora);
             if (!ate || new Date(ate) <= new Date()) { toast.error("Escolha uma data futura."); return; }
             if (new Date(ate).getTime() - Date.now() > 90 * 86_400_000) { toast.error("A sessão permanente pode durar no máximo 90 dias."); return; }
@@ -666,7 +672,7 @@ function PautaDialog({ assembleiaId, pauta, proxima, onClose, onSalvo }: { assem
             </fieldset>
           ) : <p className="text-xs text-muted-foreground">Opções de voto: Sim, Não e Abstenção.</p>}
         </div>
-        <DialogFooter><Button variant="outline" onClick={onClose}>Cancelar</Button><Button onClick={salvar} disabled={salvando}>{salvando ? "Salvando…" : "Salvar"}</Button></DialogFooter>
+        <DialogFooter><Button variant="outline" onClick={onClose}>{tr("assembleia.ui9")}</Button><Button onClick={salvar} disabled={salvando}>{salvando ? "Salvando…" : tr("assembleia.ui10")}</Button></DialogFooter>
       </DialogContent>
     </Dialog>
   );
@@ -683,33 +689,37 @@ function VotoMesaDialog({ assembleia: a, pauta, unidades, blocos, onClose, onSal
   const { data: votos = [] } = useCondRows("cond_assembleia_votos", "pauta_id", s(pauta["id"]));
   const [unidade, setUnidade] = useState("");
   const [opcao, setOpcao] = useState("");
+  const [escolhas, setEscolhas] = useState<string[]>([]);
+  const multipla = pauta["multipla_escolha"] === true;
+  const max = Math.max(1, Number(pauta["max_escolhas"]) || 1);
   const [enviando, setEnviando] = useState(false);
   const jaVotou = new Set(votos.map((v) => s(v["unidade_id"])));
   const aptas = presencas.filter((p) => p["direito_voto"] && !jaVotou.has(s(p["unidade_id"])))
     .map((p) => { const u = unidades.find((x) => s(x["id"]) === s(p["unidade_id"])); return { value: s(p["unidade_id"]), label: u ? rotuloUnidade(u, blocos) : "Unidade", hint: s(p["pessoa_nome"]) || undefined }; })
     .sort((x, y) => ordemNatural(x.label, y.label));
   const registrar = async () => {
-    if (!unidade || !opcao) return;
+    if (!unidade || (multipla ? !escolhas.length : !opcao)) return;
+    if (!(await confirmar({ title: "Confirmar voto da mesa?", description: `Unidade ${aptas.find((u) => u.value === unidade)?.label}. Escolhas: ${opcoes.filter((o) => multipla ? escolhas.includes(s(o["id"])) : s(o["id"]) === opcao).map((o) => s(o["descricao"])).join(", ")}. O voto não poderá ser alterado.`, confirmText: "Registrar voto" }))) return;
     setEnviando(true);
-    const { error } = await db.rpc("cond_assembleia_votar", { p_pauta: s(pauta["id"]), p_opcao: opcao, p_unidade: unidade, p_user_agent: `mesa · ${navigator.userAgent}` });
+    const { error } = await db.rpc(multipla ? "cond_assembleia_votar_multiplo" : "cond_assembleia_votar", { p_pauta: s(pauta["id"]), ...(multipla ? { p_opcoes: escolhas } : { p_opcao: opcao }), p_unidade: unidade, p_user_agent: `mesa · ${navigator.userAgent}` });
     setEnviando(false);
     if (error) { toast.error(erroMsg(error)); return; }
-    toast.success("Voto registrado na trilha de auditoria."); setUnidade(""); setOpcao(""); onSalvo();
+    toast.success("Voto registrado na trilha de auditoria."); setUnidade(""); setOpcao(""); setEscolhas([]); onSalvo();
   };
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="max-h-[92dvh] max-w-md overflow-y-auto">
-        <DialogHeader><DialogTitle>Voto da mesa</DialogTitle><DialogDescription>{s(pauta["titulo"])} — para quem está no salão e vota em voz alta ou cédula.</DialogDescription></DialogHeader>
+        <DialogHeader><DialogTitle>{tr("assembleia.ui40")}</DialogTitle><DialogDescription>{s(pauta["titulo"])} — para quem está no salão e vota em voz alta ou cédula.</DialogDescription></DialogHeader>
         <div className="space-y-3">
-          <div><Label className="mb-1.5 block">Unidade presente com direito a voto</Label><SearchSelect value={unidade} onChange={setUnidade} options={aptas} placeholder="Selecione a unidade" emptyText="Nenhuma unidade apta sem voto." /></div>
-          <div role="radiogroup" aria-label="Opção de voto" className="grid gap-2">
+          <div><Label className="mb-1.5 block">Unidade presente com direito a voto</Label><SearchSelect value={unidade} onChange={(u) => { setUnidade(u); setEscolhas([]); setOpcao(""); }} options={aptas} placeholder="Selecione a unidade" emptyText="Nenhuma unidade apta sem voto." /></div>
+          <div role={multipla ? "group" : "radiogroup"} aria-label="Opção de voto" className="grid gap-2">
             {opcoes.map((o) => (
-              <button key={s(o["id"])} type="button" role="radio" aria-checked={opcao === s(o["id"])} onClick={() => setOpcao(s(o["id"]))}
-                className={cn("rounded-md border px-3 py-2 text-left text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", opcao === s(o["id"]) ? "border-primary bg-primary/10 font-semibold" : "hover:bg-muted")}>{s(o["descricao"])}</button>
+              <button key={s(o["id"])} type="button" role={multipla ? "checkbox" : "radio"} aria-checked={multipla ? escolhas.includes(s(o["id"])) : opcao === s(o["id"])} onClick={() => multipla ? setEscolhas((sel) => alternarEscolha(sel, s(o["id"]), opcoes.filter((x) => x["tipo"] === "abstencao").map((x) => s(x["id"])), max)) : setOpcao(s(o["id"]))}
+                className={cn("rounded-md border px-3 py-2 text-left text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", (multipla ? escolhas.includes(s(o["id"])) : opcao === s(o["id"])) ? "border-primary bg-primary/10 font-semibold" : "hover:bg-muted")}>{s(o["descricao"])}</button>
             ))}
           </div>
         </div>
-        <DialogFooter><Button variant="outline" onClick={onClose}>Fechar</Button><Button onClick={registrar} disabled={!unidade || !opcao || enviando}>{enviando ? "Registrando…" : "Registrar voto"}</Button></DialogFooter>
+        <DialogFooter><Button variant="outline" onClick={onClose}>{tr("assembleia.ui39")}</Button><Button onClick={registrar} disabled={!unidade || (multipla ? !escolhas.length : !opcao) || enviando}>{enviando ? "Registrando…" : tr("assembleia.ui41")}</Button></DialogFooter>
       </DialogContent>
     </Dialog>
   );
@@ -738,6 +748,7 @@ function Recepcao({ assembleia: a, unidades, blocos, pode }: { assembleia: Row; 
   const fechada = ["finalizada", "cancelada"].includes(s(a["status"]));
   return (
     <div className="space-y-3">
+      <ProcuracoesPanel assembleiaId={id} gestor podeGerir={pode && !fechada} />
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
         {[["Unidades", unidades.length], ["Presentes", presencas.length], ["Com direito a voto", comVoto], ["Só ouvintes", presencas.length - comVoto]].map(([k, v]) => (
           <div key={String(k)} className="rounded-lg border bg-card p-3"><p className="text-xs text-muted-foreground">{k}</p><p className="text-2xl font-semibold">{v}</p></div>
@@ -779,7 +790,8 @@ function CheckinDialog({ assembleia: a, dados, presencas, onClose, onSalvo }: { 
   const limite = Number(a["limite_procuracoes"]) || 0;
   const salvar = async () => {
     if (!nome.trim()) { toast.error("Informe quem está presente."); return; }
-    if (procurador && limite > 0) {
+    if (procurador && !dados["id"]) { toast.error("Credencie ou aprove a procuração na seção Procurações antes de registrar a presença."); return; }
+    if (procurador && limite > 0 && !dados["id"]) {
       const n = presencas.filter((p) => p["is_procurador"] && s(p["pessoa_nome"]).trim().toLowerCase() === nome.trim().toLowerCase() && s(p["id"]) !== s(dados["id"])).length;
       if (n >= limite) { toast.error(`${nome.trim()} já representa ${n} unidade(s). O limite é ${limite}.`); return; }
     }
@@ -822,7 +834,7 @@ function CheckinDialog({ assembleia: a, dados, presencas, onClose, onSalvo }: { 
           </div>
           {!adimplente && <div><Label htmlFor="ck-mot" className="mb-1.5 block">Liberar voto mesmo assim? Informe o motivo</Label><Input id="ck-mot" value={motivo} onChange={(e) => setMotivo(e.target.value)} placeholder="Ex.: apresentou comprovante de pagamento" /><p className="mt-1 text-xs text-muted-foreground">Fica registrado quem liberou, para auditoria.</p></div>}
         </div>
-        <DialogFooter><Button variant="outline" onClick={onClose}>Cancelar</Button><Button onClick={salvar} disabled={salvando}>{salvando ? "Salvando…" : "Salvar"}</Button></DialogFooter>
+        <DialogFooter><Button variant="outline" onClick={onClose}>{tr("assembleia.ui9")}</Button><Button onClick={salvar} disabled={salvando}>{salvando ? "Salvando…" : tr("assembleia.ui10")}</Button></DialogFooter>
       </DialogContent>
     </Dialog>
   );
@@ -837,7 +849,7 @@ function Telao({ assembleia: a }: { assembleia: Row }) {
   const pautas = res?.pautas ?? [];
   const atual = pautas.find((p) => p.id === escolhida) ?? pautas.find((p) => p.status === "em_votacao") ?? [...pautas].reverse().find((p) => p.status === "encerrada") ?? pautas[0];
   const criterio = s(a["criterio_peso"]);
-  const ver = atual ? vereditoPauta(atual.quorum, atual.opcoes, res?.total_condominio ?? 0) : null;
+  const ver = atual ? vereditoPauta(atual.quorum, atual.opcoes, res?.total_condominio ?? 0, atual.multipla_escolha ? atual.max_escolhas ?? 1 : 1) : null;
   const dados = (atual?.opcoes ?? []).map((o, i) => ({ nome: o.descricao, valor: o.peso, votos: o.votos, cor: COR_OPCAO[o.tipo] ?? CORES[i % CORES.length] }));
   const tela = () => { if (document.fullscreenElement) void document.exitFullscreen(); else void ref.current?.requestFullscreen?.(); };
   const quorumPct = res && res.total_condominio > 0 ? Math.round((res.presentes_peso / res.total_condominio) * 100) : 0;
@@ -860,10 +872,10 @@ function Telao({ assembleia: a }: { assembleia: Row }) {
             <div><p className="text-4xl font-bold">{quorumPct}%</p><p className="text-xs text-muted-foreground">do condomínio</p></div>
           </div>
         </div>
-        <div className="min-h-[320px] flex-1">
+        <div className="min-h-[320px] flex-1 overflow-x-auto"><div className="h-full min-w-[600px]">
           {dados.length ? (
             <ResponsiveContainer width="100%" height="100%" minHeight={320}>
-              <BarChart data={dados} layout="vertical" margin={{ left: 20, right: 80 }}>
+              <BarChart data={dados} layout="vertical" margin={{ left: 20, right: 170 }}>
                 <XAxis type="number" hide />
                 <YAxis type="category" dataKey="nome" width={140} tick={{ fill: "var(--foreground)", fontSize: 22, fontWeight: 600 }} axisLine={false} tickLine={false} />
                 <Bar dataKey="valor" radius={[0, 8, 8, 0]} isAnimationActive>
@@ -873,7 +885,7 @@ function Telao({ assembleia: a }: { assembleia: Row }) {
               </BarChart>
             </ResponsiveContainer>
           ) : <p className="pt-20 text-center text-xl text-muted-foreground">Cadastre pautas para exibir o resultado.</p>}
-        </div>
+        </div></div>
         {ver && atual?.status === "encerrada" && (
           <p className={cn("rounded-lg p-4 text-center text-3xl font-bold", ver.situacao === "aprovada" ? "bg-success/20 text-success" : ver.situacao === "reprovada" ? "bg-destructive/20 text-destructive" : "bg-muted")}>{ver.texto}</p>
         )}
@@ -951,7 +963,7 @@ function Ata({ assembleia: a, unidades, blocos, pode, onAtualizar }: { assemblei
         <p className="text-xs text-muted-foreground">Cada voto guarda horário exato, IP, navegador e um código (hash) encadeado ao voto anterior: qualquer alteração no banco quebra a sequência.</p>
         <div className="overflow-x-auto rounded-lg border">
           <table className="w-full text-xs">
-            <thead className="bg-muted/50 text-left"><tr><th className="p-2">Horário</th><th className="p-2">Pauta</th><th className="p-2">Unidade</th><th className="p-2">Voto</th><th className="p-2">Peso</th><th className="p-2">Origem</th><th className="p-2">IP</th><th className="p-2">Hash</th></tr></thead>
+            <thead className="bg-muted/50 text-left"><tr><th className="p-2">Horário</th><th className="p-2">Pauta</th><th className="p-2">Unidade</th><th className="p-2">Voto</th><th className="p-2">Peso</th><th className="p-2">Representante</th><th className="p-2">Origem</th><th className="p-2">IP</th><th className="p-2">Hash</th></tr></thead>
             <tbody>
               {trilha.map((v) => (
                 <tr key={s(v["id"])} className="border-t">
@@ -960,12 +972,13 @@ function Ata({ assembleia: a, unidades, blocos, pode, onAtualizar }: { assemblei
                   <td className="whitespace-nowrap p-2">{nomeU(v["unidade_id"])}</td>
                   <td className="p-2">{s(opcoes.find((o) => s(o["id"]) === s(v["opcao_id"]))?.["descricao"])}</td>
                   <td className="p-2">{fmtPeso(Number(v["peso_fracao"]), s(a["criterio_peso"]))}</td>
+                  <td className="p-2">{s(v["representante_nome"]) || "—"}{v["procuracao_id"] ? " · Procuração" : ""}</td>
                   <td className="p-2">{v["origem"] === "mesa" ? "Mesa" : "App"}</td>
                   <td className="p-2">{s(v["ip"]) || "—"}</td>
                   <td className="p-2 font-mono" title={s(v["hash_auditoria"])}>{s(v["hash_auditoria"]).slice(0, 12)}…</td>
                 </tr>
               ))}
-              {!trilha.length && <tr><td colSpan={8} className="p-4 text-center text-muted-foreground">Nenhum voto registrado.</td></tr>}
+              {!trilha.length && <tr><td colSpan={9} className="p-4 text-center text-muted-foreground">Nenhum voto registrado.</td></tr>}
             </tbody>
           </table>
         </div>
@@ -980,11 +993,11 @@ function Ata({ assembleia: a, unidades, blocos, pode, onAtualizar }: { assemblei
           <table className="dre-kpis"><tbody><tr>
             <td><span>Presentes</span><strong>{res?.presentes ?? 0}</strong></td>
             <td><span>Com voto</span><strong>{res?.com_voto ?? 0}</strong></td>
-            <td><span>Pautas</span><strong>{pautas.length}</strong></td>
+            <td><span>{tr("assembleia.ui3")}</span><strong>{pautas.length}</strong></td>
             <td><span>Votos</span><strong>{trilha.length}</strong></td>
           </tr></tbody></table>
-          <table className="dre-tab"><thead><tr><th>Horário</th><th>Pauta</th><th>Unidade</th><th>Voto</th><th>Peso</th><th>IP</th><th>Hash SHA-256</th></tr></thead>
-            <tbody>{trilha.map((v) => <tr key={s(v["id"])}><td>{new Date(s(v["created_at"])).toLocaleString("pt-BR")}</td><td>{s(pautas.find((p) => s(p["id"]) === s(v["pauta_id"]))?.["titulo"])}</td><td>{nomeU(v["unidade_id"])}</td><td>{s(opcoes.find((o) => s(o["id"]) === s(v["opcao_id"]))?.["descricao"])}</td><td>{fmtPeso(Number(v["peso_fracao"]), s(a["criterio_peso"]))}</td><td>{s(v["ip"]) || "—"}</td><td style={{ fontFamily: "monospace", fontSize: 8, wordBreak: "break-all" }}>{s(v["hash_auditoria"])}</td></tr>)}</tbody></table>
+          <table className="dre-tab"><thead><tr><th>Horário</th><th>Pauta</th><th>Unidade</th><th>Voto</th><th>Peso</th><th>Representante</th><th>IP</th><th>Hash SHA-256</th></tr></thead>
+            <tbody>{trilha.map((v) => <tr key={s(v["id"])}><td>{new Date(s(v["created_at"])).toLocaleString("pt-BR")}</td><td>{s(pautas.find((p) => s(p["id"]) === s(v["pauta_id"]))?.["titulo"])}</td><td>{nomeU(v["unidade_id"])}</td><td>{s(opcoes.find((o) => s(o["id"]) === s(v["opcao_id"]))?.["descricao"])}</td><td>{fmtPeso(Number(v["peso_fracao"]), s(a["criterio_peso"]))}</td><td>{s(v["representante_nome"]) || "—"}{v["procuracao_id"] ? " (procuração)" : ""}</td><td>{s(v["ip"]) || "—"}</td><td style={{ fontFamily: "monospace", fontSize: 8, wordBreak: "break-all" }}>{s(v["hash_auditoria"])}</td></tr>)}</tbody></table>
           <footer className="dre-rodape">Votos imutáveis com hash encadeado. Documento de uso interno.</footer>
         </div>
       </div>
@@ -1013,12 +1026,13 @@ function CabecalhoDoc({ titulo, sub }: { titulo: string; sub: string }) {
 type Minha = {
   id: string; titulo: string; tipo: string; formato: string; data_hora: string | null; data_hora_2a: string | null; local: string | null; link_video: string | null;
   edital: string | null; status: string; sessao_ate: string | null;
-  unidades: { id: string; numero: string; presente: boolean; direito_voto: boolean }[];
+  unidades: { id: string; numero: string; presente: boolean; direito_voto: boolean; delegada?: boolean; por_procuracao?: boolean; representante?: string }[];
   pautas: { id: string; ordem: number; titulo: string; descricao: string | null; quorum: string; status: string; opcoes: { id: string; descricao: string; tipo: string }[]; meus_votos: { unidade_id: string; opcao_id: string; hash: string }[] }[];
 };
 
 /** Assembleias para o condômino: convocação, link da sala, check-in online e voto. */
 export function AssembleiasMorador({ condominioId }: { condominioId: string }) {
+  useIdioma();
   const qc = useQueryClient();
   const chave = ["cond", "assembleias-minhas", condominioId];
   const { data = [], isLoading } = useQuery({
@@ -1120,11 +1134,12 @@ export function AssembleiasMorador({ condominioId }: { condominioId: string }) {
               </div>
               <div className="flex flex-wrap gap-2 [&>*]:min-h-11 md:[&>*]:min-h-0">
                 {a.link_video && a.status !== "finalizada" && <Button variant="outline" asChild><a href={a.link_video} target="_blank" rel="noreferrer"><Video className="size-4" /> Entrar na sala</a></Button>}
-                {sessao && a.formato !== "presencial" && !presente && <Button onClick={() => checkin(a)} disabled={ocupado === a.id}><UserCheck className="size-4" /> Confirmar presença</Button>}
+                {sessao && a.formato !== "presencial" && a.unidades.some((u) => !u.presente && !u.delegada) && <Button onClick={() => checkin(a)} disabled={ocupado === a.id}><UserCheck className="size-4" /> Confirmar presença</Button>}
               </div>
             </header>
-            {a.edital && !sessao && <details className="text-base md:text-sm"><summary className="cursor-pointer text-primary">Ler edital de convocação</summary><div className="prose prose-sm mt-2 max-w-none dark:prose-invert" dangerouslySetInnerHTML={{ __html: a.edital }} /></details>}
-            <h3 className="text-lg font-semibold md:text-base">Pautas</h3>
+            {a.edital && !sessao && <details className="text-base md:text-sm"><summary className="cursor-pointer text-primary">{tr("assembleia.ui14")}</summary><div className="prose prose-sm mt-2 max-w-none dark:prose-invert" dangerouslySetInnerHTML={{ __html: a.edital }} /></details>}
+            <ProcuracoesPanel assembleiaId={a.id} podeGerir={!(["finalizada", "cancelada"].includes(a.status))} />
+             <h3 className="text-lg font-semibold md:text-base">{tr("assembleia.ui3")}</h3>
             <ol className="space-y-3" aria-label="Pautas">
               {a.pautas.map((p, i) => {
                 const votadas = a.unidades.filter((u) => p.meus_votos.some((v) => v.unidade_id === u.id)).length;
@@ -1168,17 +1183,17 @@ export function AssembleiasMorador({ condominioId }: { condominioId: string }) {
               </DialogHeader>
               <Tabs defaultValue="proposta" key={p.id} className="flex min-h-0 flex-1 flex-col">
                 <TabsList className="mx-4 mt-3 grid h-auto grid-cols-2">
-                  <TabsTrigger value="proposta" className="min-h-11 text-base md:text-sm">Proposta e voto</TabsTrigger>
-                  <TabsTrigger value="debate" className="min-h-11 text-base md:text-sm"><MessageSquare className="mr-1.5 size-4" aria-hidden />Debate</TabsTrigger>
+                  <TabsTrigger value="proposta" className="min-h-11 text-base md:text-sm">{tr("assembleia.ui15")}</TabsTrigger>
+                  <TabsTrigger value="debate" className="min-h-11 text-base md:text-sm"><MessageSquare className="mr-1.5 size-4" aria-hidden />{tr("assembleia.ui16")}</TabsTrigger>
                 </TabsList>
                 <TabsContent value="proposta" className="min-h-0 flex-1 space-y-5 overflow-y-auto p-4">
                   <section aria-labelledby="pauta-det">
-                    <h3 id="pauta-det" className="mb-2 text-sm font-semibold uppercase tracking-wide text-muted-foreground">Detalhes da proposta</h3>
+                    <h3 id="pauta-det" className="mb-2 text-sm font-semibold uppercase tracking-wide text-muted-foreground">{tr("assembleia.ui17")}</h3>
                     {p.descricao ? <div className="prose max-w-none text-base leading-relaxed dark:prose-invert" dangerouslySetInnerHTML={{ __html: p.descricao }} />
                       : <p className="text-base text-muted-foreground">Sem descrição adicional.</p>}
                   </section>
                   <section aria-labelledby="pauta-voto" className="space-y-3 border-t pt-4">
-                    <h3 id="pauta-voto" className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">Seu voto</h3>
+                    <h3 id="pauta-voto" className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">{tr("assembleia.ui18")}</h3>
                     {p.status !== "em_votacao" || !sessao ? <p className="text-base text-muted-foreground">{p.status === "encerrada" ? "Votação encerrada." : "A votação desta pauta ainda não foi aberta."}</p>
                       : a.unidades.map((u) => {
                         const meusU = p.meus_votos.filter((v) => v.unidade_id === u.id);
@@ -1189,9 +1204,10 @@ export function AssembleiasMorador({ condominioId }: { condominioId: string }) {
                         const abst = p.opcoes.filter((o) => o.tipo === "abstencao").map((o) => o.id);
                         return (
                           <div key={u.id} className="space-y-2 rounded-xl border p-3">
-                            <p className="text-base font-medium">Unidade {u.numero}</p>
+                            <p className="text-base font-medium">Unidade {u.numero} · {u.por_procuracao ? "Por procuração" : tr("assembleia.ui22")}</p>
                             {meu ? <p className="text-base text-success"><CheckCircle2 className="mr-1 inline size-5" aria-hidden />Votou: {meusU.map((v) => p.opcoes.find((o) => o.id === v.opcao_id)?.descricao).filter(Boolean).join(", ")}<br /><span className="text-sm">Comprovante <span className="font-mono">{meu.hash.slice(0, 12)}</span></span></p>
-                              : !u.presente ? <p className="text-base text-muted-foreground">{a.formato === "presencial" ? "Faça o check-in na recepção para votar." : "Confirme a presença para votar."}</p>
+                              : u.delegada ? <p className="text-base text-muted-foreground">Unidade representada por procurador. Gerencie ou revogue na seção Procurações; os votos já registrados serão preservados.</p>
+                               : !u.presente ? <p className="text-base text-muted-foreground">{a.formato === "presencial" ? "Faça o check-in na recepção para votar." : "Confirme a presença para votar."}</p>
                               : !u.direito_voto ? <p className="text-base text-destructive">Unidade com pendência financeira: participação como ouvinte.</p>
                               : max > 1 ? (
                                 <fieldset className="space-y-2">
@@ -1206,7 +1222,7 @@ export function AssembleiasMorador({ condominioId }: { condominioId: string }) {
                                       </label>
                                     );
                                   })}
-                                  <Button className="min-h-12 w-full text-base" disabled={!sel.length || ocupado === chaveSel} onClick={() => votarMultiplo(p, u.id)}>Confirmar voto</Button>
+                                  <Button className="min-h-12 w-full text-base" disabled={!sel.length || ocupado === chaveSel} onClick={() => votarMultiplo(p, u.id)}>{tr("assembleia.ui21")}</Button>
                                 </fieldset>
                               )
                               : <div role="group" aria-label={`Votar na pauta ${p.titulo}, unidade ${u.numero}`} className="grid grid-cols-1 gap-2 sm:grid-cols-3">{p.opcoes.map((o) => (
@@ -1214,7 +1230,7 @@ export function AssembleiasMorador({ condominioId }: { condominioId: string }) {
                           </div>
                         );
                       })}
-                    {sessao && a.formato !== "presencial" && !a.unidades.some((u) => u.presente) && <Button className="min-h-12 w-full text-base" onClick={() => checkin(a)} disabled={ocupado === a.id}><UserCheck className="size-5" /> Confirmar presença</Button>}
+                    {sessao && a.formato !== "presencial" && a.unidades.some((u) => !u.presente && !u.delegada) && <Button className="min-h-12 w-full text-base" onClick={() => checkin(a)} disabled={ocupado === a.id}><UserCheck className="size-5" /> Confirmar presença</Button>}
                   </section>
                 </TabsContent>
                 <TabsContent value="debate" className="min-h-0 flex-1 overflow-y-auto p-4">
@@ -1265,7 +1281,7 @@ function ConfigAssembleias({ condominioId, podeEditar }: { condominioId: string;
         <div><Label htmlFor="cfg-age" className="mb-1.5 block">Extraordinária (AGE) — dias</Label>
           <Input id="cfg-age" inputMode="numeric" disabled={!podeEditar} value={v.age} onChange={(e) => setV({ ...v, age: e.target.value })} /></div>
       </div>
-      {podeEditar && <div className="flex justify-end"><Button onClick={salvar} disabled={salvando}>{salvando ? "Salvando…" : "Salvar"}</Button></div>}
+      {podeEditar && <div className="flex justify-end"><Button onClick={salvar} disabled={salvando}>{salvando ? "Salvando…" : tr("assembleia.ui10")}</Button></div>}
     </section>
   );
 }

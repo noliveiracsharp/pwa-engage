@@ -21,7 +21,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { ArrowLeftRight, Building2 } from "lucide-react";
 import { lerAmbiente, useAmbientes } from "@/hooks/useAmbientes";
 import { emModoUnidade, rotuloCargo } from "@/lib/ambientes";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { MeusDadosSheet } from "@/components/perfil/MeusDadosSheet";
 import { useEmpresaAtiva } from "@/hooks/useEmpresaAtiva";
 import { AvisosButton } from "@/components/layout/AvisosButton";
@@ -42,9 +42,14 @@ export function AppHeader({ onToggleSidebar }: { onToggleSidebar: () => void }) 
   const { theme, toggleTheme } = useTheme();
   const { t, setIdioma: aplicarIdioma } = useIdioma();
   const idiomaPerfil = pick<string>(usuario, ["idioma"]);
+  const idiomaUsuario = useRef<string | null>(null);
   useEffect(() => {
-    if (idiomaPerfil) aplicarIdioma(normalizarIdioma(idiomaPerfil));
-  }, [idiomaPerfil, aplicarIdioma]);
+    if (!user) { idiomaUsuario.current = null; return; }
+    if (!usuario || idiomaUsuario.current === user.id) return;
+    idiomaUsuario.current = user.id;
+    const salvo = localStorage.getItem(`atendeai-idioma.${user.id}`);
+    if (salvo || idiomaPerfil) aplicarIdioma(normalizarIdioma(salvo ?? idiomaPerfil));
+  }, [user, usuario, idiomaPerfil, aplicarIdioma]);
   const navigate = useNavigate();
   const queryClient = useQueryClient();
   const [meusDados, setMeusDados] = useState(false);

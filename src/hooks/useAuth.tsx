@@ -1,3 +1,4 @@
+import { useQueryClient } from "@tanstack/react-query";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import type { Session, User } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
@@ -7,7 +8,7 @@ import { tabelaLeitura } from "@/lib/procedures-lista";
 
 const CTX_KEY = "atendeai.empresaContexto";
 /** Mude este valor a cada atualização publicada: força novo login de todos. */
-const APP_RELEASE = "2026-12-12-chat-interno-anexo-pendente";
+const APP_RELEASE = "2026-12-13-assembleias-procuracoes";
 const RELEASE_KEY = "atendeai.release";
 
 type AuthContextValue = {
@@ -68,6 +69,7 @@ export async function isPerfilMaster(perfilId: unknown): Promise<boolean> {
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
+  const queryClient = useQueryClient();
   const [session, setSession] = useState<Session | null>(null);
   const [usuario, setUsuario] = useState<Row | null>(null);
   const [empresaOriginal, setEmpresaOriginal] = useState<Row | null>(null);
@@ -88,12 +90,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         }
       });
     }
+    let eventoSessao = false;
+    let ativo = true;
     const { data: sub } = supabase.auth.onAuthStateChange((_event, nextSession) => {
+      eventoSessao = true;
+      if (!ativo) return;
       setSession(nextSession);
       if (_event === "SIGNED_IN" || _event === "SIGNED_OUT" || _event === "USER_UPDATED") {
         void import("@/lib/access").then((m) => m.clearAccessCache());
       }
       if (!nextSession) {
+        queryClient.clear();
         sessionStorage.removeItem(RECUPERACAO_KEY);
         sessionStorage.removeItem(USUARIO_CACHE);
         setUsuario(null);
@@ -102,11 +109,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
     });
     supabase.auth.getSession().then(({ data }) => {
-      setSession(data.session);
+      if (!ativo) return;
+      if (!eventoSessao) setSession(data.session);
       setLoading(false);
     });
-    return () => sub.subscription.unsubscribe();
-  }, []);
+    return () => { ativo = false; sub.subscription.unsubscribe(); };
+  }, [queryClient]);
 
   const userId = session?.user?.id;
   useEffect(() => {
@@ -156,14 +164,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return;
     }
     let cancelled = false;
-    supabase
-      .from("empresas")
-      .select("*")
-      .eq("id", ctxId)
-      .maybeSingle()
-      .then(({ data }) => {
-        if (!cancelled) setCtxEmpresa((data as Row) ?? null);
-      });
+    setCtxEmpresa(null);
+    void (async () => {
+      const { data, error } = await (supabase as any).rpc("fn_master_empresa_contexto", { p_empresa: ctxId });
+      if (!cancelled) setCtxEmpresa(error ? null : (data as Row) ?? null);
+    })();
     return () => {
       cancelled = true;
     };

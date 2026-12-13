@@ -131,10 +131,11 @@ export function validarAntecedencia(p: { dataHora: string | null; tipo: string; 
   { ok: true } | { ok: false; motivo: string } {
   if (!p.dataHora) return { ok: false, motivo: "Informe a data da 1ª convocação antes de convocar." };
   const dias = diasAteConvocacao(p.dataHora, p.agora);
+  if (!Number.isFinite(dias)) return { ok: false, motivo: "Informe uma data válida para a 1ª convocação." };
   if (dias < 0) return { ok: false, motivo: "A data da 1ª convocação já passou." };
   if (p.emergencial) return p.justificativa?.trim() ? { ok: true } : { ok: false, motivo: "Informe a justificativa da convocação emergencial." };
   const min = p.tipo === "AGO" ? p.minAgo : p.minAge;
-  if (dias < min) return { ok: false, motivo: `A convenção exige ${min} dia(s) de antecedência para ${p.tipo}; faltam só ${dias}. Ajuste a data ou marque como emergencial.` };
+  if (dias < min) return { ok: false, motivo: `A convenção exige ${min} dia(s) de antecedência para ${p.tipo}; a data informada possui ${dias} dia(s) de antecedência (faltam ${min - dias} dia(s) para cumprir o prazo mínimo). Ajuste a data ou marque como emergencial.` };
   return { ok: true };
 }
 
@@ -144,4 +145,14 @@ export function alternarEscolha(sel: string[], id: string, abstencaoIds: string[
   if (abstencaoIds.includes(id)) return [id];
   const sem = sel.filter((x) => !abstencaoIds.includes(x));
   return sem.length >= Math.max(1, max) ? sem : [...sem, id];
+}
+
+/** Intervalo apenas para agendamento; não limita datas históricas de outros cadastros. */
+export function validarDataAssembleia(iso: string, agora = new Date()): boolean {
+  if (!iso) return true;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return false;
+  const [ano = 0, mes = 0, dia = 0] = iso.split("-").map(Number);
+  const d = new Date(ano, mes - 1, dia);
+  return ano >= agora.getFullYear() - 1 && ano <= agora.getFullYear() + 5 &&
+    d.getFullYear() === ano && d.getMonth() === mes - 1 && d.getDate() === dia;
 }

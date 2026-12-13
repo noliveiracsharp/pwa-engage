@@ -35,7 +35,7 @@ export function usePerfilMenuRows() {
   const { usuario, user, isMaster } = useAuth();
   const perfilId = usuario ? pick<string | number>(usuario, ["perfil_id", "id_perfil"]) : undefined;
   return useQuery({
-    queryKey: ["table", "menu", "perfil-view", String(perfilId ?? ""), isMaster],
+    queryKey: ["table", "menu", "perfil-view", user?.id ?? "", String(perfilId ?? ""), isMaster],
     enabled: Boolean(user && perfilId !== undefined && perfilId !== null),
     retry: 4,
     retryDelay: (n) => 1000 * (n + 1),
@@ -56,15 +56,16 @@ export function usePerfilMenuRows() {
  * e submenus (funções filhas com menu_ativo = false) liberados ao perfil.
  */
 export function usePagePermissions(path: string) {
-  const { user, usuario } = useAuth();
+  const { user, usuario, loading: authLoading } = useAuth();
   const { data: viewRows, isLoading: carregando } = usePerfilMenuRows();
   // Enquanto o usuário/perfil ainda não chegou, a tela aguarda em vez de dizer "sem acesso".
-  const isLoading = carregando || (!!user && (!usuario || viewRows === undefined));
-  const { data: funcoes = [] } = useTableRows("funcoes");
+  const { data: funcoes = [], isPending: funcoesPending } = useTableRows("funcoes");
+  const { data: ambientes, isPending: ambientesPending, isPlaceholderData: ambientesAnteriores } = useAmbientes();
+  const isLoading = authLoading || funcoesPending || carregando || (!!user && (!usuario || viewRows === undefined));
   // Síndico/subsíndico definido na unidade gere o próprio condomínio pelo vínculo, sem depender
   // do perfil do ERP (o banco continua restringindo os dados ao condomínio dele).
-  const { data: ambientes } = useAmbientes();
   const idAmb = lerAmbiente();
+  const aguardandoAmbiente = path.startsWith("/condominios") && emModoUnidade(idAmb) && (ambientesPending || ambientesAnteriores);
   const gestorPorVinculo = path.startsWith("/condominios") && emModoUnidade(idAmb) &&
     !!ambientes?.some((a) => a.tipo === "unidade" && a.id === idAmb && ehGestor(a.vinculo));
 
@@ -133,9 +134,9 @@ export function usePagePermissions(path: string) {
         .map((f) => ({ id: String(rowId(f) ?? ""), descricao: String(f["descricao"] ?? ""), ...ALL }));
     }
 
-    return { ...page, loading: isLoading, subtabs, hasSubtabDefinitions: funcoes.some((f) => pageId && String(pick(f, ["funcoes_pai_id"]) ?? "") === pageId) };
-  }, [viewRows, funcoes, path, isLoading]);
-  return useMemo(() => (gestorPorVinculo ? { ...base, ...ALL, loading: false } : base), [base, gestorPorVinculo]);
+    return { ...page, loading: isLoading || aguardandoAmbiente, subtabs, hasSubtabDefinitions: funcoes.some((f) => pageId && String(pick(f, ["funcoes_pai_id"]) ?? "") === pageId) };
+  }, [viewRows, funcoes, path, isLoading, aguardandoAmbiente]);
+  return useMemo(() => (gestorPorVinculo && !aguardandoAmbiente ? { ...base, ...ALL, loading: isLoading } : base), [base, gestorPorVinculo, aguardandoAmbiente, isLoading]);
 }
 
 /** Identifica qual aba do formulário a função filha representa. */

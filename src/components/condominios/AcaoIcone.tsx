@@ -20,6 +20,7 @@ export function AcaoIcone({ titulo, onClick, disabled, destrutivo, destaque, chi
           <Button
             type="button"
             size="icon"
+            tooltip={false}
             variant="ghost"
             aria-label={titulo}
             disabled={disabled}

@@ -248,7 +248,8 @@ export function CondominiosPage() {
   }, [condominios, condId, padrao]);
   useEffect(() => () => publicarSeletor(null), []);
 
-  if (!perms.loading && !perms.canRead) return <p className="p-6 text-sm text-muted-foreground">Você não tem acesso a esta tela.</p>;
+  if (perms.loading) return <p className="p-6 text-sm text-muted-foreground" role="status">Carregando permissões do condomínio…</p>;
+  if (!perms.canRead) return <p className="p-6 text-sm text-muted-foreground">Você não tem acesso a esta tela.</p>;
 
   return (
     <div className="flex min-h-full flex-col md:flex-row">

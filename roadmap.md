@@ -1,5 +1,12 @@
 # Roadmap
 
+## Assembleias — testes e procurações híbridas
+- [x] Corrigir datas, antecedência, telão, tooltip, persistência do idioma e carregamento de acesso; ações principais traduzidas.
+- [x] Integrar credenciamento antecipado e pela mesa, aprovação/revogação e votação por unidade; preservar votos e procurações legadas da mesa.
+- [x] 60 testes passaram; script reaplicado em PostgreSQL de teste com RLS, aprovação, revogação, limites, voto individual/múltiplo e histórico. Telas reais isoladas testadas em 1280 e 390 px com respostas simuladas.
+- [x] Adaptar consulta da empresa escolhida pelo Master a RPC exclusiva e testada, sem leitura direta ou fallback.
+- [ ] Executar script unificado, publicar e validar assembleia real, idioma após novo login e entradas/saídas rápidas — depende do usuário no banco próprio.
+
 ## Ofuscar dados sensíveis no chat
 - [x] Detectar e ofuscar e-mail, CPF, CNPJ, telefone, cartão e senha em função pura testada (21 testes).
 - [x] Aviso na caixa de mensagem com Ofuscar/Desfazer; nota interna sem aviso; link protegido.

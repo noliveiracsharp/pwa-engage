@@ -4,19 +4,26 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { useTheme } from "@/components/theme-provider";
 import { useAuth } from "@/hooks/useAuth";
 import { supabase } from "@/integrations/supabase/client";
-import { rowId } from "@/lib/crud";
+import { toast } from "sonner";
+import { useState } from "react";
 import { IDIOMAS, useIdioma, type Idioma } from "@/lib/i18n";
 
 /** Tema e idioma do usuário (os mesmos do menu do avatar). */
 export function PreferenciasConfig() {
   const { theme, toggleTheme } = useTheme();
   const { idioma, setIdioma } = useIdioma();
-  const { usuario } = useAuth();
+  const { user, refreshUsuario } = useAuth();
+  const [salvando, setSalvando] = useState(false);
 
   const trocarIdioma = async (v: Idioma) => {
-    setIdioma(v);
-    const id = usuario ? rowId(usuario) : null;
-    if (id != null) await supabase.from("usuarios").update({ idioma: v } as never).eq("id", id as never);
+    setSalvando(true);
+    try {
+      const { error } = await (supabase as any).rpc("meu_idioma_salvar", { p_idioma: v });
+      if (error) { toast.error("Não foi possível salvar o idioma. Verifique a atualização do script de assembleias."); return; }
+      if (user) localStorage.setItem(`atendeai-idioma.${user.id}`, v);
+      setIdioma(v);
+      refreshUsuario();
+    } finally { setSalvando(false); }
   };
 
   return (
@@ -27,7 +34,7 @@ export function PreferenciasConfig() {
         </Label>
         <Select value={theme} onValueChange={(v) => { if (v !== theme) toggleTheme(); }}>
           <SelectTrigger id="pref-tema"><SelectValue /></SelectTrigger>
-          <SelectContent>
+          <SelectContent searchable>
             <SelectItem value="dark">Escuro</SelectItem>
             <SelectItem value="light">Claro</SelectItem>
           </SelectContent>
@@ -35,9 +42,9 @@ export function PreferenciasConfig() {
       </div>
       <div className="space-y-1.5">
         <Label htmlFor="pref-idioma" className="flex items-center gap-2"><Languages className="size-4" aria-hidden /> Idioma</Label>
-        <Select value={idioma} onValueChange={(v) => void trocarIdioma(v as Idioma)}>
+        <Select disabled={salvando} value={idioma} onValueChange={(v) => void trocarIdioma(v as Idioma)}>
           <SelectTrigger id="pref-idioma"><SelectValue /></SelectTrigger>
-          <SelectContent>
+          <SelectContent searchable>
             {[...IDIOMAS].sort((a, b) => a.nome.localeCompare(b.nome)).map((i) => (
               <SelectItem key={i.id} value={i.id}>{i.nome}</SelectItem>
             ))}
