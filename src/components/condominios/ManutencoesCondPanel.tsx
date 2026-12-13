@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import QRCode from "qrcode";
 import { toast } from "sonner";
@@ -16,9 +16,9 @@ import { useEmpresaAtiva } from "@/hooks/useEmpresaAtiva";
 import { imprimirElemento } from "@/lib/propostas";
 import {
   FREQUENCIAS, MODELOS_PADRAO, PRIORIDADES, STATUS, TIPOS, checklistDoModelo, enviarWhatsappEmpresa, linkAtivo, linkOs, meta,
-  prazoSla, preventivasAGerar, proximoNumeroOs, resumoChecklist, type ItemChecklist,
+  prazoSla, preventivasAGerar, proximoNumeroOs, resumoChecklist, somarMeses, type ItemChecklist,
 } from "@/lib/manutencoes";
-import { SITUACAO_PLANO, STATUS_PATRIMONIO, canaisAviso, processarAvisosManutencao, mensagemResponsaveis, situacaoPlano } from "@/lib/cond-manutencoes";
+import { SITUACAO_PLANO, STATUS_PATRIMONIO, canaisAviso, processarAvisosManutencao, mensagemResponsaveis, observacoesComAtraso, osAtrasada, situacaoPlano } from "@/lib/cond-manutencoes";
 import type { Row } from "@/lib/row";
 import { cn } from "@/lib/utils";
 import { buscarDiretoria } from "./diretoria-data";
@@ -39,6 +39,32 @@ const norm = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").t
 const alfa = <T extends { label: string }>(l: T[]) => [...l].sort((a, b) => a.label.localeCompare(b.label, "pt-BR"));
 const Pill = ({ m }: { m: { label: string; cls: string } }) => <span className={cn("whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium", m.cls)}>{m.label}</span>;
 const TABELAS = ["manutencao_ativos", "manutencao_planos", "manutencao_os", "manutencao_modelos"];
+
+const diaBr = (iso: unknown) => (iso ? new Date(s(iso)).toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" }) : "");
+
+/** Cria (ou reaproveita) a OS preventiva de um plano numa data; nunca duplica plano+dia. */
+async function gerarOsDoPlano(condominioId: string, p: Row, data: string, ativos: Row[], modelos: Row[]): Promise<{ os: Row; nova: boolean }> {
+  const { data: existentes, error: e1 } = await db.from("manutencao_os").select("id,numero,status,token,tipo,equipamento,descricao,data_prevista,checklist,ativo_id,modelo_id,prioridade,observacoes,solicitante,local,concluido_em")
+    .eq("condominio_id", condominioId).eq("plano_id", p["id"]);
+  if (e1) throw e1;
+  const ja = ((existentes ?? []) as Row[]).find((o) => diaBr(o["data_prevista"]) === data);
+  if (ja) return { os: ja, nova: false };
+  const a = ativos.find((x) => s(x["id"]) === s(p["ativo_id"]));
+  const m = modelos.find((x) => s(x["id"]) === s(p["modelo_id"]));
+  const numero = await proximoNumeroOs(condominioId);
+  const { data: os, error } = await db.from("manutencao_os").insert({
+    empresa_id: condominioId, condominio_id: condominioId, numero, tipo: "preventiva", prioridade: "normal", status: "agendada",
+    plano_id: p["id"], ativo_id: p["ativo_id"] ?? null, modelo_id: p["modelo_id"] ?? null, equipamento: s(a?.["nome"]) || s(p["nome"]), local: s(a?.["local"]) || null,
+    descricao: s(p["nome"]), data_prevista: new Date(`${data}T${s(p["hora"]).slice(0, 5) || "09:00"}:00-03:00`).toISOString(),
+    checklist: m ? checklistDoModelo(m["itens"]) : [],
+  }).select("id,numero,status,token,tipo,equipamento,descricao,data_prevista,checklist,ativo_id,modelo_id,prioridade,observacoes,solicitante,local,concluido_em").single();
+  if (error) throw error;
+  // Avança o plano para a próxima ocorrência, para o agendamento automático não gerar de novo.
+  if (s(p["proxima_data"]).slice(0, 10) === data) {
+    await db.from("manutencao_planos").update({ proxima_data: somarMeses(data, Number(p["frequencia_meses"] ?? 1) || 1) }).eq("id", p["id"]);
+  }
+  return { os: os as Row, nova: true };
+}
 
 function useInvalidar() {
   const qc = useQueryClient();
@@ -68,33 +94,32 @@ export function ManutencoesCondPanel({ condominioId, nomeCondominio, perms }: { 
   const [aba, setAba] = useState("os");
 
   // Gera as OS preventivas dos planos que chegaram na antecedência (motor do módulo de Manutenções).
+  const gerando = useRef(false);
+  const assinaturaPlanos = planos.map((p) => `${s(p["id"])}:${s(p["proxima_data"])}:${String(p["ativo"])}`).join("|");
   useEffect(() => {
-    if (!perms.canCreate || !planos.length) return;
+    if (!perms.canCreate || !planos.length || gerando.current) return;
     const pend = preventivasAGerar(planos.map((p) => ({ id: s(p["id"]), ativo: p["ativo"] !== false, proxima_data: s(p["proxima_data"]), frequencia_meses: Number(p["frequencia_meses"] ?? 1), antecedencia_dias: Number(p["antecedencia_dias"] ?? 7) })), hoje());
     if (!pend.length) return;
+    gerando.current = true;
     void (async () => {
       let n = 0;
-      for (const pl of pend) {
-        const p = planos.find((x) => s(x["id"]) === pl.id)!;
-        const a = ativos.find((x) => s(x["id"]) === s(p["ativo_id"]));
-        const m = modelos.find((x) => s(x["id"]) === s(p["modelo_id"]));
-        for (const data of pl.datas) {
-          const numero = await proximoNumeroOs(condominioId);
-          const { error } = await db.from("manutencao_os").insert({
-            empresa_id: condominioId, condominio_id: condominioId, numero, tipo: "preventiva", prioridade: "normal", status: "agendada",
-            plano_id: pl.id, ativo_id: p["ativo_id"] ?? null, modelo_id: p["modelo_id"] ?? null, equipamento: s(a?.["nome"]) || s(p["nome"]), local: s(a?.["local"]) || null,
-            descricao: s(p["nome"]), data_prevista: new Date(`${data}T${s(p["hora"]) || "09:00"}:00-03:00`).toISOString(),
-            checklist: m ? checklistDoModelo(m["itens"]) : [],
-          });
-          if (!error) n++;
+      try {
+        for (const pl of pend) {
+          const p = planos.find((x) => s(x["id"]) === pl.id);
+          if (!p) continue;
+          let ok = true;
+          for (const data of pl.datas) {
+            try { if ((await gerarOsDoPlano(condominioId, { ...p, proxima_data: "" }, data, ativos, modelos)).nova) n++; } catch { ok = false; }
+          }
+          // Só avança o plano se todas as ordens foram gravadas; senão tenta de novo na próxima abertura.
+          if (ok) await db.from("manutencao_planos").update({ proxima_data: pl.proxima }).eq("id", pl.id);
         }
-        await db.from("manutencao_planos").update({ proxima_data: pl.proxima }).eq("id", pl.id);
-      }
+      } finally { gerando.current = false; }
       if (n) toast.success(`${n} preventiva(s) agendada(s) pelos planos.`);
       invalidar();
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [planos.length, condominioId]);
+  }, [assinaturaPlanos, condominioId, perms.canCreate]);
 
   const ctx = { condominioId, nomeCondominio, perms, ativos, planos, os, modelos, espacos, invalidar };
   return (
@@ -306,6 +331,8 @@ function OsSheet({ condominioId, nomeCondominio, perms, ativos, modelos, invalid
   const status = s(registro["status"]) || "agendada";
   const encerrada = status === "concluida" || status === "cancelada";
   const pode = novo ? perms.canCreate : perms.canUpdate && !encerrada;
+  const atrasada = !novo && osAtrasada(s(registro["data_prevista"]), status, hoje());
+  const [justificativa, setJustificativa] = useState("");
   const r = resumoChecklist(ck);
   const ativo = ativos.find((a) => s(a["id"]) === v.ativo_id);
 
@@ -342,14 +369,16 @@ function OsSheet({ condominioId, nomeCondominio, perms, ativos, modelos, invalid
 
   const concluir = async () => {
     if (r.total && r.respondidos < r.total) return void toast.error(`Responda todos os itens do checklist (${r.respondidos}/${r.total}).`);
+    if (atrasada && !justificativa.trim()) { document.getElementById("o-atraso")?.focus(); return void toast.error("Esta manutenção está atrasada. Informe a justificativa do atraso antes de concluir."); }
     if (!(await confirmar({ title: "Concluir manutenção", description: "Concluir e avisar os síndicos, subsíndicos e gerentes vigentes pelos canais disponíveis (WhatsApp e e-mail)?", confirmText: "Concluir" }))) return;
     setSalvando(true);
     try {
-      const salvo = await gravar({ status: "concluida", concluido_em: new Date().toISOString() });
+      const extraAtraso: Row = atrasada ? { observacoes: observacoesComAtraso(v.observacoes, justificativa, new Date().toLocaleDateString("pt-BR")) } : {};
+      const salvo = await gravar({ status: "concluida", concluido_em: new Date().toISOString(), ...extraAtraso });
       invalidar();
       try {
         const dest = canaisAviso(await buscarDiretoria(condominioId), hoje());
-        const texto = mensagemResponsaveis({ condominio: nomeCondominio, numero: s(salvo["numero"]), tipo: meta(TIPOS, salvo["tipo"]).label.toLowerCase(), titulo: s(salvo["equipamento"]) || s(salvo["descricao"]), quando: dh(salvo["concluido_em"]), total: r.total, naoConformes: r.naoConformes, link: linkOs(salvo["token"]) });
+        const texto = mensagemResponsaveis({ condominio: nomeCondominio, numero: s(salvo["numero"]), tipo: meta(TIPOS, salvo["tipo"]).label.toLowerCase(), titulo: s(salvo["equipamento"]) || s(salvo["descricao"]), quando: dh(salvo["concluido_em"]), total: r.total, naoConformes: r.naoConformes, link: linkOs(salvo["token"] ?? registro["token"]), ...(atrasada ? { atraso: justificativa } : {}) });
         const resultado = await processarAvisosManutencao(dest, async (d) => {
           if (d.canal === "whatsapp") return enviarWhatsappEmpresa(condominioId, d.destino, texto);
           // Reuse the exact condominium e-mail engine and its branded Offer template.
@@ -379,7 +408,7 @@ function OsSheet({ condominioId, nomeCondominio, perms, ativos, modelos, invalid
     <Sheet open onOpenChange={(o) => !o && onClose()}>
       <SheetContent className="z-[90] flex w-full flex-col gap-0 overflow-y-auto p-0 sm:max-w-none lg:w-[60vw]">
         <SheetHeader className="border-b p-4">
-          <SheetTitle className="flex flex-wrap items-center gap-2">{novo ? "Nova ordem de serviço" : s(registro["numero"])} {!novo && <Pill m={meta(STATUS, status)} />}</SheetTitle>
+          <SheetTitle className="flex flex-wrap items-center gap-2">{novo ? "Nova ordem de serviço" : s(registro["numero"])} {!novo && <Pill m={meta(STATUS, status)} />}{atrasada && <Pill m={{ label: "Atrasada", cls: "bg-destructive/15 text-destructive" }} />}</SheetTitle>
           <SheetDescription>{novo ? "Corretiva aberta conforme a necessidade (NBR 5674)." : `Prevista para ${dh(registro["data_prevista"])}`}</SheetDescription>
         </SheetHeader>
         <form onSubmit={salvar} className="flex flex-1 flex-col">
@@ -413,6 +442,11 @@ function OsSheet({ condominioId, nomeCondominio, perms, ativos, modelos, invalid
             </div>
           )}
           <div className="px-4 pb-4"><Campo id="o-obs" label="Observações da execução"><Textarea id="o-obs" rows={3} value={v.observacoes} disabled={encerrada} onChange={(e) => setV((o) => ({ ...o, observacoes: e.target.value }))} /></Campo></div>
+          {atrasada && perms.canUpdate && (
+            <div className="px-4 pb-4"><Campo id="o-atraso" label="Justificativa do atraso (obrigatória para concluir)">
+              <Textarea id="o-atraso" rows={2} value={justificativa} onChange={(e) => setJustificativa(e.target.value)} placeholder="Ex.: prestador não compareceu, aguardando peça, chuva…" />
+            </Campo><p className="mt-1 text-xs text-muted-foreground">Fica registrada nas observações da ordem e vai no aviso aos síndicos e gestores.</p></div>
+          )}
           {!novo && <MateriaisOs condominioId={condominioId} osId={s(registro["id"])} editavel={perms.canUpdate && !encerrada} nomeCondominio={nomeCondominio} osNumero={s(registro["numero"])} />}
           {!novo && (
             <div className="flex flex-wrap gap-2 px-4 pb-4">
@@ -507,7 +541,19 @@ function PlanoSheet({ registro, condominioId, ativos, modelos, onClose, onSaved 
 /* ------------------------------- Calendário ------------------------------- */
 
 function Calendario(c: Ctx) {
-  const { os, planos } = c;
+  const { os, planos, perms, condominioId, ativos, modelos, invalidar } = c;
+  const [gerandoPlano, setGerandoPlano] = useState("");
+  const abrirPrevista = async (p: Row, data: string) => {
+    if (!perms.canCreate) return void toast.info(`Preventiva "${s(p["nome"])}" prevista para ${dia(data)}. A ordem de serviço ainda não foi gerada.`);
+    const ok = await confirmar({ title: "Gerar ordem de serviço", description: `Gerar agora a OS da preventiva "${s(p["nome"])}" prevista para ${dia(data)}? Ela abre em seguida para você executar e concluir.`, confirmText: "Gerar OS" });
+    if (!ok) return;
+    setGerandoPlano(s(p["id"]));
+    try {
+      const r = await gerarOsDoPlano(condominioId, p, data, ativos, modelos);
+      toast.success(r.nova ? `Ordem ${s(r.os["numero"])} gerada.` : `A ordem ${s(r.os["numero"])} já existia e foi aberta.`);
+      invalidar(); setAbrir(r.os);
+    } catch (e) { toast.error(e instanceof Error ? e.message : "Não foi possível gerar a ordem."); } finally { setGerandoPlano(""); }
+  };
   const [ref, setRef] = useState(() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1); });
   const [abrir, setAbrir] = useState<Row | null>(null);
   const ano = ref.getFullYear(), mes = ref.getMonth();
@@ -541,13 +587,17 @@ function Calendario(c: Ctx) {
                 {it?.os.map((r) => (
                   <button key={s(r["id"])} type="button" onClick={() => setAbrir(r)} className={cn("block w-full truncate rounded px-1 text-left", meta(STATUS, r["status"]).cls)} title={`${s(r["numero"])} · ${s(r["equipamento"])}`}>{s(r["equipamento"]) || s(r["numero"])}</button>
                 ))}
-                {it?.planos.map((p) => <div key={s(p["id"])} className="truncate rounded border border-dashed px-1 text-muted-foreground" title="Preventiva prevista (ainda sem OS)">{s(p["nome"])}</div>)}
+                {it?.planos.map((p) => (
+                  <button key={s(p["id"])} type="button" disabled={gerandoPlano === s(p["id"])} onClick={() => void abrirPrevista(p, k)}
+                    className={cn("block w-full truncate rounded border border-dashed px-1 text-left transition hover:bg-muted focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60", k < h ? "border-destructive/60 text-destructive" : "text-muted-foreground")}
+                    title={k < h ? "Preventiva prevista e atrasada — clique para gerar a OS" : "Preventiva prevista (ainda sem OS) — clique para gerar a OS"}>{s(p["nome"])}</button>
+                ))}
               </div>
             </div>
           );
         })}
       </div>
-      <p className="text-xs text-muted-foreground">Cores pela situação da ordem. Itens tracejados são preventivas previstas que ainda vão gerar a ordem.</p>
+      <p className="text-xs text-muted-foreground">Cores pela situação da ordem. Itens tracejados são preventivas previstas: clique para gerar a ordem e executá-la (em vermelho quando já passou do dia).</p>
       {abrir && <OsSheet {...c} registro={abrir} onClose={() => setAbrir(null)} />}
     </section>
   );

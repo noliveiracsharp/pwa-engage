@@ -7,3 +7,4 @@
 - Unified board contacts use cond_diretoria_listar + diretoria-data.ts across maintenance, board, tickets and space rules; mandate saving is atomic and never clears other syndics.
 - Unit permission switches use cond_vinculo_permissao_salvar and the returned saved row; responsibility is per link and never grants financial management access.
 - Condo maintenance completion uses cond_manutencao_concluir to claim completion once; notification failures are separate, with channel deduplication and no uncertain-send retries, and mail reuses cobranca-regua cond_aviso_email.
+- Condo preventive OS creation goes through gerarOsDoPlano (ManutencoesCondPanel), which reuses an existing OS for the same plan+day; late-completion justification is appended to observacoes (no schema change).

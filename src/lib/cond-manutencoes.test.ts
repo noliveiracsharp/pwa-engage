@@ -25,3 +25,20 @@ describe("mensagemResponsaveis", () => {
     expect(t).toContain("2 de 6 itens NÃO conformes");
   });
 });
+
+import { observacoesComAtraso, osAtrasada } from "./cond-manutencoes";
+describe("atraso de manutenção", () => {
+  it("OS aberta de ontem está atrasada; de hoje ou concluída não", () => {
+    expect(osAtrasada("2026-12-12T12:00:00.000Z", "agendada", "2026-12-13")).toBe(true);
+    expect(osAtrasada("2026-12-13T12:00:00.000Z", "agendada", "2026-12-13")).toBe(false);
+    expect(osAtrasada("2026-12-12T12:00:00.000Z", "concluida", "2026-12-13")).toBe(false);
+  });
+  it("usa o dia de Brasília (23h de ontem em SP não vira hoje)", () => {
+    expect(osAtrasada("2026-12-13T02:00:00.000Z", "em_execucao", "2026-12-13")).toBe(true);
+  });
+  it("justificativa entra nas observações e no aviso", () => {
+    expect(observacoesComAtraso("Trocado selo", "Peça em falta", "13/12/2026")).toBe("Trocado selo\n\n[Atraso justificado em 13/12/2026]: Peça em falta");
+    expect(observacoesComAtraso("x", "  ", "d")).toBe("x");
+    expect(mensagemResponsaveis({ condominio: "C", numero: "OS-1", tipo: "preventiva", titulo: "T", quando: "q", total: 0, naoConformes: 0, link: "l", atraso: "Chuva" })).toContain("⚠️ Realizada em atraso: Chuva");
+  });
+});

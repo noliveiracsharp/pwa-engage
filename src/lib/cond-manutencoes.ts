@@ -42,11 +42,12 @@ export function destinatariosAviso(equipe: Membro[], hojeIso: string) {
 }
 
 /** Texto do aviso aos responsáveis. */
-export function mensagemResponsaveis(d: { condominio: string; numero: string; tipo: string; titulo: string; quando: string; total: number; naoConformes: number; link: string }) {
+export function mensagemResponsaveis(d: { condominio: string; numero: string; tipo: string; titulo: string; quando: string; total: number; naoConformes: number; link: string; atraso?: string }) {
   return [
     `🔧 *${d.condominio}*`,
     `Manutenção ${d.tipo} *${d.numero}* concluída: ${d.titulo}`,
     `Concluída em ${d.quando}.`,
+    d.atraso?.trim() ? `⚠️ Realizada em atraso: ${d.atraso.trim()}` : "",
     d.total ? (d.naoConformes ? `⚠️ ${d.naoConformes} de ${d.total} itens NÃO conformes — requer providência.` : `✅ Todos os ${d.total} itens conformes.`) : "",
     `Relatório com fotos: ${d.link}`,
   ].filter(Boolean).join("\n");
@@ -76,4 +77,19 @@ export async function processarAvisosManutencao(destinos: DestinoManutencao[], e
     catch { resultado.falhas++; }
   }
   return resultado;
+}
+
+/** OS em aberto cuja data prevista (dia, fuso de Brasília) já passou. */
+export function osAtrasada(dataPrevista: string, status: string, hojeIso: string) {
+  if (!dataPrevista || status === "concluida" || status === "cancelada") return false;
+  const d = new Date(dataPrevista);
+  if (!Number.isFinite(d.getTime())) return false;
+  return d.toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" }) < hojeIso.slice(0, 10);
+}
+
+/** Observações com a justificativa de atraso registrada no fim (sem novas colunas). */
+export function observacoesComAtraso(obs: string, justificativa: string, quando: string) {
+  const j = justificativa.trim();
+  if (!j) return obs;
+  return [obs.trim(), `[Atraso justificado em ${quando}]: ${j}`].filter(Boolean).join("\n\n");
 }
