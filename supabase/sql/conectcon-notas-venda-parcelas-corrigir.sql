@@ -15,6 +15,25 @@ BEGIN
  WHERE n.empresa_id=v AND (p_titulo_ids IS NULL OR n.titulo_id=ANY(p_titulo_ids)) ORDER BY n.created_at DESC LIMIT 1000;
 END $$;
 
+-- 1b) Emissão automática da régua: parcela que já tem nota registrada (ex.: nota integral da venda)
+--     ou marcada "Não emitir nota fiscal" não gera outra nota.
+CREATE OR REPLACE FUNCTION public.fiscal_motor_automatico(p_titulo_id uuid) RETURNS uuid LANGUAGE plpgsql SECURITY DEFINER SET search_path=public AS $$
+DECLARE t record; nid uuid;
+BEGIN
+ SELECT ft.id,ft.empresa_id,ft.parceiro_id,ft.valor,ft.descricao,ft.data_competencia,ft.vencimento,ft.nfe_valor,ft.nota_ref,ft.nfe_numero,ft.nfse_numero,ft.nao_emitir_nf INTO t FROM public.financeiro_titulos ft WHERE ft.id=p_titulo_id AND ft.tipo='receber' FOR UPDATE;
+ IF t.id IS NULL THEN RAISE EXCEPTION 'Título inexistente.'; END IF;
+ SELECT n.id INTO nid FROM public.notas_fiscais n WHERE n.titulo_id=t.id AND n.tipo='nfse' AND n.status<>'cancelada' ORDER BY n.created_at DESC LIMIT 1;
+ IF nid IS NOT NULL THEN RETURN nid; END IF;
+ IF t.nao_emitir_nf IS TRUE OR nullif(t.nfse_numero,'') IS NOT NULL OR nullif(t.nfe_numero,'') IS NOT NULL THEN RETURN NULL; END IF;
+ IF coalesce(t.nfe_valor,0)>0 THEN RAISE EXCEPTION 'Título com produtos: gere a prévia fiscal manualmente para separar NF-e e NFS-e.'; END IF;
+ IF t.nota_ref IS NOT NULL THEN RETURN NULL; END IF;
+ INSERT INTO public.notas_fiscais(empresa_id,tipo,parceiro_id,titulo_id,valor,itens,discriminacao,chave_origem,competencia)
+ VALUES(t.empresa_id,'nfse',t.parceiro_id,t.id,t.valor,jsonb_build_array(jsonb_build_object('item_id',NULL,'descricao',t.descricao,'quantidade',1,'valor_unitario',t.valor,'total',t.valor)),t.descricao,'titulo:'||t.id||':nfse',coalesce(t.data_competencia,t.vencimento)) RETURNING id INTO nid;
+ RETURN nid;
+END $$;
+REVOKE ALL ON FUNCTION public.fiscal_motor_automatico(uuid) FROM PUBLIC,anon,authenticated;
+GRANT EXECUTE ON FUNCTION public.fiscal_motor_automatico(uuid) TO service_role;
+
 -- 2) Grava número, série e valor integral nas parcelas.
 WITH notas AS (
  SELECT n.empresa_id, n.orcamento_id, n.parceiro_id,
