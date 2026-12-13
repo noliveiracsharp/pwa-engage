@@ -79,9 +79,11 @@ function ParceirosPage() {
     const t = r["tipo_hierarquia"];
     if (t && t !== "independente") return String(t);
     if (r[PARENT_KEY]) return "filial";
-    return comFilhos.has(String(rowId(r))) ? "matriz" : "independente";
+    if (comFilhos.has(String(rowId(r)))) return "matriz";
+    // Classificado como Administradora já é gestor, mesmo sem condomínios vinculados ainda.
+    return /administradora/i.test(caminhoClassificacao(classificacoes, r["classificacao_id"])) ? "matriz" : "independente";
   };
-  const matrizes = useMemo(() => escopo.filter((r) => comFilhos.has(String(rowId(r))) || r["tipo_hierarquia"] === "matriz"), [escopo, comFilhos]);
+  const matrizes = useMemo(() => escopo.filter((r) => comFilhos.has(String(rowId(r))) || tipoDe(r) === "matriz"), [escopo, comFilhos, classificacoes]); // eslint-disable-line react-hooks/exhaustive-deps
 
 
   const rows = useMemo(
@@ -135,7 +137,7 @@ function ParceirosPage() {
         const tipo = tipoDe(r);
         if (pai) return <Badge variant="outline">{tipoHierarquiaLabel(tipo)} de {String(pai["razao_social"] ?? "—")}</Badge>;
         if (tipo === "matriz") return <Badge variant="outline">Matriz / Administradora</Badge>;
-        return <span className="text-muted-foreground">—</span>;
+        return <span className="text-muted-foreground text-xs">Independente</span>;
       },
     },
     { key: "documento", header: "Documento", fields: ["documento"], render: (r) => formatCpfCnpj(String(r["documento"] ?? "")) || "—" },
