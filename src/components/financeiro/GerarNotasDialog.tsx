@@ -30,16 +30,33 @@ export function GerarNotasDialog({empresaId,titulos=[],nomeParceiro,onClose,onSa
  const [tipo,setTipo]=useState<TipoNota>('nfse'); const [rec,setRec]=useState(false); const [mes,setMes]=useState(new Date().toISOString().slice(0,7)); const [compMes,setCompMes]=useState('');
  const [previa,setPrevia]=useState<Previa[]>([]); const [busy,setBusy]=useState(false); const [erro,setErro]=useState('');
  const [pulados,setPulados]=useState<Pulado[]>([]);
+ const [ofertasIntegrais,setOfertasIntegrais]=useState<string[]>([]);
  const {data:opcoes=[],isFetching}=useQuery({queryKey:['fiscal-origens',empresaId,origem,consulta,mes],enabled:consulta!==null && !titulos.length,
  queryFn:()=>fiscalRpc('fn_fiscal_origens',{p_empresa_id:empresaId,p_origem:origem,p_busca:consulta??'',p_de:origem==='titulo'?`${mes}-01`:null,p_ate:origem==='titulo'?new Date(Number(mes.slice(0,4)),Number(mes.slice(5,7)),0).toISOString().slice(0,10):null})});
- const limpar=()=>{setPrevia([]);setErro('');setPulados([]);};
+ const limpar=()=>{setPrevia([]);setErro('');setPulados([]);setOfertasIntegrais([]);};
  const preparar=async()=>{
- setBusy(true);setErro('');setPrevia([]);setPulados([]);
+ setBusy(true);setErro('');setPrevia([]);setPulados([]);setOfertasIntegrais([]);
  try {
- const out:Previa[]=[]; const skip:Pulado[]=[];
+ const out:Previa[]=[]; const skip:Pulado[]=[]; const integrais=new Set<string>();
  const ids=titulos.length? [...new Set(titulos.map(t=>String(t['id'])))]:[id];
  for(const origemId of ids) {
  const ctx=await fiscalRpc<Contexto>('fn_fiscal_contexto',{p_empresa_id:empresaId,p_origem:origem,p_id:origemId});
+ const tSel=titulos.find(x=>String(x['id'])===origemId);
+ const ofertaId=String(ctx.origem['origem_id']??'');
+ const categoria=String(tSel?.['categoria']??'');
+ if(origem==='titulo'&&ctx.origem['origem_tipo']==='oferta'&&ofertaId&&categoria!=='Mensalidade de contrato'&&!/mensalidade/i.test(String(ctx.origem['descricao']??''))){
+ // Venda pontual parcelada: a nota sai integral pela venda; as parcelas ficam só com boleto.
+ if(integrais.has(`${ofertaId}:${String(ctx.origem['parceiro_id']??'')}`))continue;
+ integrais.add(`${ofertaId}:${String(ctx.origem['parceiro_id']??'')}`);
+ const oc=await fiscalRpc<Contexto>('fn_fiscal_contexto',{p_empresa_id:empresaId,p_origem:'oferta',p_id:ofertaId});
+ const ocat=new Map(oc.catalogo.map(i=>[String(i['id']),i]));
+ const nv=notasDaOferta(oc.origem,oc.linhas,ocat,false).filter(n=>String(n.parceiro_id??'')===String(ctx.origem['parceiro_id']??''));
+ for(const n of nv){
+ if(n.tipo==='nfse') for(const item of n.itens) item.lc116 ||= String(oc.fiscal_config['item_lista_servico']??'') || undefined;
+ out.push({...n,rotulo:`Venda integral — Oferta ${String(oc.origem['numero']??'')} · ${formatBRL(n.valor)}`,orcamento_id:ofertaId,competencia:null,recorrente:false,discriminacao:n.itens.map(i=>i.descricao).join('; ')});
+ }
+ continue;
+ }
  const cat=new Map(ctx.catalogo.map(i=>[String(i['id']),i]));
  let notas:RascunhoNota[];
  try { notas=origem==='titulo'?notasDoTitulo(ctx.origem,ctx.linhas,cat,tipo):notasDaOferta(ctx.origem,ctx.linhas,cat,rec); }
@@ -54,7 +71,7 @@ export function GerarNotasDialog({empresaId,titulos=[],nomeParceiro,onClose,onSa
  out.push({...n,rotulo:`${String(ctx.origem['descricao']??ctx.origem['numero']??n.itens.map(i=>i.descricao).join('; '))} · ${formatBRL(n.valor)}`,...(origem==='titulo'?{titulo_id:origemId}:{orcamento_id:origemId}),competencia:origem==='titulo'?(compMes?`${compMes}-01`:String(ctx.origem['vencimento']??'').slice(0,10)||null):rec?`${mes}-01`:null,recorrente:origem==='oferta'&&rec,discriminacao:n.itens.map(i=>i.descricao).join('; ')});
  }
  }
- setPulados(skip);
+ setPulados(skip); setOfertasIntegrais([...integrais].map(k=>k.split(':')[0]!));
  if(!out.length) throw new Error(skip.length?'Nenhum título válido: todos precisam de revisão (veja a lista abaixo).':'Nenhum item faturável nesta origem.');
  setPrevia(out);
  }catch(e){setErro((e as Error).message);}finally{setBusy(false);}
@@ -68,14 +85,15 @@ export function GerarNotasDialog({empresaId,titulos=[],nomeParceiro,onClose,onSa
  configurarFilaFiscal(qc);
  const enfileiradas=emitir?filaFiscal.enfileirar(empresaId,criadas.map((n,i)=>({...n,rotulo:previa[i]?.rotulo??`Nota ${n.id.slice(0,8)}`}))):0;
  let travadas=0;
- if(origem==='oferta'&&!rec&&id){
- // Nota integral pela Oferta: as parcelas pontuais viram só boleto ("Não emitir nota fiscal").
- const {data:tits}=await supabase.from('financeiro_titulos').select('id,tipo,status,categoria,nao_emitir_nf').eq('origem_tipo','oferta').eq('origem_id',id);
+ const ofertas=origem==='oferta'?(!rec&&id?[id]:[]):[...new Set(ofertasIntegrais)];
+ if(ofertas.length){
+ // Nota integral da venda: as parcelas pontuais viram só boleto ("Não emitir nota fiscal").
+ const {data:tits}=await supabase.from('financeiro_titulos').select('id,tipo,status,categoria,nao_emitir_nf').eq('origem_tipo','oferta').in('origem_id',ofertas);
  const ids=parcelasPontuaisOferta((tits??[]) as Row[]);
  if(ids.length){const {error}=await supabase.from('financeiro_titulos').update({nao_emitir_nf:true} as never).in('id',ids); if(!error)travadas=ids.length;}
  }
  await invalidarFiscal(qc);await qc.invalidateQueries({queryKey:['financeiro_titulos']});onSaved();
- toast.success(`${criadas.filter(n=>!n.existente).length} rascunho(s) criado(s); ${criadas.filter(n=>n.existente).length} já existente(s).${emitir?` ${enfileiradas} adicionado(s) à fila fiscal.`:''}${travadas?` ${travadas} parcela(s) da Oferta ficam só com boleto.`:''}`);
+ toast.success(`${criadas.filter(n=>!n.existente).length} rascunho(s) criado(s); ${criadas.filter(n=>n.existente).length} já existente(s).${emitir?` ${enfileiradas} adicionado(s) à fila fiscal.`:''}${travadas?` ${travadas} parcela(s) da venda ficam só com boleto.`:''}`);
  onClose();
  }catch(e){setErro((e as Error).message);}finally{setBusy(false);}
  };
@@ -89,6 +107,7 @@ export function GerarNotasDialog({empresaId,titulos=[],nomeParceiro,onClose,onSa
  {origem==='titulo'&&<div><Label>Competência da nota</Label><Input type="month" value={compMes} onChange={e=>{setCompMes(e.target.value);limpar();}}/><p className="text-muted-foreground text-xs">Vazio = mês do vencimento de cada título.</p></div>}
  {(rec||(!titulos.length&&origem==='titulo'))&&<div><Label>Competência / mês</Label><Input type="month" value={mes} onChange={e=>{setMes(e.target.value);limpar();}}/></div>}
  <Button variant="outline" disabled={busy||(!titulos.length&&!id)} onClick={()=>void preparar()}>{busy?<Loader2 className="h-4 w-4 animate-spin"/>:<Search className="h-4 w-4"/>}Gerar prévia</Button>
+ {ofertasIntegrais.length>0&&<p className="rounded-md border border-primary/30 bg-primary/5 p-2 text-xs">Venda parcelada: a nota sai com o valor integral dos produtos e serviços. As demais parcelas ficam só com boleto.</p>}
  {erro&&<p role="alert" className="text-destructive text-sm">{erro}</p>}
  {pulados.length>0&&<div role="alert" className="rounded-md border border-warning bg-warning/10 p-3 space-y-2"><p className="text-sm font-semibold">{pulados.length} título(s) fora do lote — revise o rateio destes e gere depois. Os demais seguem normalmente.</p>
  <div className="overflow-x-auto"><table className="w-full text-xs"><thead><tr className="text-left text-muted-foreground"><th className="p-1">Cliente / descrição</th><th className="p-1">Vencimento</th><th className="p-1 text-right">Valor do título</th><th className="p-1 text-right">Soma dos itens</th><th className="p-1 text-right">Diferença</th></tr></thead>
