@@ -854,3 +854,14 @@ input[type="date"]::-webkit-calendar-picker-indicator, input[type="datetime-loca
   button[data-size="icon"], button.size-8, button.size-9, button.h-8, button.h-9 { min-width: 44px; min-height: 44px; }
   :focus-visible { outline: 3px solid var(--ring); outline-offset: 2px; }
 }
+
+/* Documentos A4 (OS, laudo, oferta) na tela do celular: uma coluna, sem rolagem lateral. Impressão inalterada. */
+@media screen and (max-width: 640px) {
+  .orc-doc { padding: 18px 14px 24px; overflow-wrap: anywhere; }
+  .orc-top { flex-direction: column; gap: 12px; }
+  .orc-identificacao { text-align: left; min-width: 0; width: 100%; }
+  .orc-id-linha { justify-content: flex-start; flex-wrap: wrap; }
+  .orc-datas { white-space: normal; }
+  .orc-partes { grid-template-columns: minmax(0, 1fr); gap: 12px; }
+  .orc-tabela th, .orc-tabela td { padding-left: 6px; padding-right: 6px; }
+}

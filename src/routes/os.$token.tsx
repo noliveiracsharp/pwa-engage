@@ -98,12 +98,12 @@ function OsPublica() {
   };
 
   return (
-    <div className="min-h-screen bg-muted/50">
+    <div className="min-h-screen overflow-x-hidden bg-muted/50">
       <div className="sticky top-0 z-20 border-b bg-background/95 backdrop-blur print:hidden">
         <div className="mx-auto flex max-w-[900px] items-center justify-between gap-2 px-4 py-3">
-          <span className="truncate text-sm font-semibold">Ordem {String(os["numero"] ?? "")}</span>
-          <div className="flex gap-2">
-            <Button variant="outline" size="sm" onClick={() => imprimirElemento("os-publica")}><Printer className="mr-1 h-4 w-4" /> Baixar PDF</Button>
+          <span className="min-w-0 truncate text-sm font-semibold">Ordem {String(os["numero"] ?? "")}</span>
+          <div className="flex shrink-0 gap-2">
+            <Button variant="outline" size="sm" aria-label="Baixar PDF" onClick={() => imprimirElemento("os-publica")}><Printer className="h-4 w-4 sm:mr-1" /><span className="hidden sm:inline">Baixar PDF</span></Button>
             {!assinado && <Button size="sm" onClick={() => document.getElementById("assinar")?.scrollIntoView({ behavior: "smooth" })}><PenLine className="mr-1 h-4 w-4" /> Assinar</Button>}
           </div>
         </div>
