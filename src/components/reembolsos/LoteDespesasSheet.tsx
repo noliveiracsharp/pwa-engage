@@ -32,7 +32,7 @@ type Linha = {
 
 const moeda = (v: number) => (v ? v.toFixed(2).replace(".", ",") : "");
 const PARCELAS = Array.from({ length: 24 }, (_, i) => String(i + 1));
-const CATS = Object.entries(CATEGORIAS_DESPESA).filter(([k]) => k !== CATEGORIA_KM).sort((a, b) => a[1].localeCompare(b[1], "pt-BR"));
+const CATS = Object.entries(CATEGORIAS_DESPESA).sort((a, b) => a[1].localeCompare(b[1], "pt-BR"));
 const erroColuna = (e: { message?: string } | null) => !!e && /fornecedor_id|parcelas/i.test(e.message ?? "") && /column|schema cache/i.test(e.message ?? "");
 const erroCategoria = (e: { message?: string; code?: string } | null) => !!e && (e.code === "23514" || /check constraint/i.test(e.message ?? "")) && /categoria/i.test(e.message ?? "");
 
@@ -43,12 +43,12 @@ export function LoteDespesasSheet({ cartoes, fornecedores, politica, onClose, on
   const { usuarioId, empresaId } = useAudit();
   const ler = useServerFn(lerComprovante);
   const seq = useRef(1);
-  const nova = (tipo: Linha["tipo"]): Linha => ({
-    key: seq.current++, tipo, categoria: tipo === "km" ? CATEGORIA_KM : "alimentacao", data: hojeISO(), estabelecimento: "", cnpj: "",
+  const nova = (categoria: string): Linha => ({
+    key: seq.current++, tipo: categoria === CATEGORIA_KM ? "km" : "comprovante", categoria, data: hojeISO(), estabelecimento: "", cnpj: "",
     valor: "", comprovante: "", parcelas: "1", observacao: "", fornecedor_id: "",
     kmModo: "trecho", kmIni: "", kmFim: "", kmTotal: "", valorKm: moeda(politica.valorKm), lendo: false,
   });
-  const [linhas, setLinhas] = useState<Linha[]>(() => [nova("comprovante")]);
+  const [linhas, setLinhas] = useState<Linha[]>([]);
   const [motivo, setMotivo] = useState("");
   const [cartao, setCartao] = useState(false);
   const [cartaoId, setCartaoId] = useState("");
@@ -66,6 +66,7 @@ export function LoteDespesasSheet({ cartoes, fornecedores, politica, onClose, on
   const previsao = proximaDataPagamento(hojeISO(), politica.dias, politica.corte);
 
   const enviar = async (key: number, recebido: File) => {
+    const quilometragem = linhas.find((l) => l.key === key)?.tipo === "km";
     upd(key, { lendo: true });
     try {
       let original = recebido;
@@ -79,6 +80,7 @@ export function LoteDespesasSheet({ cartoes, fornecedores, politica, onClose, on
       const file = pdf ? original : await comprimirImagem(original, "laudo");
       const ref = await enviarPrivado(file, "reembolsos");
       upd(key, { comprovante: ref });
+      if (quilometragem) { toast.success("Comprovante de quilometragem anexado."); return; }
       const url = await urlAssinada(ref);
       const { data: s } = await supabase.auth.getSession();
       const r = await ler({ data: { url, pdf, token: s.session?.access_token } });
@@ -144,7 +146,7 @@ export function LoteDespesasSheet({ cartoes, fornecedores, politica, onClose, on
       <SheetContent side="right" className="flex flex-col gap-0 p-0">
         <SheetHeader className="border-b p-4">
           <SheetTitle>Novo reembolso</SheetTitle>
-          <SheetDescription>Lance várias despesas de uma vez. Fotografe cada comprovante para preencher sozinho, ou adicione a quilometragem.</SheetDescription>
+          <SheetDescription>Escolha a categoria para adicionar cada despesa. Envie os comprovantes ou informe a quilometragem.</SheetDescription>
         </SheetHeader>
         <div className="flex-1 space-y-4 overflow-y-auto p-4">
           <div className="grid gap-3 sm:grid-cols-2">
@@ -177,27 +179,30 @@ export function LoteDespesasSheet({ cartoes, fornecedores, politica, onClose, on
                     onClick={() => setLinhas((ls) => ls.filter((x) => x.key !== l.key))}><Trash2 className="text-destructive h-4 w-4" /></Button>
                 </div>
 
+                <div className="space-y-1">
+                  <Label htmlFor={`categoria-${l.key}`} className="text-xs">Categoria</Label>
+                  <Select value={l.categoria} disabled={l.lendo || salvando} onValueChange={(categoria) => upd(l.key, { categoria, tipo: categoria === CATEGORIA_KM ? "km" : "comprovante" })}>
+                    <SelectTrigger id={`categoria-${l.key}`}><SelectValue /></SelectTrigger>
+                    <SelectContent searchable className="z-[110]">{CATS.map(([k, t]) => <SelectItem key={k} value={k}>{t}</SelectItem>)}</SelectContent>
+                  </Select>
+                </div>
+                <div className="space-y-1">
+                  <div className="flex items-center gap-1"><Label className="text-xs">Comprovante</Label><UploadInfo perfil="laudo" arquivos /></div>
+                  <input ref={(el) => { inputs.current.set(l.key, el); }} type="file" accept="image/*,application/pdf" capture="environment" className="hidden"
+                    onChange={(e) => { const fl = e.target.files?.[0]; e.target.value = ""; if (fl) void enviar(l.key, fl); }} />
+                  <div className="flex flex-wrap items-center gap-2">
+                    <Button type="button" variant="outline" size="sm" disabled={l.lendo} onClick={() => inputs.current.get(l.key)?.click()}>
+                      {l.lendo ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <ScanText className="mr-2 h-4 w-4" />}
+                      {l.lendo ? "Enviando…" : l.comprovante ? "Trocar comprovante" : "Fotografar / enviar"}
+                    </Button>
+                    {l.comprovante && !l.lendo && (
+                      <Button type="button" variant="ghost" size="sm" onClick={() => upd(l.key, { comprovante: "" })}><X className="mr-1 h-4 w-4" />Remover anexo</Button>
+                    )}
+                  </div>
+                </div>
+
                 {l.tipo === "comprovante" ? (
                   <div className="grid gap-3 sm:grid-cols-6">
-                    <div className="space-y-1 sm:col-span-6">
-                      <div className="flex items-center gap-1"><Label className="text-xs">Comprovante</Label><UploadInfo perfil="laudo" arquivos /></div>
-                      <input ref={(el) => { inputs.current.set(l.key, el); }} type="file" accept="image/*,application/pdf" capture="environment" className="hidden"
-                        onChange={(e) => { const fl = e.target.files?.[0]; e.target.value = ""; if (fl) void enviar(l.key, fl); }} />
-                      <div className="flex flex-wrap items-center gap-2">
-                        <Button type="button" variant="outline" size="sm" disabled={l.lendo} onClick={() => inputs.current.get(l.key)?.click()}>
-                          {l.lendo ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <ScanText className="mr-2 h-4 w-4" />}
-                          {l.lendo ? "Lendo…" : l.comprovante ? "Trocar e ler de novo" : "Fotografar / enviar"}
-                        </Button>
-                        {l.comprovante && !l.lendo && (
-                          <Button type="button" variant="ghost" size="sm" onClick={() => upd(l.key, { comprovante: "" })}><X className="mr-1 h-4 w-4" />Remover anexo</Button>
-                        )}
-                      </div>
-                    </div>
-                    <div className="space-y-1 sm:col-span-2"><Label className="text-xs">Categoria</Label>
-                      <Select value={l.categoria} onValueChange={(x) => upd(l.key, { categoria: x })}>
-                        <SelectTrigger><SelectValue /></SelectTrigger>
-                        <SelectContent>{CATS.map(([k, t]) => <SelectItem key={k} value={k}>{t}</SelectItem>)}</SelectContent>
-                      </Select></div>
                     <div className="space-y-1 sm:col-span-2"><Label className="text-xs">Data</Label>
                       <Input type="date" value={l.data} onChange={(e) => upd(l.key, { data: e.target.value })} /></div>
                     <div className="space-y-1 sm:col-span-2"><Label className="text-xs">Valor (R$) *</Label>
@@ -261,10 +266,20 @@ export function LoteDespesasSheet({ cartoes, fornecedores, politica, onClose, on
             );
           })}
 
-          <div className="grid gap-2 sm:grid-cols-2">
-            <Button type="button" variant="outline" onClick={() => setLinhas((ls) => [...ls, nova("comprovante")])}><Plus className="mr-2 h-4 w-4" />Adicionar comprovante</Button>
-            <Button type="button" variant="outline" onClick={() => setLinhas((ls) => [...ls, nova("km")])}><Car className="mr-2 h-4 w-4" />Adicionar quilometragem</Button>
-          </div>
+          {!linhas.length && (
+            <p className="text-muted-foreground rounded-lg border border-dashed p-4 text-center text-sm">
+              Nenhuma despesa adicionada. Escolha uma categoria abaixo para começar.
+            </p>
+          )}
+          <Select key={linhas.length} value="" disabled={salvando} onValueChange={(categoria) => {
+            const linha = nova(categoria);
+            setLinhas((ls) => [...ls, linha]);
+          }}>
+            <SelectTrigger aria-label="Adicionar despesa — escolher categoria" className="w-full justify-start gap-2 [&>svg:last-child]:ml-auto">
+              <Plus className="h-4 w-4 shrink-0" /><SelectValue placeholder="Adicionar despesa — categoria" />
+            </SelectTrigger>
+            <SelectContent searchable className="z-[110]">{CATS.map(([k, t]) => <SelectItem key={k} value={k}>{t}</SelectItem>)}</SelectContent>
+          </Select>
         </div>
         <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 border-t p-4">
           <div className="min-w-0">
@@ -273,7 +288,7 @@ export function LoteDespesasSheet({ cartoes, fornecedores, politica, onClose, on
           </div>
           <div className="flex shrink-0 gap-2">
             <Button variant="outline" onClick={onClose}>Cancelar</Button>
-            <Button onClick={salvar} disabled={salvando || linhas.some((l) => l.lendo)}>{salvando && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Salvar</Button>
+            <Button onClick={salvar} disabled={!linhas.length || salvando || linhas.some((l) => l.lendo)}>{salvando && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Salvar</Button>
           </div>
         </div>
       </SheetContent>

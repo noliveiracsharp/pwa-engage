@@ -218,3 +218,7 @@
 - [x] Fila fiscal compartilhada entre telas, com progresso, consulta de autorização, pausa e erros individuais, sem reemitir boletos.
 - [x] 21 testes aprovados; fila isolada verificada no computador/celular com navegação, pausa, retomada e respostas simuladas de autorização/rejeição; sem erros de execução. Execução depende de manter o aplicativo aberto.
 - [ ] Validar exclusão e emissão em lote com dados reais no Financeiro — sessão autorizada do banco próprio indisponível; nenhuma nota real foi emitida nesta execução.
+
+## Reembolsos — escolha de categoria
+- [x] Iniciar sem despesas e unificar inclusão por categoria, incluindo quilometragem.
+- [x] Validar inclusão, exclusão de todas as linhas, recriação, troca de categoria e cálculo de KM em 1280, 390 e 320 px, com formulário real isolado; 19 testes de regras existentes passaram.
