@@ -227,3 +227,9 @@
 - [x] Usar valor da empresa atualizado, somente leitura; não salvar quilometragem sem configuração disponível.
 - [x] Testar carregamento tardio, campo não editável e cálculo de 411 km em 1280/390/320 px, com formulário real isolado; 15 testes passaram e build OK.
 - [ ] Confirmar valor salvo no banco próprio — depende de acesso autorizado e script de KM instalado.
+
+## Reembolsos — prestação de contas consolidada
+- [x] Gravar cabeçalho e itens em um único reembolso; edição e comprovantes completos.
+- [x] Aprovação atômica sem duplicidade; unir pendentes explicitamente escolhidos.
+- [x] 25 testes aprovados; SQL reaplicado em PostgreSQL de teste com RLS, união, aprovação repetida, rollback, proteção de títulos e parcelas. Formulário, listagem, união e aprovação verificados em 1280/390/320 px com respostas simuladas; script entregue.
+- [ ] Instalar SQL e conferir a viagem real — depende do banco próprio do usuário.

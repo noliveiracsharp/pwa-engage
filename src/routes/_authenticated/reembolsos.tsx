@@ -27,7 +27,7 @@ import { comprimirImagem } from "@/lib/image-compress";
 import { erroFinanceiro } from "@/lib/financeiro-db";
 import { hojeISO } from "@/lib/financeiro";
 import { lerComprovante } from "@/lib/reembolsos.functions";
-import { CATEGORIAS_DESPESA, STATUS_DESPESA, diasPagamento, fornecedorPorDocumento, parcelasReembolso, disponivelCartao, proximaDataPagamento, resumoDespesas, usoCartaoMes, type StatusDespesa } from "@/lib/reembolsos";
+import { itensReembolso, valorAReembolsar, CATEGORIAS_DESPESA, STATUS_DESPESA, diasPagamento, fornecedorPorDocumento, parcelasReembolso, disponivelCartao, proximaDataPagamento, resumoDespesas, usoCartaoMes, type StatusDespesa } from "@/lib/reembolsos";
 import type { Row } from "@/lib/row";
 import { cn } from "@/lib/utils";
 import { perguntar } from "@/components/layout/DialogoGlobal";
@@ -128,7 +128,7 @@ function Despesas({ lanc, cartoes, usuarios, loading, perms }: { lanc: Row[]; ca
 
   const visiveis = useMemo(() => (gestor ? lanc : lanc.filter((l) => text(l["usuario_id"]) === text(usuarioId))), [lanc, gestor, usuarioId]);
   const rows = useMemo(() => visiveis
-    .filter((l) => matchesAny([l["estabelecimento"], l["observacao"], nomeUsuario(userById.get(text(l["usuario_id"]))), CATEGORIAS_DESPESA[text(l["categoria"])]], f.busca)
+    .filter((l) => matchesAny([l["estabelecimento"], l["observacao"], nomeUsuario(userById.get(text(l["usuario_id"]))), CATEGORIAS_DESPESA[text(l["categoria"])], ...itensReembolso(l).flatMap((i) => [i["estabelecimento"], i["observacao"], CATEGORIAS_DESPESA[text(i["categoria"])]])], f.busca)
       && (f.status === "todos" || l["status"] === f.status)
       && (f.modalidade === "todos" || l["modalidade"] === f.modalidade)
       && (!f.mes || text(l["data"]).slice(0, 7) === f.mes))
@@ -144,34 +144,33 @@ function Despesas({ lanc, cartoes, usuarios, loading, perms }: { lanc: Row[]; ca
   const forn = useFornecedores(aprovando?.forn);
   const [politicaAberta, setPoliticaAberta] = useState(false);
   const [lote, setLote] = useState(false);
+  const [selecionados, setSelecionados] = useState<Set<string>>(new Set());
+  const [ocupado, setOcupado] = useState(false);
+  const unir = async () => {
+    const escolhidos = rows.filter((l) => selecionados.has(text(rowId(l))));
+    if (escolhidos.length !== selecionados.size || escolhidos.some((l) => l["status"] !== "pendente" || l["titulo_id"])) return void toast.error("Escolha somente pendentes sem contas a pagar.");
+    if (new Set(escolhidos.map((l) => `${l["empresa_id"]}:${l["usuario_id"]}`)).size !== 1) return void toast.error("Escolha registros da mesma empresa e colaborador.");
+    const motivo = await perguntar({ title: "Unir em um reembolso", description: "Informe o motivo / viagem. Os itens e comprovantes serão preservados em um único reembolso pendente.", confirmText: "Unir reembolsos" });
+    if (!motivo?.trim()) return;
+    setOcupado(true);
+    const { error } = await supabase.rpc("fn_reembolso_unir" as never, { p_ids: [...selecionados], p_motivo: motivo.trim() } as never);
+    setOcupado(false);
+    if (error) return void toast.error(/function|schema cache/i.test(error.message) ? "Instale o script atendeai-reembolsos-consolidado.sql antes de unir." : erroFinanceiro(error));
+    setSelecionados(new Set()); invalidar(); toast.success("Itens reunidos em um único reembolso.");
+  };
   const fornLote = useFornecedores();
   const pedirAprovacao = (l: Row) => {
     if (l["modalidade"] !== "reembolso") return void aprovar(l, hojeISO(), "");
     setAprovando({ l, venc: proximaDataPagamento(hojeISO(), politica.dias, politica.corte), forn: text(l["fornecedor_id"]) });
   };
   const aprovar = async (l: Row, vencimento: string, fornecedorId: string) => {
-    const id = text(rowId(l));
-    let tituloId: string | null = null;
-    if (l["modalidade"] === "reembolso") {
-      const colab = nomeUsuario(userById.get(text(l["usuario_id"]))) || "colaborador";
-      const quem = forn.nome(fornecedorId) || text(l["estabelecimento"]) || CATEGORIAS_DESPESA[text(l["categoria"])] || "Despesa";
-      const parc = parcelasReembolso(num(l["valor"]), num(l["parcelas"]) || 1, vencimento);
-      const { data, error } = await supabase.from("financeiro_titulos").insert(parc.map((p) => ({
-        empresa_id: l["empresa_id"] ?? empresaId, tipo: "pagar", categoria: "Reembolsos", parceiro_id: fornecedorId || null,
-        descricao: `Reembolso — ${colab} — ${quem}${p.total > 1 ? ` (${p.n}/${p.total})` : ""}`,
-        vencimento: p.vencimento, data_competencia: text(l["data"]).slice(0, 10) || p.vencimento, valor: p.valor,
-        origem_tipo: "reembolso", origem_id: id, parcela_n: p.n, comprovante: l["comprovante"] ?? null,
-      })) as never).select("id, parcela_n");
-      if (error) return void toast.error(erroFinanceiro(error));
-      const criados = (data ?? []) as Row[];
-      tituloId = text((criados.find((t) => num(t["parcela_n"]) === 1) ?? criados[0])?.["id"]) || null;
-    }
-    const aprov = { status: "aprovado", motivo: null, aprovado_por: usuarioId ?? null, aprovado_em: new Date().toISOString(), titulo_id: tituloId };
-    let { error } = await supabase.from("despesas_lancamentos").update((fornecedorId ? { ...aprov, fornecedor_id: fornecedorId } : aprov) as never).eq("id", id);
-    if (erroColunaNova(error)) ({ error } = await supabase.from("despesas_lancamentos").update(aprov as never).eq("id", id));
-    if (error) return void toast.error(erroFinanceiro(error));
-    const qtdParc = Math.max(1, Math.round(num(l["parcelas"]) || 1));
-    toast.success(tituloId ? (qtdParc > 1 ? `Aprovado. ${qtdParc} parcelas lançadas em Contas a Pagar a partir de ${formatDate(vencimento)}.` : `Aprovado. Reembolso lançado em Contas a Pagar para ${formatDate(vencimento)}.`) : "Despesa do cartão aprovada.");
+    if (ocupado) return;
+    setOcupado(true);
+    const { data, error } = await supabase.rpc("fn_reembolso_aprovar" as never, { p_id: text(rowId(l)), p_vencimento: vencimento, p_fornecedor_id: fornecedorId || null } as never);
+    setOcupado(false);
+    if (error) return void toast.error(/function|schema cache/i.test(error.message) ? "Instale o script atendeai-reembolsos-consolidado.sql antes de aprovar. Nenhuma conta foi criada por esta ação." : erroFinanceiro(error));
+    const r = data as Row | null;
+    toast.success(r?.["ja_aprovado"] ? "Reembolso já aprovado. Nenhuma conta duplicada foi criada." : num(r?.["parcelas"]) > 1 ? "Reembolso aprovado com uma conta a pagar por vencimento." : r?.["titulo_id"] ? "Reembolso aprovado com uma única conta a pagar." : "Prestação de contas do cartão aprovada, sem conta a pagar.");
     setAprovando(null); invalidar();
   };
   const reprovar = async (l: Row) => {
@@ -193,7 +192,7 @@ function Despesas({ lanc, cartoes, usuarios, loading, perms }: { lanc: Row[]; ca
     { key: "desc", header: "Despesa", fields: ["estabelecimento"], render: (l) => (
       <div className="min-w-0">
         <p className="truncate font-medium">{text(l["estabelecimento"]) || "—"}</p>
-        <p className="text-muted-foreground text-xs">{CATEGORIAS_DESPESA[text(l["categoria"])] ?? "Outros"} • {nomeUsuario(userById.get(text(l["usuario_id"]))) || "—"}</p>
+        <p className="text-muted-foreground text-xs">{itensReembolso(l).length ? `${itensReembolso(l).length} itens (${[...new Set(itensReembolso(l).map((i) => CATEGORIAS_DESPESA[text(i["categoria"])] || "Outros"))].join(", ")})` : CATEGORIAS_DESPESA[text(l["categoria"])] ?? "Outros"} • {nomeUsuario(userById.get(text(l["usuario_id"]))) || "—"}</p>
       </div>
     ) },
     { key: "mod", header: "Pagamento", fields: [], render: (l) => l["modalidade"] === "cartao"
@@ -256,6 +255,8 @@ function Despesas({ lanc, cartoes, usuarios, loading, perms }: { lanc: Row[]; ca
         loading={loading}
         getValue={(r, fs) => r[fs[0] ?? ""]}
         rowKey={(r, i) => text(rowId(r)) || String(i)}
+        selection={gestor && perms.canDelete ? { selected: selecionados, onChange: setSelecionados } : undefined}
+        bulkBar={selecionados.size > 0 && <div className="flex flex-wrap items-center gap-2 rounded-lg border p-2 text-sm"><span>{selecionados.size} selecionados</span><Button variant="outline" disabled={selecionados.size < 2 || ocupado} onClick={unir}>Unir em um reembolso</Button><Button variant="ghost" disabled={ocupado} onClick={() => setSelecionados(new Set())}>Limpar seleção</Button></div>}
         onAdd={perms.canCreate ? () => setLote(true) : undefined}
         onEdit={(r) => setEditar(r)}
         editReadOnly={!perms.canUpdate && !perms.canCreate}
@@ -272,7 +273,9 @@ function Despesas({ lanc, cartoes, usuarios, loading, perms }: { lanc: Row[]; ca
         }
       />
       {editar !== undefined && (
-        <DespesaSheet registro={editar} cartoes={cartoes} lanc={lanc}
+        editar && itensReembolso(editar).length ? <LoteDespesasSheet registro={editar} cartoes={cartoes} fornecedores={fornLote.lista} politica={politica}
+          readOnly={editar["status"] !== "pendente" || (!gestor && text(editar["usuario_id"]) !== text(usuarioId))}
+          onClose={() => setEditar(undefined)} onSaved={invalidar} /> : <DespesaSheet registro={editar} cartoes={cartoes} lanc={lanc}
           readOnly={!!editar && (editar["status"] !== "pendente" || (!gestor && text(editar["usuario_id"]) !== text(usuarioId)))}
           onClose={() => setEditar(undefined)} onSaved={invalidar} />
       )}
@@ -282,7 +285,7 @@ function Despesas({ lanc, cartoes, usuarios, loading, perms }: { lanc: Row[]; ca
             <DialogHeader>
               <DialogTitle>Aprovar reembolso</DialogTitle>
               <DialogDescription>
-                {nomeUsuario(userById.get(text(aprovando.l["usuario_id"]))) || "Colaborador"} — {formatBRL(aprovando.l["valor"])}
+                {nomeUsuario(userById.get(text(aprovando.l["usuario_id"]))) || "Colaborador"} — {formatBRL(valorAReembolsar(aprovando.l))}
               </DialogDescription>
             </DialogHeader>
             <div className="space-y-1">
@@ -296,7 +299,7 @@ function Despesas({ lanc, cartoes, usuarios, loading, perms }: { lanc: Row[]; ca
               <Input type="date" value={aprovando.venc} onChange={(e) => setAprovando({ ...aprovando, venc: e.target.value })} />
               {num(aprovando.l["parcelas"]) > 1 && aprovando.venc && (
                 <ul className="bg-muted/40 mt-2 space-y-0.5 rounded-md border p-2 text-xs tabular-nums">
-                  {parcelasReembolso(num(aprovando.l["valor"]), num(aprovando.l["parcelas"]), aprovando.venc).map((p) => (
+                  {parcelasReembolso(valorAReembolsar(aprovando.l), num(aprovando.l["parcelas"]), aprovando.venc).map((p) => (
                     <li key={p.n} className="flex justify-between gap-2"><span>{p.n}/{p.total} — {formatDate(p.vencimento)}</span><span>{formatBRL(p.valor)}</span></li>
                   ))}
                 </ul>
@@ -305,7 +308,7 @@ function Despesas({ lanc, cartoes, usuarios, loading, perms }: { lanc: Row[]; ca
             </div>
             <DialogFooter>
               <Button variant="outline" onClick={() => setAprovando(null)}>Cancelar</Button>
-              <Button disabled={!aprovando.venc} onClick={() => aprovar(aprovando.l, aprovando.venc, aprovando.forn)}>Aprovar e lançar</Button>
+              <Button disabled={!aprovando.venc || ocupado} onClick={() => aprovar(aprovando.l, aprovando.venc, aprovando.forn)}>Aprovar e lançar</Button>
             </DialogFooter>
           </DialogContent>
         </Dialog>

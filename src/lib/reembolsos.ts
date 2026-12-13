@@ -30,6 +30,7 @@ const r2 = (v: number) => Math.round(v * 100) / 100;
 export function usoCartaoMes(lancamentos: Row[], cartaoId: string, mes: string): number {
   return r2(
     lancamentos
+      .flatMap((l) => itensReembolso(l).length ? itensReembolso(l).map((i) => ({ ...i, status: l["status"] })) : [l])
       .filter((l) => l["modalidade"] === "cartao" && String(l["cartao_id"] ?? "") === cartaoId)
       .filter((l) => l["status"] !== "reprovado" && String(l["data"] ?? "").slice(0, 7) === mes)
       .reduce((s, l) => s + n(l["valor"]), 0),
@@ -48,7 +49,7 @@ export function resumoDespesas(lancamentos: Row[]) {
     const s = String(l["status"] ?? "pendente") as StatusDespesa;
     const v = n(l["valor"]);
     if (s in out) out[s] = r2(out[s] + v);
-    if (s !== "reprovado" && l["modalidade"] === "reembolso" && !l["titulo_id"]) out.reembolsar = r2(out.reembolsar + v);
+    if (s !== "reprovado" && l["modalidade"] === "reembolso" && !l["titulo_id"]) out.reembolsar = r2(out.reembolsar + valorAReembolsar(l));
   }
   return out;
 }
@@ -124,4 +125,21 @@ export function kmPercorrido(modo: "trecho" | "total", inicial: unknown, final: 
 /** Valor do deslocamento: km × valor por km, em centavos. */
 export function valorDeslocamento(km: number, valorKm: unknown): number {
   return r2(Math.max(0, km) * Math.max(0, n(valorKm)));
+}
+
+/** Itens de uma prestação de contas; despesas legadas continuam sem itens. */
+export function itensReembolso(registro: Row | null | undefined): Row[] {
+  const v = registro?.["itens"];
+  return Array.isArray(v) ? v.filter((i): i is Row => !!i && typeof i === "object" && !Array.isArray(i)) : [];
+}
+
+export function totalReembolso(itens: Row[]): number {
+  return r2(itens.reduce((s, i) => s + n(i["valor"]), 0));
+}
+
+/** Cartão corporativo não é devolvido ao colaborador, mesmo numa prestação mista. */
+export function valorAReembolsar(registro: Row): number {
+  const itens = itensReembolso(registro);
+  return itens.length ? totalReembolso(itens.filter((i) => i["modalidade"] !== "cartao"))
+    : registro["modalidade"] === "cartao" ? 0 : r2(n(registro["valor"]));
 }
