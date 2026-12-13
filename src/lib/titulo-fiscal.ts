@@ -42,3 +42,12 @@ export function elegiveisNota(titulos: Row[]): { elegiveis: Row[]; semNf: number
   }
   return { elegiveis, semNf, jaEmitidas };
 }
+
+/** Parcelas pontuais (implantação/produtos/serviços avulsos) de uma Oferta: a nota sai integral pela Oferta,
+ *  então elas passam a "Não emitir nota fiscal". Mensalidades continuam com nota por competência. */
+export function parcelasPontuaisOferta(titulos: Row[]): string[] {
+  return titulos
+    .filter((t) => t["tipo"] === "receber" && t["status"] !== "cancelado" && t["categoria"] !== "Mensalidade de contrato" && !semNotaFiscal(t))
+    .map((t) => String(t["id"] ?? ""))
+    .filter(Boolean);
+}

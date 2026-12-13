@@ -17,6 +17,8 @@ import { notasDaOferta, type RascunhoNota, type TipoNota } from '@/lib/notas-fis
 import { notasDoTitulo, RateioDivergente } from '@/lib/notas-titulo';
 import { formatBRL, formatDate } from '@/lib/orcamentos';
 import type { Row } from '@/lib/row';
+import { supabase } from '@/integrations/supabase/client';
+import { parcelasPontuaisOferta } from '@/lib/titulo-fiscal';
 
 type Previa = RascunhoNota & { rotulo: string; titulo_id?: string; orcamento_id?: string; competencia: string|null; recorrente: boolean; discriminacao: string };
 type Pulado = {id:string; cliente:string; descricao:string; vencimento:string; valor:number|null; soma:number|null; diferenca:number|null; motivo:string};
@@ -65,8 +67,15 @@ export function GerarNotasDialog({empresaId,titulos=[],nomeParceiro,onClose,onSa
  const criadas=await fiscalRpc<{id:string;existente:boolean;status:string}[]>('fn_fiscal_rascunhos',{p_empresa_id:empresaId,p_notas:previa});
  configurarFilaFiscal(qc);
  const enfileiradas=emitir?filaFiscal.enfileirar(empresaId,criadas.map((n,i)=>({...n,rotulo:previa[i]?.rotulo??`Nota ${n.id.slice(0,8)}`}))):0;
- await invalidarFiscal(qc);onSaved();
- toast.success(`${criadas.filter(n=>!n.existente).length} rascunho(s) criado(s); ${criadas.filter(n=>n.existente).length} já existente(s).${emitir?` ${enfileiradas} adicionado(s) à fila fiscal.`:''}`);
+ let travadas=0;
+ if(origem==='oferta'&&!rec&&id){
+ // Nota integral pela Oferta: as parcelas pontuais viram só boleto ("Não emitir nota fiscal").
+ const {data:tits}=await supabase.from('financeiro_titulos').select('id,tipo,status,categoria,nao_emitir_nf').eq('origem_tipo','oferta').eq('origem_id',id);
+ const ids=parcelasPontuaisOferta((tits??[]) as Row[]);
+ if(ids.length){const {error}=await supabase.from('financeiro_titulos').update({nao_emitir_nf:true} as never).in('id',ids); if(!error)travadas=ids.length;}
+ }
+ await invalidarFiscal(qc);await qc.invalidateQueries({queryKey:['financeiro_titulos']});onSaved();
+ toast.success(`${criadas.filter(n=>!n.existente).length} rascunho(s) criado(s); ${criadas.filter(n=>n.existente).length} já existente(s).${emitir?` ${enfileiradas} adicionado(s) à fila fiscal.`:''}${travadas?` ${travadas} parcela(s) da Oferta ficam só com boleto.`:''}`);
  onClose();
  }catch(e){setErro((e as Error).message);}finally{setBusy(false);}
  };
