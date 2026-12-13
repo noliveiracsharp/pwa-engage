@@ -19,7 +19,6 @@ import { supabase } from "@/integrations/supabase/client";
 import { CARGOS, FUNCOES_DIRETIVAS_UNIDADE, VINCULOS, ehDiretoria, rotuloCargo, validarMembro, vigente, vinculoPadrao } from "@/lib/cond-equipe";
 import { CampoData } from "./CampoData";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { SindicaturaSecao } from "./SindicaturaSecao";
 import { DiretoriaSecao } from "./DiretoriaSecao";
 import { s, useCondRows, useCondSalvar } from "./cond-data";
 
@@ -40,7 +39,6 @@ export function EquipePanel(props: EquipeProps) {
         <TabsTrigger value="equipe" className="min-h-11 text-[15px]">Equipe operacional</TabsTrigger>
       </TabsList>
       <TabsContent value="diretoria" className="mt-0 space-y-4">
-        <SindicaturaSecao condominioId={props.condominioId} podeEditar={pode} />
         <DiretoriaSecao condominioId={props.condominioId} podeEditar={pode} />
       </TabsContent>
       <TabsContent value="equipe" className="mt-0"><EquipeOperacional {...props} /></TabsContent>

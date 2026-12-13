@@ -12,14 +12,18 @@ import { supabase } from "@/integrations/supabase/client";
 import { rowId, useTableRows } from "@/lib/crud";
 import { pick } from "@/lib/row";
 import { ALERTA_MANDATO_PADRAO, MODALIDADES_SINDICO, normalizarSindicatura, situacaoMandato, validarSindicatura } from "@/lib/cond-sindicatura";
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import type { Row } from "@/lib/row";
 import { CampoData } from "./CampoData";
 import { s, useCondRows } from "./cond-data";
 
 const CAMPOS = ["modalidade", "usuario_id", "empresa_id", "cond_unidade_id", "sindico_nome", "sindico_email", "sindico_celular", "inicio", "fim", "alerta_dias"] as const;
 const alfa = <T extends { label: string }>(l: T[]) => [...l].sort((a, b) => a.label.localeCompare(b.label, "pt-BR"));
 
-/** Define quem é o síndico: morador (unidade) ou profissional (empresa PJ). */
-export function SindicaturaSecao({ condominioId, podeEditar }: { condominioId: string; podeEditar: boolean }) {
+type Props = { condominioId: string; podeEditar: boolean; open: boolean; onOpenChange: (v: boolean) => void; membro?: Row | null };
+
+/** Painel lateral do mandato de referência: morador (unidade) ou profissional (empresa PJ). */
+export function SindicaturaSecao({ condominioId, podeEditar, open, onOpenChange, membro }: Props) {
   const qc = useQueryClient();
   const { data: linhas = [], error } = useCondRows("cond_sindicatura", "condominio_id", condominioId);
   const { data: unidades = [] } = useCondRows("cond_unidades", "condominio_id", condominioId);
@@ -29,9 +33,17 @@ export function SindicaturaSecao({ condominioId, podeEditar }: { condominioId: s
   const [v, setV] = useState<Record<string, string>>({});
   const [salvando, setSalvando] = useState(false);
 
+  // Clicar em um membro que ainda não é a referência pré-preenche o formulário com ele.
+  const outroMembro = !!membro && membro["mandato"] !== true && membro["origem"] !== "sindicatura" && !!membro["cond_unidade_id"];
   useEffect(() => {
-    setV(Object.fromEntries(CAMPOS.map((c) => [c, atual?.[c] == null ? "" : String(atual[c])])));
-  }, [atual, condominioId]);
+    if (!open) return;
+    const base: Record<string, string> = Object.fromEntries(CAMPOS.map((c) => [c, atual?.[c] == null ? "" : String(atual[c])]));
+    if (outroMembro && membro) {
+      Object.assign(base, { modalidade: "morador", empresa_id: "", cond_unidade_id: s(membro["cond_unidade_id"]), usuario_id: s(membro["usuario_id"]),
+        sindico_nome: s(membro["nome"]), sindico_email: s(membro["email"]), sindico_celular: s(membro["celular"]), inicio: "", fim: "" });
+    }
+    setV(base);
+  }, [atual, condominioId, open, outroMembro, membro]);
 
   const empresas = useMemo(() => {
     const todas = parceiros.filter((p) => String(rowId(p)) !== condominioId).map((p) => ({
@@ -90,6 +102,7 @@ export function SindicaturaSecao({ condominioId, podeEditar }: { condominioId: s
       if (e) throw new Error(/PGRST202|42883/.test(e.code ?? "") ? "Execute o script de gestão unificada dos condomínios antes de salvar." : e.message);
       await Promise.all([qc.invalidateQueries({ queryKey: ["cond", "cond_unidades_vinculos"] }), qc.invalidateQueries({ queryKey: ["cond", "cond_sindicatura"] }), qc.invalidateQueries({ queryKey: ["ambientes"] })]);
       toast.success("Mandato salvo. Os demais síndicos foram preservados.");
+      onOpenChange(false);
     } catch (e) { toast.error(e instanceof Error ? e.message : "Não foi possível salvar o mandato."); }
     finally { setSalvando(false); }
   }
@@ -97,16 +110,23 @@ export function SindicaturaSecao({ condominioId, podeEditar }: { condominioId: s
   const tabelaFaltando = error && /relation|schema cache/i.test(String((error as { message?: string }).message));
 
   return (
-    <section className="space-y-4 rounded-lg border bg-card p-4">
+    <Sheet open={open} onOpenChange={(x) => { if (!salvando) onOpenChange(x); }}>
+    <SheetContent className="z-[90] flex w-full flex-col gap-0 overflow-y-auto p-0 sm:max-w-none lg:w-[60vw]">
+    <SheetHeader className="border-b p-4 text-left">
+      <SheetTitle className="flex items-center gap-2"><Crown className="size-4 text-primary" /> {outroMembro ? s(membro?.["nome"]) : "Mandato de referência"}</SheetTitle>
+      <SheetDescription>Mandato, contatos e aviso de vencimento usados em atas, contratos e no Painel do condomínio.</SheetDescription>
+    </SheetHeader>
+    <section className="flex-1 space-y-4 p-4">
       <div className="flex flex-wrap items-center gap-2">
-        <h2 className="mr-auto flex items-center gap-2 font-semibold"><Crown className="size-4 text-primary" /> Sindicatura</h2>
         {mand?.situacao === "vencido" && <Badge variant="destructive">Mandato vencido</Badge>}
         {mand?.situacao === "alerta" && <Badge variant="outline" className="border-warning/60 bg-warning/15">Mandato vence em {mand.dias} dia(s)</Badge>}
       </div>
       {tabelaFaltando && <p className="text-sm text-destructive">Rode o script atendeai-condominios-sindicatura.sql no banco para habilitar esta seção.</p>}
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="min-w-0 sm:col-span-2">
-          <p className="mb-3 text-xs text-muted-foreground">Este é o mandato de referência. Os demais síndicos indicados nas unidades aparecem no corpo diretivo abaixo e não são retirados ao salvar.</p>
+          <p className="mb-3 rounded-md border bg-muted/40 p-3 text-xs text-muted-foreground">{outroMembro
+            ? <>Ao salvar, <b>{s(membro?.["nome"])}</b> passa a ser o mandato de referência{atual ? <> no lugar de <b>{s(atual["sindico_nome"])}</b></> : null}. Ninguém perde o cargo de síndico; muda apenas quem aparece como referência.</>
+            : "Este é o mandato de referência. Os demais síndicos continuam na lista e não são retirados ao salvar."}</p>
           <Label className="mb-1.5 block">Modalidade do síndico</Label>
           <SearchSelect value={v["modalidade"] ?? ""} disabled={!podeEditar} placeholder="Selecione" options={alfa([...MODALIDADES_SINDICO])} onChange={(x) => set("modalidade", x)} />
         </div>
@@ -160,11 +180,12 @@ export function SindicaturaSecao({ condominioId, podeEditar }: { condominioId: s
           </>
         )}
       </div>
-      {podeEditar && (
-        <div className="flex justify-end gap-2 border-t pt-3">
-          <Button onClick={salvar} disabled={salvando}>{salvando ? "Salvando…" : "Salvar síndico"}</Button>
-        </div>
-      )}
     </section>
+    <div className="sticky bottom-0 flex justify-end gap-2 border-t bg-background p-4">
+      <Button variant="outline" onClick={() => onOpenChange(false)} disabled={salvando}>{podeEditar ? "Cancelar" : "Fechar"}</Button>
+      {podeEditar && <Button onClick={salvar} disabled={salvando}>{salvando ? "Salvando…" : "Salvar"}</Button>}
+    </div>
+    </SheetContent>
+    </Sheet>
   );
 }
