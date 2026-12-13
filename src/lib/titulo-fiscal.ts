@@ -65,7 +65,14 @@ export function planoFiscalParcelas(titulos: Row[], notas: NotaVenda[]): { id: s
     grupos.set(k, [...(grupos.get(k) ?? []), t]);
   }
   for (const [k, lista] of grupos) {
-    const doGrupo = notas.filter((n) => `${n.orcamento_id}:${n.parceiro_id}` === k);
+    const oferta = k.split(":")[0] ?? "";
+    let doGrupo = notas.filter((n) => `${n.orcamento_id}:${n.parceiro_id}` === k);
+    // Mesmo cliente cadastrado com nome diferente: uma venda com um único pagador casa pela Oferta.
+    if (!doGrupo.length) {
+      const daOferta = notas.filter((n) => n.orcamento_id === oferta);
+      const gruposOferta = [...grupos.keys()].filter((g) => g.split(":")[0] === oferta);
+      if (gruposOferta.length === 1 && new Set(daOferta.map((n) => n.parceiro_id)).size === 1) doGrupo = daOferta;
+    }
     if (!doGrupo.length) continue;
     const soma = (tipo: "nfe" | "nfse") => { const v = doGrupo.filter((n) => n.tipo === tipo); return v.length ? round2(v.reduce((s, n) => s + num(n.valor), 0)) : null; };
     const nfe_valor = soma("nfe"); const nfse_valor = soma("nfse");

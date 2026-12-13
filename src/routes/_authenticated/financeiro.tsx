@@ -708,7 +708,7 @@ function Titulos({ tipo, perms }: { tipo: TipoTitulo; perms: Perms }) {
             <FileText className="h-3.5 w-3.5" /> Oferta #{numOferta(ofertaDoTitulo(t)) || "…"}
           </button>
         ) : null}
-        {!t["__fatura"] && semNotaFiscal(t) ? <span className="bg-muted text-muted-foreground w-fit rounded px-1.5 py-0.5 text-[10px] font-semibold">Sem NF</span> : null}
+        {!t["__fatura"] && semNotaFiscal(t) && !rotulosFiscais(t).length ? <span className="bg-muted text-muted-foreground w-fit rounded px-1.5 py-0.5 text-[10px] font-semibold">Sem NF</span> : null}
         {!t["__fatura"] && (t["nfe_numero"] || t["nfse_numero"] || t["nfse_rps"]) ? (
           <div className="flex flex-wrap gap-1">
             {rotulosFiscais(t).map((r) => <span key={r} className="bg-muted text-muted-foreground rounded px-1.5 py-0.5 text-[10px] font-semibold">{r}</span>)}

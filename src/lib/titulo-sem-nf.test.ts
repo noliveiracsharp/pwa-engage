@@ -41,3 +41,21 @@ describe("planoFiscalParcelas", () => {
     ]);
   });
 });
+
+describe("planoFiscalParcelas com pagador divergente", () => {
+  it("venda de um único pagador casa pela Oferta mesmo com cadastro diferente", () => {
+    const tits = [
+      { id: "p1", tipo: "receber", status: "aberto", categoria: "Implantação / Venda", vencimento: "2026-12-21", origem_id: "o", parceiro_id: "c2" },
+      { id: "p2", tipo: "receber", status: "aberto", categoria: "Implantação / Venda", vencimento: "2027-01-21", origem_id: "o", parceiro_id: "c2" },
+    ];
+    const r = planoFiscalParcelas(tits, [{ tipo: "nfe", valor: 463.44, parceiro_id: "c1", orcamento_id: "o" }]);
+    expect(r.map((x) => [x.id, x.campos.nfe_valor, x.campos.nao_emitir_nf])).toEqual([["p1", 463.44, false], ["p2", 463.44, true]]);
+  });
+  it("venda com dois pagadores não mistura notas", () => {
+    const tits = [
+      { id: "a", tipo: "receber", status: "aberto", categoria: "Implantação / Venda", vencimento: "2026-12-21", origem_id: "o", parceiro_id: "x" },
+      { id: "b", tipo: "receber", status: "aberto", categoria: "Implantação / Venda", vencimento: "2026-12-21", origem_id: "o", parceiro_id: "y" },
+    ];
+    expect(planoFiscalParcelas(tits, [{ tipo: "nfe", valor: 10, parceiro_id: "z", orcamento_id: "o" }])).toEqual([]);
+  });
+});
