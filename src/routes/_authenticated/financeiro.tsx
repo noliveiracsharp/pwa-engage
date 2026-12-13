@@ -129,7 +129,7 @@ import { Bar, CartesianGrid, ComposedChart, Line, XAxis, YAxis } from "recharts"
 import { ChartContainer, ChartLegend, ChartLegendContent, ChartTooltip, ChartTooltipContent, type ChartConfig } from "@/components/ui/chart";
 import { confirmar, perguntar } from "@/components/layout/DialogoGlobal";
 import { OfertaConsultaSheet, VincularOfertaDialog, ofertaDoTitulo } from "@/components/financeiro/OfertaVinculo";
-import { camposFiscais, rotulosFiscais, elegiveisNota, semNotaFiscal } from "@/lib/titulo-fiscal";
+import { camposFiscais, rotulosFiscais, elegiveisNota, semNotaFiscal, temNotaRegistrada } from "@/lib/titulo-fiscal";
 import { RateioTitulo, type RateioApi } from "@/components/financeiro/RateioTitulo";
 import { ItensChip, ItensTituloDialog, useItensPorTitulo } from "@/components/financeiro/ItensTituloResumo";
 import { ApoioCrud } from "@/components/itens/ApoioCrud";
@@ -780,7 +780,7 @@ function Titulos({ tipo, perms }: { tipo: TipoTitulo; perms: Perms }) {
         {tipo === "receber" && perms.canUpdate && (
           <DropdownMenuItem onClick={() => setVincOferta(t)}><FileText className="h-4 w-4" /> {ofertaDoTitulo(t) ? "Trocar Oferta de referência" : "Gerar / vincular Oferta"}</DropdownMenuItem>
         )}
-        {tipo === "receber" && permsFiscal.canCreate && !semNotaFiscal(t) && <DropdownMenuItem onClick={() => setNotasGerar([t])}><FileText className="h-4 w-4" />Emitir nota fiscal</DropdownMenuItem>}
+        {tipo === "receber" && permsFiscal.canCreate && !semNotaFiscal(t) && !temNotaRegistrada(t) && <DropdownMenuItem onClick={() => setNotasGerar([t])}><FileText className="h-4 w-4" />Emitir nota fiscal</DropdownMenuItem>}
         {tipo === 'receber' && permsFiscal.canRead && (notasTitulos.data ?? []).filter(n => n['titulo_id'] === rowId(t)).map(n => <DocumentosNotaFiscal key={String(n['id'])} nota={n} menu />)}
         {tipo === 'receber' && permsFiscal.canRead && perms.canUpdate && (notasTitulos.data ?? []).filter(n => n['titulo_id'] === rowId(t) && n['status'] === 'autorizada').slice(0, 1).map(n => <DropdownMenuItem key={`reenv-${String(n['id'])}`} onClick={() => setReenviarNota(n)}><Send className="h-4 w-4" /> Reenviar nota ao cliente</DropdownMenuItem>)}
         <DropdownMenuItem onClick={() => setRecibo(t)}><Receipt className="h-4 w-4" /> Emitir recibo</DropdownMenuItem>
