@@ -23,14 +23,13 @@ import {
 } from "@/lib/reembolsos";
 import type { Row } from "@/lib/row";
 
-type Politica = { dias: number[]; corte: number; valorKm: number };
+type Politica = { dias: number[]; corte: number; valorKm: number; carregando?: boolean; falhou?: boolean };
 type Linha = {
   key: number; tipo: "comprovante" | "km"; categoria: string; data: string; estabelecimento: string; cnpj: string;
   valor: string; comprovante: string; parcelas: string; observacao: string; fornecedor_id: string;
-  kmModo: "trecho" | "total"; kmIni: string; kmFim: string; kmTotal: string; valorKm: string; lendo: boolean;
+  kmModo: "trecho" | "total"; kmIni: string; kmFim: string; kmTotal: string; lendo: boolean;
 };
 
-const moeda = (v: number) => (v ? v.toFixed(2).replace(".", ",") : "");
 const PARCELAS = Array.from({ length: 24 }, (_, i) => String(i + 1));
 const CATS = Object.entries(CATEGORIAS_DESPESA).sort((a, b) => a[1].localeCompare(b[1], "pt-BR"));
 const erroColuna = (e: { message?: string } | null) => !!e && /fornecedor_id|parcelas/i.test(e.message ?? "") && /column|schema cache/i.test(e.message ?? "");
@@ -46,7 +45,7 @@ export function LoteDespesasSheet({ cartoes, fornecedores, politica, onClose, on
   const nova = (categoria: string): Linha => ({
     key: seq.current++, tipo: categoria === CATEGORIA_KM ? "km" : "comprovante", categoria, data: hojeISO(), estabelecimento: "", cnpj: "",
     valor: "", comprovante: "", parcelas: "1", observacao: "", fornecedor_id: "",
-    kmModo: "trecho", kmIni: "", kmFim: "", kmTotal: "", valorKm: moeda(politica.valorKm), lendo: false,
+    kmModo: "trecho", kmIni: "", kmFim: "", kmTotal: "", lendo: false,
   });
   const [linhas, setLinhas] = useState<Linha[]>([]);
   const [motivo, setMotivo] = useState("");
@@ -60,7 +59,7 @@ export function LoteDespesasSheet({ cartoes, fornecedores, politica, onClose, on
   /** Km em pt-BR: ponto é milhar (12.400), vírgula é decimal. */
   const nKm = (v: string) => num(v.replace(/\./g, ""));
   const kmDe = (l: Linha) => kmPercorrido(l.kmModo, nKm(l.kmIni), nKm(l.kmFim), nKm(l.kmTotal));
-  const valorDe = (l: Linha) => (l.tipo === "km" ? valorDeslocamento(kmDe(l), num(l.valorKm)) : round2(num(l.valor)));
+  const valorDe = (l: Linha) => (l.tipo === "km" ? valorDeslocamento(kmDe(l), politica.valorKm) : round2(num(l.valor)));
   const pessoal = (l: Linha) => l.tipo === "km" || !cartao;
   const total = round2(linhas.reduce((s, l) => s + valorDe(l), 0));
   const previsao = proximaDataPagamento(hojeISO(), politica.dias, politica.corte);
@@ -100,7 +99,9 @@ export function LoteDespesasSheet({ cartoes, fornecedores, politica, onClose, on
     } finally { upd(key, { lendo: false }); }
   };
 
+  const kmIndisponivel = politica.carregando || politica.falhou || politica.valorKm <= 0;
   const salvar = async () => {
+    if (linhas.some((l) => l.tipo === "km") && kmIndisponivel) return void toast.error("Confira o valor do km nas Configurações antes de salvar.");
     if (!linhas.length) return void toast.error("Adicione pelo menos uma despesa.");
     const semValor = linhas.findIndex((l) => valorDe(l) <= 0);
     if (semValor >= 0) return void toast.error(`Linha ${semValor + 1}: informe o valor${linhas[semValor]?.tipo === "km" ? " (km e R$ por km)" : ""}.`);
@@ -109,7 +110,7 @@ export function LoteDespesasSheet({ cartoes, fornecedores, politica, onClose, on
     const regs = linhas.map((l) => {
       const km = kmDe(l);
       const detalheKm = l.tipo === "km"
-        ? `Deslocamento: ${km.toLocaleString("pt-BR")} km${l.kmModo === "trecho" ? ` (KM inicial ${l.kmIni}, final ${l.kmFim})` : ""} a ${formatBRL(num(l.valorKm))}/km`
+        ? `Deslocamento: ${km.toLocaleString("pt-BR")} km${l.kmModo === "trecho" ? ` (KM inicial ${l.kmIni}, final ${l.kmFim})` : ""} a ${formatBRL(politica.valorKm)}/km`
         : "";
       const obs = [cab, detalheKm, l.observacao.trim()].filter(Boolean).join(" — ").slice(0, 1000);
       const usaCartao = !pessoal(l);
@@ -237,11 +238,12 @@ export function LoteDespesasSheet({ cartoes, fornecedores, politica, onClose, on
                       <div className="space-y-1 sm:col-span-2"><Label className="text-xs">KM total</Label>
                         <Input inputMode="decimal" value={l.kmTotal} onChange={(e) => upd(l.key, { kmTotal: e.target.value })} /></div>
                     )}
-                    <div className="space-y-1 sm:col-span-2"><Label className="text-xs">R$ por km</Label>
-                      <Input inputMode="decimal" value={l.valorKm} placeholder="0,00" onChange={(e) => upd(l.key, { valorKm: e.target.value })} /></div>
+                    <div className="space-y-1 sm:col-span-2"><Label htmlFor={`valor-km-${l.key}`} className="text-xs">R$ por km</Label>
+                      <Input id={`valor-km-${l.key}`} readOnly value={politica.valorKm > 0 ? politica.valorKm.toFixed(2).replace(".", ",") : ""} placeholder={politica.carregando ? "Carregando…" : "Não configurado"} />
+                      <p className="text-muted-foreground text-xs">Valor definido nas Configurações; não editável por despesa.</p></div>
                     <p className="bg-muted/50 rounded-md border p-2 text-sm tabular-nums sm:col-span-6">
-                      {kmDe(l).toLocaleString("pt-BR")} km × {formatBRL(num(l.valorKm))} = <b>{formatBRL(v)}</b>
-                      {!politica.valorKm && <span className="text-muted-foreground block text-xs">Defina o valor padrão do km em Configurações.</span>}
+                      {kmDe(l).toLocaleString("pt-BR")} km × {formatBRL(politica.valorKm)} = <b>{formatBRL(v)}</b>
+                      {kmIndisponivel && <span role="status" className="text-muted-foreground block text-xs">{politica.carregando ? "Carregando Configurações…" : politica.falhou ? "Não foi possível carregar as Configurações. Reabra a tela para tentar novamente." : "Defina o valor do km em Configurações antes de salvar."}</span>}
                     </p>
                   </div>
                 )}
@@ -288,7 +290,7 @@ export function LoteDespesasSheet({ cartoes, fornecedores, politica, onClose, on
           </div>
           <div className="flex shrink-0 gap-2">
             <Button variant="outline" onClick={onClose}>Cancelar</Button>
-            <Button onClick={salvar} disabled={!linhas.length || salvando || linhas.some((l) => l.lendo)}>{salvando && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Salvar</Button>
+            <Button onClick={salvar} disabled={!linhas.length || salvando || linhas.some((l) => l.lendo || (l.tipo === "km" && kmIndisponivel))}>{salvando && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}Salvar</Button>
           </div>
         </div>
       </SheetContent>

@@ -222,3 +222,8 @@
 ## Reembolsos — escolha de categoria
 - [x] Iniciar sem despesas e unificar inclusão por categoria, incluindo quilometragem.
 - [x] Validar inclusão, exclusão de todas as linhas, recriação, troca de categoria e cálculo de KM em 1280, 390 e 320 px, com formulário real isolado; 19 testes de regras existentes passaram.
+
+## Reembolsos — KM das Configurações
+- [x] Usar valor da empresa atualizado, somente leitura; não salvar quilometragem sem configuração disponível.
+- [x] Testar carregamento tardio, campo não editável e cálculo de 411 km em 1280/390/320 px, com formulário real isolado; 15 testes passaram e build OK.
+- [ ] Confirmar valor salvo no banco próprio — depende de acesso autorizado e script de KM instalado.

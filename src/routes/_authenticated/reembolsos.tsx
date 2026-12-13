@@ -82,9 +82,9 @@ function ComprovanteModal({ refArq, onClose }: { refArq: string; onClose: () => 
 
 function usePolitica() {
   const { empresaId } = useAudit();
-  const { data = [] } = useTableRows("despesas_politica");
-  const p = data.find((r) => text(r["empresa_id"]) === text(empresaId)) ?? data[0];
-  return { row: p, dias: diasPagamento(p?.["dias_pagamento"]), corte: Math.max(0, Math.round(num(p?.["dias_corte"]))), valorKm: round2(num(p?.["valor_km"])) };
+  const { data = [], isLoading, isError } = useTableRows("despesas_politica");
+  const p = data.find((r) => text(r["empresa_id"]) === text(empresaId));
+  return { row: p, dias: diasPagamento(p?.["dias_pagamento"]), corte: Math.max(0, Math.round(num(p?.["dias_corte"]))), valorKm: round2(num(p?.["valor_km"])), carregando: isLoading, falhou: isError };
 }
 /** Fornecedores (cadastro único em empresas, is_fornecedor) para o seletor, em ordem alfabética. */
 function useFornecedores(atual?: string) {
@@ -246,7 +246,7 @@ function Despesas({ lanc, cartoes, usuarios, loading, perms }: { lanc: Row[]; ca
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3 text-sm">
           <span className="flex items-center gap-2"><CalendarClock className="text-primary h-4 w-4" />
             {politica.dias.length ? `Reembolsos são pagos no ${textoDias(politica.dias)} de cada mês${politica.corte ? ` (lançar até ${politica.corte} dia(s) antes)` : ""}.` : "Nenhum dia de pagamento definido: o reembolso vence na data da aprovação."}</span>
-          <Button size="sm" variant="outline" onClick={() => setPoliticaAberta(true)}><Settings className="mr-2 h-4 w-4" />Configurações</Button>
+          <Button size="sm" variant="outline" disabled={politica.carregando || politica.falhou} onClick={() => setPoliticaAberta(true)}><Settings className="mr-2 h-4 w-4" />Configurações</Button>
         </div>
       )}
       <DataTable
@@ -514,7 +514,10 @@ function PoliticaDialog({ atual, onClose }: { atual: ReturnType<typeof usePoliti
     let { error } = await gravar({ ...base, valor_km: km });
     if (error && /valor_km/i.test(error.message) && /column|schema cache/i.test(error.message)) {
       ({ error } = await gravar(base));
-      if (!error && km > 0) toast.warning("Valor do km não foi guardado: rode o script atendeai-reembolsos-lote-km.sql no SQL Editor.");
+      setSalvando(false);
+      if (error) return void toast.error(erroFinanceiro(error));
+      toast.error("Valor do km não foi guardado: rode o script atendeai-reembolsos-lote-km.sql no SQL Editor e salve novamente.");
+      return;
     }
     setSalvando(false);
     if (error) return void toast.error(/relation|does not exist|schema cache/i.test(error.message) ? "Rode o script atendeai-reembolsos-pagamento.sql no SQL Editor." : erroFinanceiro(error));
@@ -538,7 +541,7 @@ function PoliticaDialog({ atual, onClose }: { atual: ReturnType<typeof usePoliti
             <p className="text-muted-foreground text-xs">Despesa lançada depois do corte fica para o próximo dia de pagamento.</p></div>
           <div className="space-y-1"><Label>Valor do km rodado (R$)</Label>
             <Input inputMode="decimal" value={valorKm} onChange={(e) => setValorKm(e.target.value)} placeholder="Ex.: 1,20" />
-            <p className="text-muted-foreground text-xs">Usado nas linhas de quilometragem. Quem lança pode ajustar em cada linha.</p></div>
+            <p className="text-muted-foreground text-xs">Aplicado automaticamente às linhas de quilometragem. Não pode ser alterado no lançamento.</p></div>
           {lista.length > 0 && <p className="text-sm">Exemplo: lançado hoje, paga em <b>{formatDate(proximaDataPagamento(hojeISO(), lista, num(corte)))}</b>.</p>}
         </div>
         <DialogFooter>
