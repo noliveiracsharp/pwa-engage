@@ -25,3 +25,19 @@ describe("parcelas pontuais após nota integral pela Oferta", () => {
     expect(ids).toEqual(["i1", "i2"]);
   });
 });
+
+import { planoFiscalParcelas } from "./titulo-fiscal";
+describe("planoFiscalParcelas", () => {
+  it("valor integral em todas as parcelas e trava a partir da 2ª", () => {
+    const tits = [
+      { id: "p2", tipo: "receber", status: "aberto", categoria: "Implantação / Venda", vencimento: "2027-01-21", origem_id: "o", parceiro_id: "c" },
+      { id: "p1", tipo: "receber", status: "aberto", categoria: "Implantação / Venda", vencimento: "2026-12-21", origem_id: "o", parceiro_id: "c" },
+      { id: "m", tipo: "receber", status: "aberto", categoria: "Mensalidade de contrato", vencimento: "2026-12-10", origem_id: "o", parceiro_id: "c" },
+    ];
+    const r = planoFiscalParcelas(tits, [{ tipo: "nfe", valor: 463.44, parceiro_id: "c", orcamento_id: "o" }, { tipo: "nfse", valor: 1290.32, parceiro_id: "c", orcamento_id: "o" }]);
+    expect(r).toEqual([
+      { id: "p1", campos: { nfe_valor: 463.44, nfse_valor: 1290.32, nao_emitir_nf: false } },
+      { id: "p2", campos: { nfe_valor: 463.44, nfse_valor: 1290.32, nao_emitir_nf: true } },
+    ]);
+  });
+});
