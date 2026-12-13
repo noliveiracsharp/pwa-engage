@@ -8,6 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { confirmar } from "@/components/layout/DialogoGlobal";
 import { acaoLocacao } from "@/lib/cond-unidade";
 import { cn } from "@/lib/utils";
+import { FUNCOES_DIRETIVAS_UNIDADE } from "@/lib/cond-equipe";
 import { s, useCondRows } from "./cond-data";
 
 type Perms = { canUpdate: boolean };
@@ -36,7 +37,7 @@ export function PainelUnidade({ unidadeId, condominioId, ocupacao, perms, onOcup
   const nome = (uid: unknown) => pessoas.find((p) => p.usuario_id === s(uid))?.nome ?? "—";
   const ativos = vinculos.filter((v) => v["arquivado"] !== true);
   const guardados = vinculos.filter((v) => v["arquivado"] === true);
-  const titulares = ativos.filter((v) => ["proprietario", "inquilino"].includes(s(v["papel"])));
+  const titulares = ativos.filter((v) => ["proprietario", "inquilino"].includes(s(v["papel"])) || v["is_responsavel_financeiro"] === true || !!FUNCOES_DIRETIVAS_UNIDADE[s(v["funcao_condominio"])]);
   const financeiros = ativos.filter((v) => v["is_responsavel_financeiro"] === true);
   const veicAtivos = veiculos.filter((v) => v["status"] !== false && v["arquivado"] !== true).length;
   const lim = cfg[0]?.["limite_veiculos_ativos"];
@@ -114,7 +115,9 @@ export function PainelUnidade({ unidadeId, condominioId, ocupacao, perms, onOcup
             {titulares.map((v) => (
               <li key={s(v["id"])} className="flex flex-wrap items-center gap-2 text-sm">
                 <UserRound className="size-4 text-muted-foreground" /> <span className="font-medium">{nome(v["usuario_id"])}</span>
-                <Badge variant="secondary">{s(v["papel"]) === "inquilino" ? "Inquilino" : "Proprietário"}</Badge>
+                <Badge variant="secondary">{s(v["papel"]) === "inquilino" ? "Inquilino" : s(v["papel"]) === "proprietario" ? "Proprietário" : "Vinculado"}</Badge>
+                {FUNCOES_DIRETIVAS_UNIDADE[s(v["funcao_condominio"])] && <Badge variant="outline">{FUNCOES_DIRETIVAS_UNIDADE[s(v["funcao_condominio"])]?.label}</Badge>}
+                {v["sindico_delegado"] === true && (!v["sindico_ate"] || s(v["sindico_ate"]) >= new Date().toLocaleDateString("sv-SE")) && <Badge variant="outline">Síndico delegado</Badge>}
                 {v["is_residente"] === true && <Badge variant="outline">Reside</Badge>}
                 {v["is_responsavel_financeiro"] === true && <Badge variant="outline">Responsável financeiro</Badge>}
               </li>

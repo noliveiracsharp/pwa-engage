@@ -28,6 +28,7 @@ import { PessoaDialog, type Pessoa } from "./PessoaDialog";
 import { TransferenciaDialog } from "./TransferenciaDialog";
 import { AcaoIcone } from "./AcaoIcone";
 import { cn } from "@/lib/utils";
+import { FUNCOES_DIRETIVAS_UNIDADE } from "@/lib/cond-equipe";
 import { OCUPACOES, PAPEIS, TIPOS_UNIDADE, s, useCatalogo, useCondRows, useCondSalvar } from "./cond-data";
 
 type Perms = { canCreate: boolean; canUpdate: boolean; canDelete: boolean };
@@ -247,7 +248,21 @@ function Pessoas({ unidadeId, condominioId, perms, editarPessoa, lado, papeis, t
   const pessoa = (uid: string) => pessoas.find((p) => p.usuario_id === uid);
   const papelLabel = (p: string) => PAPEIS.find((x) => x.value === p)?.label ?? p;
   const recarregar = () => qc.invalidateQueries({ queryKey: ["cond", "cond_unidades_vinculos"] });
-  const vAtual = permsDe ? vinculos.find((x) => s(x["id"]) === s(permsDe["id"])) ?? permsDe : null;
+  const vAtual = permsDe;
+  const [salvandoPermissao, setSalvandoPermissao] = useState(false);
+  async function salvarPermissao(campo: string, valor: boolean) {
+    if (!vAtual || salvandoPermissao) return;
+    setSalvandoPermissao(true);
+    try {
+      const { data, error } = await rpc("cond_vinculo_permissao_salvar", { p_vinculo: s(vAtual["id"]), p_campo: campo, p_valor: valor });
+      if (error) throw new Error(error.message);
+      if (!data) throw new Error("A alteração não foi confirmada. O valor anterior foi mantido.");
+      setPermsDe(data as Row);
+      await recarregar();
+      toast.success("Permissão salva.");
+    } catch (e) { toast.error(e instanceof Error ? e.message : "Não foi possível salvar a permissão."); }
+    finally { setSalvandoPermissao(false); }
+  }
 
   async function acao(fn: string, args: Record<string, unknown>, ok: string) {
     setOcupado(true);
@@ -294,11 +309,12 @@ function Pessoas({ unidadeId, condominioId, perms, editarPessoa, lado, papeis, t
           <div key={s(v["id"])} className={cn("flex flex-wrap items-center gap-3 rounded-lg border p-3 transition hover:bg-muted/40", v["arquivado"] === true && "border-dashed opacity-60")}>
             <FotoCond rosto tamanho="sm" disabled value={p?.foto_url ?? ""} onChange={() => {}} alt={p?.nome ?? "Foto"} />
             <div className="min-w-0 flex-1">
-              <p className="flex flex-wrap items-center gap-1 font-medium">{p?.nome ?? "—"} <Badge variant="secondary">{papelLabel(s(v["papel"]))}</Badge>
+              <div className="flex flex-wrap items-center gap-1 font-medium">{p?.nome ?? "—"} <Badge variant="secondary">{papelLabel(s(v["papel"]))}</Badge>
+                {FUNCOES_DIRETIVAS_UNIDADE[s(v["funcao_condominio"])] && <Badge variant="outline">{FUNCOES_DIRETIVAS_UNIDADE[s(v["funcao_condominio"])]?.label}</Badge>}
                 <Badge variant={p?.tem_acesso ? "default" : "outline"}>{p?.tem_acesso ? "Acesso ativo" : "Sem acesso"}</Badge>
                 {(st === "inativo" || st === "bloqueado") && <Badge variant="destructive">{st === "inativo" ? "Inativo" : "Bloqueado"}</Badge>}
                 {v["controle_acesso"] === false && <Badge variant="outline">Fora da catraca</Badge>}
-                {v["arquivado"] === true && <Badge variant="outline">Guardado (locação)</Badge>}</p>
+                {v["arquivado"] === true && <Badge variant="outline">Guardado (locação)</Badge>}</div>
               <p className="truncate text-xs text-muted-foreground">{[p?.email, p?.celular, p?.cpf ? formatCpfCnpj(p.cpf) : "", s(v["parentesco"]) || s(v["prestador_funcao"])].filter(Boolean).join(" · ")}</p>
               {ativas.length > 0 && <p className="mt-1 text-xs text-muted-foreground">{ativas.map((x) => x.l).join(" · ")}</p>}
             </div>
@@ -326,14 +342,14 @@ function Pessoas({ unidadeId, condominioId, perms, editarPessoa, lado, papeis, t
         );
       })}
 
-      <Dialog open={!!vAtual} onOpenChange={(o) => !o && setPermsDe(null)}>
+      <Dialog open={!!vAtual} onOpenChange={(o) => !o && !salvandoPermissao && setPermsDe(null)}>
         <DialogContent className="max-w-md">
           <DialogHeader><DialogTitle>Permissões · {pessoa(s(vAtual?.["usuario_id"]))?.nome ?? ""}</DialogTitle></DialogHeader>
           <div className="space-y-3">
             {vAtual && PERMISSOES.map((x) => (
               <label key={x.k} className="flex items-center justify-between gap-2 rounded-md border p-2 text-sm">
                 {x.l}
-                <Switch disabled={!perms.canUpdate} checked={vAtual[x.k] === true} onCheckedChange={(c) => salvar.mutate({ id: s(vAtual["id"]), valores: { [x.k]: c } })} />
+                <Switch aria-label={x.l} disabled={!perms.canUpdate || salvandoPermissao} checked={vAtual[x.k] === true} onCheckedChange={(c) => void salvarPermissao(x.k, c)} />
               </label>
             ))}
             {vAtual && (() => {
@@ -342,12 +358,12 @@ function Pessoas({ unidadeId, condominioId, perms, editarPessoa, lado, papeis, t
               return (
                 <label className="flex items-center justify-between gap-2 rounded-md border p-2 text-sm">
                   <span>Recebe chamadas do interfone<span className="block text-xs text-muted-foreground">{prest ? "Entra no transbordo depois dos moradores." : "Desligue para não tocar para esta pessoa."}</span></span>
-                  <Switch disabled={!perms.canUpdate} checked={marcado} onCheckedChange={(c) => salvar.mutate({ id: s(vAtual["id"]), valores: { interfone_recebe: c } })} />
+                  <Switch aria-label="Recebe chamadas do interfone" disabled={!perms.canUpdate || salvandoPermissao} checked={marcado} onCheckedChange={(c) => void salvarPermissao("interfone_recebe", c)} />
                 </label>
               );
             })()}
           </div>
-          <DialogFooter><Button onClick={() => setPermsDe(null)}>Concluir</Button></DialogFooter>
+          <DialogFooter><Button disabled={salvandoPermissao} onClick={() => setPermsDe(null)}>Concluir</Button></DialogFooter>
         </DialogContent>
       </Dialog>
       {form && <PessoaDialog unidadeId={unidadeId} lado={lado} papeis={papeis} gestor={perms.canUpdate} pessoa={form.pessoa} vinculo={form.vinculo} onClose={() => setForm(null)} onSalvo={recarregar} />}

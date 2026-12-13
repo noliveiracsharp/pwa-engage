@@ -51,3 +51,29 @@ export function mensagemResponsaveis(d: { condominio: string; numero: string; ti
     `Relatório com fotos: ${d.link}`,
   ].filter(Boolean).join("\n");
 }
+
+export type DestinoManutencao = { nome: string; canal: "whatsapp" | "email"; destino: string };
+/** All active syndics, deputies and managers; deduplicate per channel, not per record. */
+export function canaisAviso(equipe: (Membro & { email?: unknown; status?: unknown; inicio?: unknown })[], hojeIso: string): DestinoManutencao[] {
+  const out: DestinoManutencao[] = [], vistos = new Set<string>();
+  for (const m of equipe) {
+    if (m.status === false || !CARGOS_AVISADOS.includes(String(m.cargo ?? "")) || (m.inicio && String(m.inicio).slice(0,10) > hojeIso) || (m.fim && String(m.fim).slice(0,10) < hojeIso)) continue;
+    let cel = String(m.celular ?? "").replace(/\D/g, "");
+    if (cel.length === 10 || cel.length === 11) cel = `55${cel}`;
+    const email = String(m.email ?? "").trim().toLowerCase();
+    const canais: { canal: "whatsapp" | "email"; destino: string }[] = [];
+    if (cel.length >= 12 && cel.length <= 15) canais.push({ canal: "whatsapp", destino: cel });
+    if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) canais.push({ canal: "email", destino: email });
+    for (const c of canais) if (!vistos.has(`${c.canal}:${c.destino}`)) { vistos.add(`${c.canal}:${c.destino}`); out.push({ nome: String(m.nome ?? ""), ...c }); }
+  }
+  return out;
+}
+/** A delivery failure never undoes completion and never stops another channel. No automatic retries. */
+export async function processarAvisosManutencao(destinos: DestinoManutencao[], enviar: (d: DestinoManutencao) => Promise<string | null>) {
+  const resultado = { whatsapp: 0, email: 0, falhas: 0 };
+  for (const d of destinos) {
+    try { if (await enviar(d)) resultado.falhas++; else resultado[d.canal]++; }
+    catch { resultado.falhas++; }
+  }
+  return resultado;
+}

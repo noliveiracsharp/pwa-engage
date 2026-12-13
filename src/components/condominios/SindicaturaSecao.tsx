@@ -47,14 +47,16 @@ export function SindicaturaSecao({ condominioId, podeEditar }: { condominioId: s
 
   const unidadeSel = v["modalidade"] === "morador" ? v["cond_unidade_id"] ?? "" : "";
   const { data: vincUnidade = [] } = useCondRows("cond_unidades_vinculos", "cond_unidade_id", unidadeSel || undefined);
-  const idsPessoas = vincUnidade.map((x) => s(x["usuario_id"])).filter(Boolean);
+  const ativosUnidade = vincUnidade.filter((x) => x["arquivado"] !== true && x["status"] !== false && s(x["status_conexao"]) !== "bloqueado");
+  const idsPessoas = ativosUnidade.map((x) => s(x["usuario_id"])).filter(Boolean);
   const { data: pessoas = [] } = useQuery({
     queryKey: ["cond", "sindicatura-pessoas", idsPessoas.join(",")],
     enabled: idsPessoas.length > 0,
     queryFn: async () => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const { data } = await (supabase as any).from("usuarios").select("id,nome,email,celular").in("id", idsPessoas);
-      return (data ?? []) as Record<string, unknown>[];
+      const { data, error } = await (supabase as any).rpc("cond_unidade_pessoas", { p_unidade: unidadeSel });
+      if (error) throw new Error(error.message);
+      return ((data ?? []) as Record<string, unknown>[]).filter((p) => idsPessoas.includes(s(p["usuario_id"]))).map((p): Record<string, unknown> => ({ ...p, id: p["usuario_id"] }));
     },
   });
   const moradorOpts = useMemo(() => alfa(pessoas.map((p) => {
@@ -81,25 +83,15 @@ export function SindicaturaSecao({ condominioId, podeEditar }: { condominioId: s
     const erro = validarSindicatura(v);
     if (erro) { toast.error(erro); return; }
     setSalvando(true);
-    const valores: Record<string, string | null> = { condominio_id: condominioId, updated_at: new Date().toISOString() };
-    for (const c of CAMPOS) valores[c] = v[c]?.trim() || null;
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const { data, error: e } = await (supabase as any).from("cond_sindicatura").upsert(valores, { onConflict: "condominio_id" }).select("id");
-    setSalvando(false);
-    if (e) { toast.error(/alerta_dias/i.test(e.message) ? "Rode o script atendeai-condominios-diretoria-mandato.sql no banco." : /relation|schema cache/i.test(e.message) ? "Rode o script atendeai-condominios-sindicatura.sql no banco." : e.message); return; }
-    if (!data?.length) { toast.error("Nada foi gravado: seu perfil não tem permissão para alterar este condomínio."); return; }
-    // Mantém o cargo do cadastro do morador igual ao mandato.
-    if (v["modalidade"] === "morador" && v["usuario_id"]) {
+    try {
+      const valores = Object.fromEntries(CAMPOS.map((c) => [c, v[c]?.trim() || null]));
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const db = supabase as any;
-      const ids = unidades.map((u) => s(u["id"]));
-      await db.from("cond_unidades_vinculos").update({ funcao_condominio: "condomino" }).in("cond_unidade_id", ids).eq("funcao_condominio", "sindico").neq("usuario_id", v["usuario_id"]);
-      await db.from("cond_unidades_vinculos").update({ funcao_condominio: "sindico" }).eq("cond_unidade_id", v["cond_unidade_id"]).eq("usuario_id", v["usuario_id"]);
-      void qc.invalidateQueries({ queryKey: ["cond", "cond_unidades_vinculos"] });
-      void qc.invalidateQueries({ queryKey: ["ambientes"] });
-    }
-    toast.success("Síndico do condomínio salvo.");
-    void qc.invalidateQueries({ queryKey: ["cond", "cond_sindicatura"] });
+      const { error: e } = await (supabase as any).rpc("cond_sindicatura_salvar_mandato", { p_condominio: condominioId, p_valores: valores });
+      if (e) throw new Error(/PGRST202|42883/.test(e.code ?? "") ? "Execute o script de gestão unificada dos condomínios antes de salvar." : e.message);
+      await Promise.all([qc.invalidateQueries({ queryKey: ["cond", "cond_unidades_vinculos"] }), qc.invalidateQueries({ queryKey: ["cond", "cond_sindicatura"] }), qc.invalidateQueries({ queryKey: ["ambientes"] })]);
+      toast.success("Mandato salvo. Os demais síndicos foram preservados.");
+    } catch (e) { toast.error(e instanceof Error ? e.message : "Não foi possível salvar o mandato."); }
+    finally { setSalvando(false); }
   }
 
   const tabelaFaltando = error && /relation|schema cache/i.test(String((error as { message?: string }).message));
@@ -114,6 +106,7 @@ export function SindicaturaSecao({ condominioId, podeEditar }: { condominioId: s
       {tabelaFaltando && <p className="text-sm text-destructive">Rode o script atendeai-condominios-sindicatura.sql no banco para habilitar esta seção.</p>}
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="min-w-0 sm:col-span-2">
+          <p className="mb-3 text-xs text-muted-foreground">Este é o mandato de referência. Os demais síndicos indicados nas unidades aparecem no corpo diretivo abaixo e não são retirados ao salvar.</p>
           <Label className="mb-1.5 block">Modalidade do síndico</Label>
           <SearchSelect value={v["modalidade"] ?? ""} disabled={!podeEditar} placeholder="Selecione" options={alfa([...MODALIDADES_SINDICO])} onChange={(x) => set("modalidade", x)} />
         </div>

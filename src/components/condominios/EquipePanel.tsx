@@ -1,3 +1,4 @@
+import { useDiretoria } from "./diretoria-data";
 import { useMemo, useState } from "react";
 import { Crown, Pencil, Plus, Trash2, Users } from "lucide-react";
 import { toast } from "sonner";
@@ -73,29 +74,8 @@ function EquipeOperacional({ condominioId, blocos, unidades, perms, publico = fa
   const nomeEmpresa = (id: string) => empresaOpts.find((o) => o.value === id)?.label;
 
   // Diretoria definida no cadastro da pessoa dentro da unidade (Status & função).
-  const unidadeIds = useMemo(() => unidades.map((u) => s(u["id"])).filter(Boolean), [unidades]);
-  const { data: daUnidade = [] } = useQuery({
-    queryKey: ["cond", "cond_unidades_vinculos", "diretoria", condominioId, unidadeIds.join(",")],
-    enabled: !publico && unidadeIds.length > 0,
-    queryFn: async (): Promise<Row[]> => {
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      const db = supabase as any;
-      const { data: vs, error } = await db.from("cond_unidades_vinculos").select("id,cond_unidade_id,usuario_id,funcao_condominio,status_conexao")
-        .in("cond_unidade_id", unidadeIds).in("funcao_condominio", Object.keys(FUNCOES_DIRETIVAS_UNIDADE));
-      if (error || !vs?.length) return [];
-      const unicos = [...new Set(vs.map((v: Row) => s(v["cond_unidade_id"])))] as string[];
-      const pessoas = new Map<string, Row>();
-      await Promise.all(unicos.map(async (u) => {
-        const { data } = await db.rpc("cond_unidade_pessoas", { p_unidade: u });
-        for (const p of (data ?? []) as Row[]) pessoas.set(s(p["usuario_id"]), p);
-      }));
-      return vs.map((v: Row) => {
-        const p = pessoas.get(s(v["usuario_id"]));
-        return { id: `u-${s(v["id"])}`, origem: "unidade", nome: s(p?.["nome"]) || "—", celular: s(p?.["celular"]), email: s(p?.["email"]),
-          funcao: s(v["funcao_condominio"]), cond_unidade_id: s(v["cond_unidade_id"]), vinculo: "morador", status: s(v["status_conexao"]) !== "bloqueado" };
-      });
-    },
-  });
+  const { data: daUnidadeTodas = [], error: erroDiretoria } = useDiretoria(condominioId, !publico);
+  const daUnidade = daUnidadeTodas.filter((r) => r["origem"] !== "equipe");
 
   const ordem = (r: Row) => r["origem"] === "unidade" ? FUNCOES_DIRETIVAS_UNIDADE[s(r["funcao"])]?.ordem ?? 9 : CARGOS.findIndex((c) => c.value === s(r["cargo"]));
   const daUnidadeFinal = publico ? publica.filter((r) => r["origem"] === "unidade") : daUnidade;
@@ -129,13 +109,13 @@ function EquipeOperacional({ condominioId, blocos, unidades, perms, publico = fa
             return (
               <li key={s(r["id"])} className="flex flex-wrap items-center gap-3 py-2">
                 <div className="min-w-0 flex-1">
-                  <p className="flex flex-wrap items-center gap-2 font-medium">{s(r["nome"])} <Badge variant="secondary">{r["origem"] === "unidade" ? FUNCOES_DIRETIVAS_UNIDADE[s(r["funcao"])]?.label : rotuloCargo(s(r["cargo"]))}</Badge>{r["origem"] === "unidade" && <Badge variant="outline">Definido na unidade</Badge>}{!ok && <Badge variant="outline">Fora de vigência</Badge>}</p>
+                  <div className="flex flex-wrap items-center gap-2 font-medium">{s(r["nome"])} <Badge variant="secondary">{r["origem"] === "unidade" ? FUNCOES_DIRETIVAS_UNIDADE[s(r["funcao"])]?.label : rotuloCargo(s(r["cargo"]))}</Badge>{r["origem"] === "unidade" && <Badge variant="outline">Definido na unidade</Badge>}{!ok && <Badge variant="outline">Fora de vigência</Badge>}</div>
                   <p className="truncate text-xs text-muted-foreground">
                     {[VINCULOS.find((v) => v.value === s(r["vinculo"]))?.label, empresaDoMembro(r), s(r["turno"]), s(r["celular"])].filter(Boolean).join(" · ")}
                   </p>
                 </div>
-                {r["origem"] !== "unidade" && perms.canUpdate && <Button size="icon" variant="ghost" aria-label="Editar" onClick={() => setEdit(r)}><Pencil className="size-4" /></Button>}
-                {r["origem"] !== "unidade" && perms.canDelete && <Button size="icon" variant="ghost" className="text-destructive" aria-label="Remover" onClick={() => excluir(r)}><Trash2 className="size-4" /></Button>}
+                {r["origem"] === "equipe" && perms.canUpdate && <Button size="icon" variant="ghost" aria-label="Editar" onClick={() => setEdit(r)}><Pencil className="size-4" /></Button>}
+                {r["origem"] === "equipe" && perms.canDelete && <Button size="icon" variant="ghost" className="text-destructive" aria-label="Remover" onClick={() => excluir(r)}><Trash2 className="size-4" /></Button>}
               </li>
             );
           })}
@@ -151,6 +131,7 @@ function EquipeOperacional({ condominioId, blocos, unidades, perms, publico = fa
         {perms.canCreate && <Button size="sm" onClick={() => setEdit({})}><Plus className="size-4" /> Adicionar</Button>}
       </div>
       {avisoPublico}
+      {erroDiretoria && <p role="alert" className="text-sm text-destructive">Não foi possível consultar a diretoria: {erroDiretoria.message}</p>}
       {isLoading ? <p className="text-sm text-muted-foreground">Carregando…</p> : (
         <div className="grid gap-4 lg:grid-cols-2">
           <Lista titulo="Corpo diretivo" itens={diretoria} icon={Crown} />

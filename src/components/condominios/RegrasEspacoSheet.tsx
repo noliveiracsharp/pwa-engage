@@ -1,3 +1,4 @@
+import { buscarDiretoria } from "./diretoria-data";
 import { useMemo, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useQueryClient } from "@tanstack/react-query";
@@ -388,26 +389,12 @@ function AprovadoresDialog({ condominioId, valor, onClose, onAplicar }: { condom
     queryFn: async (): Promise<Row[]> => {
       const out = new Map<string, Row>();
       const add = (r: Row) => { if (!out.has(s(r["chave"]))) out.set(s(r["chave"]), r); };
-      const { data: eq } = await db().from("cond_equipe").select("id,usuario_id,nome,email,cargo,vinculo,status").eq("condominio_id", condominioId);
-      for (const e of (eq ?? []) as Row[]) {
-        if (e["status"] === false) continue;
-        const cargo = s(e["cargo"]).replace(/_/g, " ");
-        if (!/sindic|conselh|gerente|administr|diretor|presidente/i.test(cargo + " " + s(e["vinculo"]))) continue;
-        add({ chave: e["usuario_id"] ? `u:${s(e["usuario_id"])}` : `e:${s(e["id"])}`, usuario_id: e["usuario_id"] ?? null, equipe_id: e["id"], nome: s(e["nome"]), email: s(e["email"]), perfil: cargo.charAt(0).toUpperCase() + cargo.slice(1) });
-      }
-      const { data: us } = await db().from("cond_unidades").select("id").eq("condominio_id", condominioId);
-      const ids = ((us ?? []) as Row[]).map((u) => s(u["id"]));
-      if (ids.length) {
-        const { data: vs } = await db().from("cond_unidades_vinculos").select("cond_unidade_id,usuario_id,funcao_condominio").in("cond_unidade_id", ids).in("funcao_condominio", Object.keys(ROTULO_FUNCAO));
-        const pessoasU = new Map<string, Row>();
-        await Promise.all([...new Set(((vs ?? []) as Row[]).map((x) => s(x["cond_unidade_id"])))].map(async (u) => {
-          const { data } = await db().rpc("cond_unidade_pessoas", { p_unidade: u });
-          for (const q of (data ?? []) as Row[]) pessoasU.set(s(q["usuario_id"]), q);
-        }));
-        for (const x of (vs ?? []) as Row[]) {
-          const p = pessoasU.get(s(x["usuario_id"]));
-          add({ chave: `u:${s(x["usuario_id"])}`, usuario_id: x["usuario_id"], nome: s(p?.["nome"]) || s(p?.["email"]) || "Sem nome", email: s(p?.["email"]), perfil: ROTULO_FUNCAO[s(x["funcao_condominio"])] ?? s(x["funcao_condominio"]) });
-        }
+      for (const membro of await buscarDiretoria(condominioId)) {
+        if (membro["status"] === false) continue;
+        if (membro["origem"] === "equipe" && !/sindic|conselh|gerente|administr|diretor|presidente/i.test(`${s(membro["cargo"])} ${s(membro["vinculo"])}`)) continue;
+        add({ chave: membro["usuario_id"] ? `u:${s(membro["usuario_id"])}` : `e:${s(membro["id"])}`,
+          usuario_id: membro["usuario_id"] ?? null, equipe_id: membro["equipe_id"], nome: membro["nome"], email: membro["email"],
+          perfil: ROTULO_FUNCAO[s(membro["funcao"])] ?? s(membro["cargo"]) });
       }
       const { data: c } = await db().from("empresas").select("administradora_id").eq("id", condominioId).maybeSingle();
       const adm = s((c as Row | null)?.["administradora_id"]);

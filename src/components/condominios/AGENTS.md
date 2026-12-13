@@ -3,3 +3,7 @@
 - Preserve existing ballots and legacy desk-only proxies; revocation removes future representation, not audit history, and owners must retain a read/revoke path after delegating.
 - Proxy documents use the dedicated private assembleias-procuracoes bucket; authorized legacy documents retain cond-documentos paths so existing files remain readable.
 - Dates use a bounded scheduling-only CampoData mode, so assembly validation never restricts historical dates elsewhere.
+
+- Unified board contacts use cond_diretoria_listar + diretoria-data.ts across maintenance, board, tickets and space rules; mandate saving is atomic and never clears other syndics.
+- Unit permission switches use cond_vinculo_permissao_salvar and the returned saved row; responsibility is per link and never grants financial management access.
+- Condo maintenance completion uses cond_manutencao_concluir to claim completion once; notification failures are separate, with channel deduplication and no uncertain-send retries, and mail reuses cobranca-regua cond_aviso_email.

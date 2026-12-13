@@ -18,9 +18,10 @@ import {
   FREQUENCIAS, MODELOS_PADRAO, PRIORIDADES, STATUS, TIPOS, checklistDoModelo, enviarWhatsappEmpresa, linkAtivo, linkOs, meta,
   prazoSla, preventivasAGerar, proximoNumeroOs, resumoChecklist, type ItemChecklist,
 } from "@/lib/manutencoes";
-import { SITUACAO_PLANO, STATUS_PATRIMONIO, destinatariosAviso, mensagemResponsaveis, situacaoPlano } from "@/lib/cond-manutencoes";
+import { SITUACAO_PLANO, STATUS_PATRIMONIO, canaisAviso, processarAvisosManutencao, mensagemResponsaveis, situacaoPlano } from "@/lib/cond-manutencoes";
 import type { Row } from "@/lib/row";
 import { cn } from "@/lib/utils";
+import { buscarDiretoria } from "./diretoria-data";
 import { AcaoIcone } from "./AcaoIcone";
 import { CampoData } from "./CampoData";
 import { s, useCondRows } from "./cond-data";
@@ -317,11 +318,16 @@ function OsSheet({ condominioId, nomeCondominio, perms, ativos, modelos, invalid
     };
     if (novo) {
       const numero = await proximoNumeroOs(condominioId);
-      const { data, error } = await db.from("manutencao_os").insert({ ...payload, numero, status: "agendada", empresa_id: condominioId, condominio_id: condominioId, prazo_sla: prazoSla(new Date(), v.prioridade).toISOString() }).select("*").single();
+      const { data, error } = await db.from("manutencao_os").insert({ ...payload, numero, status: "agendada", empresa_id: condominioId, condominio_id: condominioId, prazo_sla: prazoSla(new Date(), v.prioridade).toISOString() }).select("id,numero,status,token,tipo,equipamento,descricao,concluido_em").single();
       if (error) throw error;
       return data as Row;
     }
-    const { data, error } = await db.from("manutencao_os").update(payload).eq("id", registro["id"]).select("*").single();
+    if (extra["status"] === "concluida") {
+      const { data, error } = await db.rpc("cond_manutencao_concluir", { p_os: registro["id"], p_valores: payload });
+      if (error) throw error;
+      return data as Row;
+    }
+    const { data, error } = await db.from("manutencao_os").update(payload).eq("id", registro["id"]).select("id,numero,status,token,tipo,equipamento,descricao,concluido_em").single();
     if (error) throw error;
     return data as Row;
   };
@@ -336,19 +342,29 @@ function OsSheet({ condominioId, nomeCondominio, perms, ativos, modelos, invalid
 
   const concluir = async () => {
     if (r.total && r.respondidos < r.total) return void toast.error(`Responda todos os itens do checklist (${r.respondidos}/${r.total}).`);
-    if (!(await confirmar({ title: "Concluir manutenção", description: "Concluir e avisar síndico, subsíndico e gerente predial pelo WhatsApp?" }))) return;
+    if (!(await confirmar({ title: "Concluir manutenção", description: "Concluir e avisar os síndicos, subsíndicos e gerentes vigentes pelos canais disponíveis (WhatsApp e e-mail)?", confirmText: "Concluir" }))) return;
     setSalvando(true);
     try {
       const salvo = await gravar({ status: "concluida", concluido_em: new Date().toISOString() });
-      const { data: equipe } = await db.from("cond_equipe").select("nome,cargo,celular,fim").eq("condominio_id", condominioId);
-      const dest = destinatariosAviso((equipe ?? []) as Row[], hoje());
-      const texto = mensagemResponsaveis({ condominio: nomeCondominio, numero: s(salvo["numero"]), tipo: meta(TIPOS, salvo["tipo"]).label.toLowerCase(), titulo: s(salvo["equipamento"]) || s(salvo["descricao"]), quando: dh(salvo["concluido_em"]), total: r.total, naoConformes: r.naoConformes, link: linkOs(salvo["token"]) });
-      let ok = 0; let motivo = "";
-      for (const d of dest) { const m = await enviarWhatsappEmpresa(condominioId, d.celular, texto); if (m) motivo = m; else ok++; }
-      invalidar(); onClose();
-      if (!dest.length) toast.warning("Concluída. Nenhum síndico ou gerente com celular em Equipe & Diretoria para avisar.");
-      else if (ok) toast.success(`Concluída. ${ok} responsável(is) avisado(s) pelo WhatsApp.`);
-      else toast.warning(`Concluída, mas o aviso não foi enviado: ${motivo}`);
+      invalidar();
+      try {
+        const dest = canaisAviso(await buscarDiretoria(condominioId), hoje());
+        const texto = mensagemResponsaveis({ condominio: nomeCondominio, numero: s(salvo["numero"]), tipo: meta(TIPOS, salvo["tipo"]).label.toLowerCase(), titulo: s(salvo["equipamento"]) || s(salvo["descricao"]), quando: dh(salvo["concluido_em"]), total: r.total, naoConformes: r.naoConformes, link: linkOs(salvo["token"]) });
+        const resultado = await processarAvisosManutencao(dest, async (d) => {
+          if (d.canal === "whatsapp") return enviarWhatsappEmpresa(condominioId, d.destino, texto);
+          // Reuse the exact condominium e-mail engine and its branded Offer template.
+          const { data, error } = await supabase.functions.invoke("cobranca-regua", { body: {
+            acao: "cond_aviso_email", condominio_id: condominioId, para: d.destino, nome: d.nome,
+            titulo: `Manutenção ${s(salvo["numero"])} concluída`, tipo_label: "Manutenção",
+            mensagem: texto.split("\n").map((l) => `<p>${l.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;")}</p>`).join(""),
+          } });
+          return error ? error.message : (data as Row | null)?.["erro"] ? s((data as Row)["erro"]) : (data as Row | null)?.["ok"] === true ? null : "Envio não confirmado.";
+        });
+        if (!dest.length) toast.warning("Manutenção concluída. Nenhum responsável vigente com WhatsApp ou e-mail válido cadastrado.");
+        else if (resultado.falhas) toast.warning(`Manutenção concluída. Envios confirmados: ${resultado.whatsapp} WhatsApp e ${resultado.email} e-mail. ${resultado.falhas} envio(s) falharam ou não foram confirmados.`);
+        else toast.success(`Manutenção concluída. Envios confirmados: ${resultado.whatsapp} WhatsApp e ${resultado.email} e-mail.`);
+      } catch (e) { toast.warning(`Manutenção concluída, mas não foi possível consultar ou avisar os responsáveis: ${e instanceof Error ? e.message : "Tente verificar os contatos da diretoria."}`); }
+      onClose();
     } catch (err) { toast.error((err as Error).message); } finally { setSalvando(false); }
   };
 

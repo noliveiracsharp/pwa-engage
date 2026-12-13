@@ -10,11 +10,11 @@ import { supabase } from "@/integrations/supabase/client";
 import type { Row } from "@/lib/row";
 import { FUNCOES_DIRETIVAS_UNIDADE } from "@/lib/cond-equipe";
 import { AcaoIcone } from "./AcaoIcone";
+import { useDiretoria } from "./diretoria-data";
 import { s, useCondRows } from "./cond-data";
 
 // Síndico é definido na Sindicatura acima; aqui fica o restante do corpo diretivo.
-const FUNCOES = ["subsindico", "conselheiro_consultivo", "conselheiro_fiscal"] as const;
-const UNICAS = new Set(["subsindico"]);
+const FUNCOES = ["sindico", "subsindico", "gerente_predial", "conselheiro_consultivo", "conselheiro_fiscal"] as const;
 const alfa = <T extends { label: string }>(l: T[]) => [...l].sort((a, b) => a.label.localeCompare(b.label, "pt-BR"));
 
 /**
@@ -34,23 +34,8 @@ export function DiretoriaSecao({ condominioId, podeEditar }: { condominioId: str
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const db = supabase as any;
 
-  const { data: membros = [] } = useQuery({
-    queryKey: ["cond", "cond_unidades_vinculos", "diretoria-gestao", condominioId, unidadeIds.join(",")],
-    enabled: unidadeIds.length > 0,
-    queryFn: async (): Promise<Row[]> => {
-      const { data: vs } = await db.from("cond_unidades_vinculos").select("id,cond_unidade_id,usuario_id,funcao_condominio").in("cond_unidade_id", unidadeIds).in("funcao_condominio", [...FUNCOES]);
-      if (!vs?.length) return [];
-      const pessoas = new Map<string, Row>();
-      await Promise.all([...new Set(vs.map((v: Row) => s(v["cond_unidade_id"])))].map(async (u) => {
-        const { data } = await db.rpc("cond_unidade_pessoas", { p_unidade: u });
-        for (const p of (data ?? []) as Row[]) pessoas.set(s(p["usuario_id"]), p);
-      }));
-      return vs.map((v: Row) => {
-        const p = pessoas.get(s(v["usuario_id"]));
-        return { ...v, nome: s(p?.["nome"]) || s(p?.["email"]) || "—" };
-      });
-    },
-  });
+  const { data: gestao = [], error: erroGestao, isLoading } = useDiretoria(condominioId);
+  const membros = gestao.filter((r) => r["origem"] !== "equipe");
 
   const [funcao, setFuncao] = useState("");
   const [unidade, setUnidade] = useState("");
@@ -74,14 +59,8 @@ export function DiretoriaSecao({ condominioId, podeEditar }: { condominioId: str
 
   async function indicar() {
     if (!funcao || !unidade || !pessoa) { toast.error("Escolha a função, a unidade e o morador."); return; }
-    const vi = vincUnidade.find((x) => s(x["usuario_id"]) === pessoa);
-    if (s(vi?.["funcao_condominio"]) === "sindico") { toast.error("Este morador é o síndico. Troque o síndico na Sindicatura antes."); return; }
-    if (UNICAS.has(funcao)) {
-      await db.from("cond_unidades_vinculos").update({ funcao_condominio: "condomino" }).in("cond_unidade_id", unidadeIds).eq("funcao_condominio", funcao);
-    }
-    const { data, error } = await db.from("cond_unidades_vinculos").update({ funcao_condominio: funcao }).eq("cond_unidade_id", unidade).eq("usuario_id", pessoa).select("id");
+    const { error } = await db.rpc("cond_diretoria_indicar", { p_unidade: unidade, p_usuario: pessoa, p_funcao: funcao });
     if (error) { toast.error(error.message); return; }
-    if (!data?.length) { toast.error("Nada foi gravado: seu perfil não tem permissão para alterar esta unidade."); return; }
     toast.success("Função gravada também no cadastro da unidade.");
     setFuncao(""); setUnidade(""); setPessoa("");
     recarregar();
@@ -89,7 +68,7 @@ export function DiretoriaSecao({ condominioId, podeEditar }: { condominioId: str
 
   async function remover(m: Row) {
     if (!(await confirmar({ title: `Retirar ${s(m["nome"])} do corpo diretivo?`, description: "A pessoa continua na unidade, apenas como condômina.", destructive: true, confirmText: "Retirar" }))) return;
-    const { error } = await db.from("cond_unidades_vinculos").update({ funcao_condominio: "condomino" }).eq("id", s(m["id"]));
+    const { error } = await db.rpc("cond_diretoria_indicar", { p_unidade: m["cond_unidade_id"], p_usuario: m["usuario_id"], p_funcao: "condomino" });
     if (error) { toast.error(error.message); return; }
     toast.success("Removido do corpo diretivo.");
     recarregar();
@@ -100,18 +79,21 @@ export function DiretoriaSecao({ condominioId, podeEditar }: { condominioId: str
   return (
     <section className="space-y-4 rounded-lg border bg-card p-4">
       <div>
-        <h2 className="flex items-center gap-2 font-semibold"><Users className="size-4 text-primary" /> Corpo diretivo</h2>
-        <p className="text-xs text-muted-foreground">Subsíndico e conselhos indicados aqui ficam gravados na ficha da unidade (e vice-versa). Sem cadastro duplicado.</p>
+        <h2 className="flex items-center gap-2 font-semibold"><Users className="size-4 text-primary" /> Síndicos e corpo diretivo</h2>
+        <p className="text-xs text-muted-foreground">Todos os síndicos e demais membros indicados nas unidades aparecem aqui. O mandato de referência não substitui essa lista.</p>
       </div>
-      {ordenados.length === 0 ? <p className="text-sm text-muted-foreground">Ninguém indicado ainda.</p> : (
+      {erroGestao && <p role="alert" className="text-sm text-destructive">{erroGestao.message}</p>}
+      {isLoading ? <p>Carregando diretoria…</p> : ordenados.length === 0 ? <p className="text-sm text-muted-foreground">Ninguém indicado ainda.</p> : (
         <ul className="divide-y rounded-md border">
           {ordenados.map((m) => (
             <li key={s(m["id"])} className="flex items-center gap-3 px-3 py-2 text-sm">
               <div className="min-w-0 flex-1">
                 <p className="truncate font-medium">{s(m["nome"])}</p>
-                <p className="truncate text-xs text-muted-foreground">{FUNCOES_DIRETIVAS_UNIDADE[s(m["funcao_condominio"])]?.label} · {rotuloUnidade(s(m["cond_unidade_id"]))}</p>
+                <p className="truncate text-xs text-muted-foreground">{FUNCOES_DIRETIVAS_UNIDADE[s(m["funcao_condominio"])]?.label} · {s(m["unidade_label"]) || "Síndico profissional"}{m["status"] === false ? " · Inativo ou fora da vigência" : ""}
+                  {m["mandato"] === true || m["origem"] === "sindicatura" ? ` · Mandato de referência${m["mandato_vigente"] === false ? " fora da vigência" : ""}` : ""}</p>
+              <p className="text-xs text-muted-foreground">{[m["email"], m["celular"]].filter(Boolean).join(" · ") || "Sem contato cadastrado"}</p>
               </div>
-              {podeEditar && <AcaoIcone titulo="Retirar do corpo diretivo" destrutivo onClick={() => remover(m)}><Trash2 className="size-4" /></AcaoIcone>}
+              {podeEditar && !!m["vinculo_id"] && m["mandato"] !== true && <AcaoIcone titulo="Retirar do corpo diretivo" destrutivo onClick={() => remover(m)}><Trash2 className="size-4" /></AcaoIcone>}
             </li>
           ))}
         </ul>

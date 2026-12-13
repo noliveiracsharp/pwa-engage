@@ -1,3 +1,4 @@
+import { buscarDiretoria } from "./diretoria-data";
 import { ehDiretoria, FUNCOES_DIRETIVAS_UNIDADE, podeResponderAtendimento, rotuloCargo } from "@/lib/cond-equipe";
 import { useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -550,21 +551,11 @@ function Assuntos({ condominioId, assuntos, canEdit }: { condominioId: string; a
         const { data: e } = await db.from("empresas").select("titulo,nome").eq("id", empId).maybeSingle();
         admNome = s((e as Row | null)?.["titulo"]) || s((e as Row | null)?.["nome"]) || admNome;
       }
-      const { data: us } = await db.from("cond_unidades").select("id,numero,cond_bloco_id").eq("condominio_id", condominioId);
-      const ids = ((us ?? []) as Row[]).map((u) => s(u["id"]));
-      if (ids.length) {
-        const { data: vs } = await db.from("cond_unidades_vinculos").select("cond_unidade_id,usuario_id,funcao_condominio").in("cond_unidade_id", ids).in("funcao_condominio", Object.keys(FUNCOES_DIRETIVAS_UNIDADE));
-        const uids = [...new Set(((vs ?? []) as Row[]).map((v) => s(v["usuario_id"])))];
-        const { data: ps } = uids.length ? await db.from("usuarios").select("id,nome,email,celular").in("id", uids) : { data: [] };
-        for (const v of (vs ?? []) as Row[]) {
-          const pz = ((ps ?? []) as Row[]).find((x) => s(x["id"]) === s(v["usuario_id"]));
-          if (!pz) continue;
-          const f = s(v["funcao_condominio"]);
-          const un = ((us ?? []) as Row[]).find((u) => s(u["id"]) === s(v["cond_unidade_id"]));
-          out.push({ chave: `u:${s(v["usuario_id"])}`, usuario_id: v["usuario_id"], nome: s(pz["nome"]) || s(pz["email"]), email: pz["email"], celular: pz["celular"], cond_unidade_id: v["cond_unidade_id"],
-            cargo: f === "sindico" ? "sindico_morador" : f === "subsindico" ? "subsindico" : "conselheiro", vinculo: "morador",
-            rotulo: `${FUNCOES_DIRETIVAS_UNIDADE[f]?.label ?? f}${un ? ` (unidade ${s(un["numero"])})` : ""}` });
-        }
+      for (const membro of await buscarDiretoria(condominioId)) {
+        if (membro["status"] === false || membro["origem"] === "equipe") continue;
+        const f = s(membro["funcao"]);
+        out.push({ ...membro, chave: membro["usuario_id"] ? `u:${s(membro["usuario_id"])}` : `s:${s(membro["id"])}`,
+          cargo: membro["cargo"], rotulo: `${FUNCOES_DIRETIVAS_UNIDADE[f]?.label ?? f}${membro["unidade_label"] ? ` (${s(membro["unidade_label"])})` : ""}` });
       }
       if (empId) {
         const { data: adm } = await db.from("usuarios").select("id,nome,email,celular,cargo,status").eq("empresa_id", empId);

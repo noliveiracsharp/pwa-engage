@@ -1,5 +1,12 @@
 # Roadmap
 
+## Condomínios — gestão e avisos integrados
+- [x] Unificar leitura de diretoria/contatos e salvar mandato sem retirar outros síndicos.
+- [x] Exibir funções nas unidades e confirmar permissões salvas sem sobrescrever valores financeiros.
+- [x] Avisar conclusão por WhatsApp/e-mail com deduplicação e falhas separadas da OS.
+- [x] 64 testes passaram; SQL reaplicável e isolamento testados. Telas reais com dados simulados: cargos, financeiro salvo/falha, dois síndicos em desktop/celular e conclusão com e-mail apesar de WhatsApp indisponível. Script entregue.
+- [ ] Aplicar script e validar contatos reais — depende do usuário no banco próprio.
+
 ## Assembleias — testes e procurações híbridas
 - [x] Corrigir datas, antecedência, telão, tooltip, persistência do idioma e carregamento de acesso; ações principais traduzidas.
 - [x] Integrar credenciamento antecipado e pela mesa, aprovação/revogação e votação por unidade; preservar votos e procurações legadas da mesa.
