@@ -89,27 +89,25 @@ function CoberturaPage() {
 
   return (
     <div className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-3 print:hidden">
+      <div className="print:hidden">
+        <h1 className="text-2xl font-bold text-foreground">Cobertura da Recorrência</h1>
+        <p className="text-sm text-muted-foreground">A receita recorrente paga sozinha a folha e as despesas do mês?</p>
+      </div>
+      <div className="flex flex-wrap items-end gap-2 print:hidden">
+        <PeriodoNavegavel label="Período" value={per} onChange={setPer} />
         <div>
-          <h1 className="text-2xl font-bold text-foreground">Cobertura da Recorrência</h1>
-          <p className="text-sm text-muted-foreground">A receita recorrente paga sozinha a folha e as despesas do mês?</p>
+          <Label htmlFor="cob-regime" className="text-xs">Visão</Label>
+          <select id="cob-regime" className="h-9 rounded-md border border-input bg-background px-2 text-sm" value={regime} onChange={(e) => setRegime(e.target.value as typeof regime)}>
+            <option value="previsto">Previsto (vencimento)</option>
+            <option value="misto">Previsto e realizado</option>
+            <option value="realizado">Realizado (pagamento)</option>
+          </select>
         </div>
-        <div className="flex flex-wrap items-end gap-2">
-          <PeriodoNavegavel label="Período" value={per} onChange={setPer} />
-          <div>
-            <Label htmlFor="cob-regime" className="text-xs">Visão</Label>
-            <select id="cob-regime" className="h-9 rounded-md border border-input bg-background px-2 text-sm" value={regime} onChange={(e) => setRegime(e.target.value as typeof regime)}>
-              <option value="previsto">Previsto (vencimento)</option>
-              <option value="misto">Previsto e realizado</option>
-              <option value="realizado">Realizado (pagamento)</option>
-            </select>
-          </div>
-          <div><Label htmlFor="cob-seg" className="text-xs">Folga de segurança (%)</Label><Input id="cob-seg" type="number" min={0} max={100} className="w-28" value={seguranca} onChange={(e) => setSeguranca(Math.min(100, Math.max(0, Number(e.target.value) || 0)))} /></div>
-          <Button variant="outline" disabled={processando || !desdeEd || !ateEd || desdeEd > ateEd} onClick={() => setAplicado((a) => ({ desde: desdeEd, ate: ateEd, rodada: a.rodada + 1 }))}>
-            {processando ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <RefreshCw className="mr-1 h-4 w-4" />}Processar
-          </Button>
-          <Button disabled={!ok} onClick={() => imprimir()}><Printer className="mr-1 h-4 w-4" /> Imprimir / PDF</Button>
-        </div>
+        <div><Label htmlFor="cob-seg" className="text-xs">Folga de segurança (%)</Label><Input id="cob-seg" type="number" min={0} max={100} className="w-28" value={seguranca} onChange={(e) => setSeguranca(Math.min(100, Math.max(0, Number(e.target.value) || 0)))} /></div>
+        <Button variant="outline" disabled={processando || !desdeEd || !ateEd || desdeEd > ateEd} onClick={() => setAplicado((a) => ({ desde: desdeEd, ate: ateEd, rodada: a.rodada + 1 }))}>
+          {processando ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <RefreshCw className="mr-1 h-4 w-4" />}Processar
+        </Button>
+        <Button disabled={!ok} onClick={() => imprimir()}><Printer className="mr-1 h-4 w-4" /> Imprimir / PDF</Button>
       </div>
 
       {erro && <p className="rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive">Não foi possível carregar os títulos: {erro.message}</p>}
