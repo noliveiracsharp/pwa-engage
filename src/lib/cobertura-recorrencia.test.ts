@@ -1,9 +1,26 @@
 import { describe, expect, it } from "vitest";
-import { coberturaMensal, farolCobertura, grupoReceita, margemContratacao } from "./cobertura-recorrencia";
+import { coberturaMensal, farolCobertura, grupoReceita, margemContratacao, referenciaCobertura } from "./cobertura-recorrencia";
 
 const T = (o: Record<string, unknown>) => ({ status: "pago", ...o });
 
 describe("cobertura da recorrência", () => {
+  it("cards de janeiro usam os valores de janeiro mesmo sendo futuro", () => {
+    const meses = coberturaMensal([
+      { tipo: "receber", valor: 75834.06, vencimento: "2027-01-10", categoria: "Mensalidade" },
+      { tipo: "pagar", valor: 48453.59, vencimento: "2027-01-05", categoria: "Folha" },
+      { tipo: "pagar", valor: 24480.87, vencimento: "2027-01-31", categoria: "Aluguel" },
+    ], [], [], ["2027-01"], "previsto");
+    expect(referenciaCobertura(meses)).toMatchObject({ mes: "2027-01", recorrente: 75834.06, folha: 48453.59, demais: 24480.87, saldoRecorrente: 2899.6, cobertura: 103.98 });
+    expect(margemContratacao(meses, 10)).toBe(0);
+  });
+  it("intervalos usam o último mês processado, não o mês do calendário", () => {
+    const meses = coberturaMensal([
+      { tipo: "receber", valor: 100, vencimento: "2026-12-01", categoria: "Mensalidade" },
+      { tipo: "receber", valor: 200, vencimento: "2027-04-30", categoria: "Mensalidade" },
+    ], [], [], ["2027-04", "2026-12"], "previsto");
+    expect(referenciaCobertura(meses)).toMatchObject({ mes: "2027-04", recorrente: 200 });
+    expect(referenciaCobertura([])).toBeUndefined();
+  });
   it("separa recorrente, produto e pontual; folha das demais despesas", () => {
     const titulos = [
       T({ id: "1", tipo: "receber", valor: 1000, valor_pago: 1000, pago_em: "2026-12-05", categoria: "Serviços Recorrentes (Mensais)", descricao: "Smart Access" }),

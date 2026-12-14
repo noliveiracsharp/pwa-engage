@@ -55,6 +55,11 @@ export interface MesCobertura {
   resultadoTotal: number;
 }
 
+/** Cards usam o último mês processado, inclusive quando todo o intervalo é futuro. */
+export function referenciaCobertura(meses: MesCobertura[]): MesCobertura | undefined {
+  return meses.reduce<MesCobertura | undefined>((ultimo, mes) => !ultimo || mes.mes > ultimo.mes ? mes : ultimo, undefined);
+}
+
 /** Valor do título no regime: realizado (pago em) ou previsto (vencimento). */
 function valorNoMes(t: Row, regime: "realizado" | "previsto"): { mes: string; valor: number } | null {
   if (regime === "previsto") return { mes: String(t["vencimento"] ?? "").slice(0, 7), valor: num(t["valor"]) };

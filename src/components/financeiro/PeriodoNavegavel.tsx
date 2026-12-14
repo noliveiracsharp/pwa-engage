@@ -30,7 +30,7 @@ export function PeriodoNavegavel({ label = "Vencimento", value, onChange }: { la
   };
 
   return (
-    <div data-busca="1" className="space-y-1">
+    <div data-busca="1" className="min-w-0 max-w-full space-y-1">
       <Label className="text-xs">{label}</Label>
       <Popover open={aberto} onOpenChange={setAberto}>
         <PopoverAnchor asChild>
@@ -39,8 +39,8 @@ export function PeriodoNavegavel({ label = "Vencimento", value, onChange }: { la
               aria-label="Período anterior" onClick={() => onChange(navegarPeriodo(value, -1))}><ChevronLeft className="h-4 w-4" /></Button>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button type="button" variant="ghost" className="h-9 min-w-44 rounded-none border-x font-medium" title="Clique aqui para selecionar outro período">
-                  {rotuloPeriodo(value)}<ChevronDown className="ml-1 h-4 w-4 opacity-60" />
+                <Button type="button" variant="ghost" className="h-auto min-h-9 min-w-0 sm:min-w-44 rounded-none border-x font-medium" title="Clique aqui para selecionar outro período">
+                  <span className="whitespace-normal">{rotuloPeriodo(value)}</span><ChevronDown className="ml-1 h-4 w-4 opacity-60" />
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="center" onCloseAutoFocus={(e) => e.preventDefault()}>

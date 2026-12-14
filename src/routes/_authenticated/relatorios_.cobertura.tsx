@@ -9,7 +9,7 @@ import { useTableRows } from "@/lib/crud";
 import { formatBRL } from "@/lib/orcamentos";
 import { useEmpresaAtiva } from "@/hooks/useEmpresaAtiva";
 import { mesesEntre } from "@/lib/board";
-import { coberturaMensal, farolCobertura, margemContratacao } from "@/lib/cobertura-recorrencia";
+import { coberturaMensal, farolCobertura, margemContratacao, referenciaCobertura } from "@/lib/cobertura-recorrencia";
 import { cn } from "@/lib/utils";
 import { PeriodoNavegavel } from "@/components/financeiro/PeriodoNavegavel";
 import { periodoPreset, type Periodo } from "@/lib/periodo-vencimento";
@@ -20,6 +20,10 @@ export const Route = createFileRoute("/_authenticated/relatorios_/cobertura")({
     meta: [
       { title: "Cobertura da Recorrência — ConectCon HUB" },
       { name: "description", content: "Mostra se a receita recorrente cobre a folha e as despesas fixas, mês a mês." },
+      { property: "og:title", content: "Cobertura da Recorrência — ConectCon HUB" },
+      { property: "og:description", content: "Receita recorrente, folha e despesas fixas por período." },
+      { property: "og:type", content: "website" },
+      { name: "twitter:card", content: "summary" },
     ],
   }),
   component: CoberturaPage,
@@ -62,8 +66,7 @@ function CoberturaPage() {
   const regimeMes = (m: string) => (regime !== "misto" ? regime : m < mesAtual ? "realizado" : "previsto");
 
   const fechados = meses.filter((m) => m.mes < mesAtual).slice(-3);
-  const ref = meses.find((m) => m.mes === mesAtual) ?? meses.filter((m) => m.mes <= mesAtual).at(-1);
-  const base = ref;
+  const base = referenciaCobertura(meses);
   const farol = farolCobertura(base?.cobertura ?? null);
   const margem = margemContratacao(fechados.length ? fechados : base ? [base] : [], seguranca);
   const catsFolha = [...new Set(meses.flatMap((m) => Object.keys(m.folhaCat)))].sort((a, b) => a.localeCompare(b, "pt-BR"));
@@ -111,15 +114,15 @@ function CoberturaPage() {
       </div>
 
       {erro && <p className="rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive">Não foi possível carregar os títulos: {erro.message}</p>}
-      {!ok && <p className="rounded-md border border-border bg-muted/40 p-4 text-sm text-muted-foreground">Escolha o período e clique em <strong>Processar</strong>. Meses passados e o atual usam o que foi recebido e pago; meses futuros usam os vencimentos previstos.</p>}
+      {!ok && <p className="rounded-md border border-border bg-muted/40 p-4 text-sm text-muted-foreground">Escolha o período e clique em <strong>Processar</strong>. Na visão Previsto e realizado, meses passados usam recebimentos e pagamentos; o mês atual e os futuros usam os vencimentos previstos.</p>}
 
       {ok && (
         <div id="cobertura-print" className="space-y-6">
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <Kpi titulo="Receita recorrente (mês atual)" valor={formatBRL(base?.recorrente ?? 0)} nota={`Mensalidades do mês (${base ? regimeMes(base.mes) : "previsto"})`} />
-            <Kpi titulo="Folha + despesas fixas" valor={formatBRL((base?.folha ?? 0) + (base?.demais ?? 0))} nota={`Folha ${formatBRL(base?.folha ?? 0)}`} />
-            <Kpi titulo="Índice de cobertura" valor={pct(base?.cobertura ?? null)} nota={farol === "verde" ? "A recorrência paga a estrutura" : farol === "amarelo" ? "No limite do equilíbrio" : farol === "vermelho" ? "Depende de vendas pontuais" : "Sem custos no mês"} farol={farol} />
-            <Kpi titulo="Margem para contratar" valor={formatBRL(margem)} nota={`Por mês, com ${seguranca}% de folga${fechados.length ? ` • média de ${fechados.length} mês(es) fechado(s)` : ""}`} farol={margem > 0 ? "verde" : "vermelho"} />
+            <Kpi titulo={`Receita recorrente (${base ? mesLabel(base.mes) : "período selecionado"})`} valor={formatBRL(base?.recorrente ?? 0)} nota={`Mensalidades do mês (${base ? regimeMes(base.mes) : "previsto"})`} />
+            <Kpi titulo="Folha + despesas fixas" valor={formatBRL((base?.folha ?? 0) + (base?.demais ?? 0))} nota={`${base ? `${mesLabel(base.mes)} • ` : ""}Folha ${formatBRL(base?.folha ?? 0)}`} />
+            <Kpi titulo="Índice de cobertura" valor={pct(base?.cobertura ?? null)} nota={`${base ? `${mesLabel(base.mes)} • ` : ""}${farol === "verde" ? "A recorrência paga a estrutura" : farol === "amarelo" ? "No limite do equilíbrio" : farol === "vermelho" ? "Depende de vendas pontuais" : "Sem custos no mês"}`} farol={farol} />
+            <Kpi titulo="Margem para contratar" valor={formatBRL(margem)} nota={`Por mês, com ${seguranca}% de folga${fechados.length ? ` • média de ${fechados.length} mês(es) fechado(s)` : base ? ` • ${mesLabel(base.mes)}` : ""}`} farol={margem > 0 ? "verde" : "vermelho"} />
           </div>
 
           <div className="overflow-x-auto rounded-lg border border-border bg-card p-4">

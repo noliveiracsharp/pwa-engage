@@ -233,3 +233,9 @@
 - [x] Aprovação atômica sem duplicidade; unir pendentes explicitamente escolhidos.
 - [x] 25 testes aprovados; SQL reaplicado em PostgreSQL de teste com RLS, união, aprovação repetida, rollback, proteção de títulos e parcelas. Formulário, listagem, união e aprovação verificados em 1280/390/320 px com respostas simuladas; script entregue.
 - [ ] Instalar SQL e conferir a viagem real — depende do banco próprio do usuário.
+
+## Cobertura — períodos e cards
+- [x] Padronizar presets mensais e navegação, preservando datas exatas pontuais.
+- [x] Fazer cards refletirem o último mês do período processado.
+- [x] Testar regras e validar apresentação em 1280, 390 e 320 px com tela isolada e dados simulados; 17 testes passaram.
+- [ ] Conferir os valores na sessão real — depende de acesso autorizado ao banco próprio; login de teste recusado na validação anterior.
