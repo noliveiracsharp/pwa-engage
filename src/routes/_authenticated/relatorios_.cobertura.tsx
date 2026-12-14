@@ -11,6 +11,8 @@ import { useEmpresaAtiva } from "@/hooks/useEmpresaAtiva";
 import { mesesEntre } from "@/lib/board";
 import { coberturaMensal, farolCobertura, margemContratacao } from "@/lib/cobertura-recorrencia";
 import { cn } from "@/lib/utils";
+import { PeriodoNavegavel } from "@/components/financeiro/PeriodoNavegavel";
+import { periodoPreset, type Periodo } from "@/lib/periodo-vencimento";
 
 export const Route = createFileRoute("/_authenticated/relatorios_/cobertura")({
   staticData: { sitemap: false },
@@ -28,19 +30,13 @@ const pct = (v: number | null) => (v == null ? "—" : `${v.toLocaleString("pt-B
 const COR = { verde: "text-success", amarelo: "text-warning", vermelho: "text-destructive", neutro: "text-muted-foreground" } as const;
 const BORDA = { verde: "border-l-success", amarelo: "border-l-warning", vermelho: "border-l-destructive", neutro: "border-l-border" } as const;
 
-function mesISO(deslocamento: number, fim = false) {
-  const d = new Date();
-  d.setDate(1);
-  d.setMonth(d.getMonth() + deslocamento + (fim ? 1 : 0));
-  if (fim) d.setDate(0);
-  return d.toISOString().slice(0, 10);
-}
-
 function CoberturaPage() {
   const emp = useEmpresaAtiva();
   const { data: itens = [] } = useTableRows("itens");
-  const [desdeEd, setDesde] = useState(mesISO(-5));
-  const [ateEd, setAte] = useState(mesISO(3, true));
+  // Sempre inicia no mês vigente, como em Contas a Receber.
+  const [per, setPer] = useState<Periodo>(() => periodoPreset("mes"));
+  const desdeEd = per.de;
+  const ateEd = per.ate;
   const [seguranca, setSeguranca] = useState(10);
   // Só consulta ao clicar em Processar.
   const [{ desde, ate, rodada }, setAplicado] = useState({ desde: desdeEd, ate: ateEd, rodada: 0 });
@@ -99,8 +95,7 @@ function CoberturaPage() {
           <p className="text-sm text-muted-foreground">A receita recorrente paga sozinha a folha e as despesas do mês?</p>
         </div>
         <div className="flex flex-wrap items-end gap-2">
-          <div><Label htmlFor="cob-de" className="text-xs">De</Label><Input id="cob-de" type="date" value={desdeEd} onChange={(e) => setDesde(e.target.value)} /></div>
-          <div><Label htmlFor="cob-ate" className="text-xs">Até</Label><Input id="cob-ate" type="date" value={ateEd} onChange={(e) => setAte(e.target.value)} /></div>
+          <PeriodoNavegavel label="Período" value={per} onChange={setPer} />
           <div>
             <Label htmlFor="cob-regime" className="text-xs">Visão</Label>
             <select id="cob-regime" className="h-9 rounded-md border border-input bg-background px-2 text-sm" value={regime} onChange={(e) => setRegime(e.target.value as typeof regime)}>
