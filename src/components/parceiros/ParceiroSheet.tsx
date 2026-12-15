@@ -15,6 +15,9 @@ import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { CarteiraCondominios } from "./CarteiraCondominios";
+import { DadosBancariosCampos, type EstadoBancario } from "./DadosBancariosCampos";
+import { BANCARIO_VAZIO, dadosBancariosDe, erroBancario, erroDadosBancarios, limparBancario, type DadosBancarios } from "@/lib/dados-bancarios";
+import { useAudit } from "@/lib/audit";
 import { CrmClientePainel } from "@/components/crm/CrmClientePainel";
 import { RescisaoPainel } from "@/components/rescisao/RescisaoPainel";
 import { DocumentosButton } from "@/components/documentos/DocumentosPainel";
@@ -194,6 +197,26 @@ export function ParceiroSheet({ open, onOpenChange, record, readOnly: roTela, sa
   const [wlMudou, setWlMudou] = useState(false);
   const setW = (k: WlKey, v: string) => { setWl((p) => ({ ...p, [k]: v })); setWlMudou(true); };
   const recId = record ? String(rowId(record)) : "";
+  // Dados bancários: por empresa, lidos e gravados só por procedure (nunca no cadastro compartilhado).
+  const { empresaId } = useAudit();
+  const [banc, setBanc] = useState<DadosBancarios>(BANCARIO_VAZIO);
+  const [bancMudou, setBancMudou] = useState(false);
+  const [bancGravando, setBancGravando] = useState(false);
+  const [bancEstado, setBancEstado] = useState<EstadoBancario>("carregando");
+  useEffect(() => {
+    setBanc(BANCARIO_VAZIO); setBancMudou(false); setBancEstado("carregando");
+    if (!open || !recId) return;
+    let vivo = true;
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    void (supabase.rpc as any)("fn_parceiro_bancario", { p_parceiro_id: recId, p_empresa_id: empresaId ?? null })
+      .then(({ data, error }: { data: unknown; error: { message: string } | null }) => {
+        if (!vivo) return;
+        if (error) { setBancEstado("indisponivel"); return; }
+        setBanc(dadosBancariosDe(data)); setBancEstado("ok");
+      });
+    return () => { vivo = false; };
+  }, [open, recId, empresaId]);
+  const verBanc = Boolean(record && f.is_fornecedor);
   useEffect(() => {
     if (!open || !recId) return;
     let vivo = true;
@@ -332,6 +355,11 @@ export function ParceiroSheet({ open, onOpenChange, record, readOnly: roTela, sa
     if (!record && !isCompletePhone(f.telefone)) { toast.error("Telefone principal incompleto."); return; }
     if (!record && !isCompletePhone(f.telefone2)) { toast.error("Telefone secundário incompleto."); return; }
     if (f.email.trim() && !/^\S+@\S+\.\S+$/.test(f.email.trim())) { toast.error("E-mail inválido."); return; }
+    const gravarBanc = verBanc && bancMudou && bancEstado === "ok";
+    if (gravarBanc) {
+      const erro = erroDadosBancarios(banc);
+      if (erro) { toast.error(erro); setTab("bancario"); return; }
+    }
     const values: Row = {
       is_cliente: f.is_cliente,
       is_fornecedor: f.is_fornecedor,
@@ -380,7 +408,18 @@ export function ParceiroSheet({ open, onOpenChange, record, readOnly: roTela, sa
       values["qsa"] = [];
     }
     for (const k of ["razao_social", "nome_fantasia"]) if (typeof values[k] === "string") values[k] = nomeProprio(values[k]);
-    onSave(values);
+    if (!gravarBanc) { onSave(values); return; }
+    // Grava os dados bancários antes: se falhar, o cadastro continua aberto com o que foi digitado.
+    setBancGravando(true);
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    void (supabase.rpc as any)("fn_parceiro_bancario_salvar", { p_parceiro_id: recId, p_dados: limparBancario(banc), p_empresa_id: empresaId ?? null })
+      .then(({ error }: { error: { message: string } | null }) => {
+        setBancGravando(false);
+        if (error) { toast.error(erroBancario(error.message)); setTab("bancario"); return; }
+        setBancMudou(false);
+        void queryClient.invalidateQueries({ queryKey: ["parceiros_bancarios"] });
+        onSave(values);
+      });
   }
 
   const field = (k: TextKey, label: string, cls = "", extra: Partial<React.ComponentProps<typeof Input>> = {}) => (
@@ -400,12 +439,13 @@ export function ParceiroSheet({ open, onOpenChange, record, readOnly: roTela, sa
           <SheetTitle className="pr-8">{record ? "Editar parceiro" : "Novo parceiro"}</SheetTitle>
           <SheetDescription>Clientes e fornecedores usados no financeiro e faturamento.</SheetDescription>
         </SheetHeader>
-        <Tabs value={pf && tab !== "crm" && tab !== "rescisao" ? "gerais" : tab} onValueChange={setTab} className="flex min-h-0 flex-1 flex-col">
+        <Tabs value={tab === "bancario" ? (verBanc ? tab : "gerais") : pf && tab !== "crm" && tab !== "rescisao" ? "gerais" : tab} onValueChange={setTab} className="flex min-h-0 flex-1 flex-col">
           <div className="mx-6 mb-4 flex flex-wrap items-center gap-2">
             <TabsList className="h-auto w-fit flex-wrap">
               <TabsTrigger value="gerais">Dados Gerais</TabsTrigger>
               {!pf && ver("fiscal") && <TabsTrigger value="fiscal">Fiscal e Atividades</TabsTrigger>}
               {!pf && ver("qsa") && <TabsTrigger value="qsa">Quadro Societário</TabsTrigger>}
+              {verBanc && <TabsTrigger value="bancario">Dados bancários</TabsTrigger>}
               {record && <TabsTrigger value="crm">CRM</TabsTrigger>}
               {record && <TabsTrigger value="rescisao">Contrato e Rescisão</TabsTrigger>}
               {!pf && record && !condo && <TabsTrigger value="carteira">Condomínios</TabsTrigger>}
@@ -731,6 +771,11 @@ export function ParceiroSheet({ open, onOpenChange, record, readOnly: roTela, sa
                 <CarteiraCondominios parceiroId={String(docRowId(record) ?? "")} />
               </TabsContent>
             )}
+            {verBanc && (
+              <TabsContent value="bancario" className="mt-0">
+                <DadosBancariosCampos valor={banc} estado={bancEstado} readOnly={readOnly} onChange={(d) => { setBanc(d); setBancMudou(true); }} />
+              </TabsContent>
+            )}
             {record && (
               <TabsContent value="crm" className="mt-0">
                 <CrmClientePainel clienteId={String(docRowId(record) ?? "")} cliente={record} readOnly={readOnly} />
@@ -745,7 +790,7 @@ export function ParceiroSheet({ open, onOpenChange, record, readOnly: roTela, sa
         </Tabs>
         <div className="bg-background sticky bottom-0 flex justify-end gap-2 border-t px-6 py-4">
           <Button variant="outline" onClick={() => onOpenChange(false)}>Cancelar</Button>
-          <Button onClick={submit} disabled={readOnly || saving}>{saving ? "Salvando..." : "Salvar"}</Button>
+          <Button onClick={submit} disabled={readOnly || saving || bancGravando}>{saving || bancGravando ? "Salvando..." : "Salvar"}</Button>
         </div>
       </SheetContent>
     </Sheet>

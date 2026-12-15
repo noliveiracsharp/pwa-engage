@@ -1,1 +1,2 @@
 - `parceiros` is a VIEW over `public.empresas` (legacy table is `parceiros_legado`); never ALTER it. Columns the view lacks (codigo_ibge, inscricao_municipal, crt) are read/written directly on `empresas` by id in ParceiroSheet.
+- Supplier bank/Pix data lives per tenant in parceiros_bancarios, read/written only via fn_parceiro_bancario* RPCs (supabase/sql/conectcon-parceiros-bancario.sql), never on the shared empresas row; format rules are pure in src/lib/dados-bancarios.ts (mirrored in SQL) and Contas a Pagar reads the same list for "Copiar Pix".

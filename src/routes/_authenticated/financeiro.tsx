@@ -56,6 +56,8 @@ import { UploadInfo } from "@/components/ui/upload-info";
 import { supabase } from "@/integrations/supabase/client";
 import { lerTabela } from "@/lib/procedures-lista";
 import { useFinanceiroRpc } from "@/lib/financeiro-rpc";
+import { dadosBancariosDe, temPix, type DadosBancarios } from "@/lib/dados-bancarios";
+import { PagarPara, copiarPixFornecedor } from "@/components/financeiro/PagarPara";
 
 /** Copia os itens (rateio) de um título para outros da mesma série, proporcional ao valor de cada um. */
 async function replicarItensTitulo(origemId: string, destinos: string[]) {
@@ -312,6 +314,12 @@ function Titulos({ tipo, perms }: { tipo: TipoTitulo; perms: Perms }) {
     const p = parceiroById.get(text(id));
     return p ? text(p["nome_fantasia"] || p["razao_social"]) : "";
   };
+  // Pix e conta dos fornecedores da empresa em contexto (só em Contas a Pagar); sem o script, a tela segue igual.
+  const bancariosQ = useFinanceiroRpc("fn_parceiros_bancarios", {}, tipo === "pagar", ["parceiros_bancarios"]);
+  const bancarioDe = useMemo(() => {
+    const m = new Map((bancariosQ.data ?? []).map((b) => [text(b["parceiro_id"]), dadosBancariosDe(b)]));
+    return (id: unknown): DadosBancarios | null => m.get(text(id)) ?? null;
+  }, [bancariosQ.data]);
   const { data: cartoes = [] } = useTableRows("despesas_cartoes");
   const categorias = useCategoriasFinanceiro(tipo);
   const [catAberto, setCatAberto] = useState(false);
@@ -763,6 +771,9 @@ function Titulos({ tipo, perms }: { tipo: TipoTitulo; perms: Perms }) {
         {perms.canUpdate && aberto && (
           <DropdownMenuItem onClick={() => setBaixar(t)}><CheckCircle2 className="text-success h-4 w-4" /> {tipo === "receber" ? "Registrar recebimento" : "Registrar pagamento"}</DropdownMenuItem>
         )}
+        {tipo === "pagar" && temPix(bancarioDe(t["parceiro_id"])) && (
+          <DropdownMenuItem onClick={() => { const d = bancarioDe(t["parceiro_id"]); if (d) copiarPixFornecedor(d, nomeParc(t["parceiro_id"])); }}><Copy className="h-4 w-4" /> Copiar Pix do fornecedor</DropdownMenuItem>
+        )}
         {perms.canUpdate && aberto && s !== "agendado" && (
           <DropdownMenuItem onClick={() => abrirLote("agendar", [t])}><CalendarClock className="h-4 w-4" /> Agendar pagamento</DropdownMenuItem>
         )}
@@ -1166,7 +1177,8 @@ function Titulos({ tipo, perms }: { tipo: TipoTitulo; perms: Perms }) {
       {notasGerar && <GerarNotasDialog empresaId={text(empresaCob?.["id"])} titulos={notasGerar} nomeParceiro={nomeParc} onClose={() => setNotasGerar(null)} onSaved={invalidar} />}
       {reenviarNota && <ReenviarNotaDialog nota={reenviarNota} empresaId={text(empresaCob?.["id"])} onClose={() => setReenviarNota(null)} />}
       {cobrar && <CobrancaDialog titulo={cobrar} parceiro={parceiroById.get(text(cobrar["parceiro_id"]))} onClose={() => setCobrar(null)} onSaved={invalidar} />}
-      {baixar && <BaixaDialog tipo={tipo} titulo={baixar} onClose={() => setBaixar(null)} onSaved={invalidar} />}
+      {baixar && <BaixaDialog tipo={tipo} titulo={baixar} onClose={() => setBaixar(null)} onSaved={invalidar}
+        pagarPara={tipo === "pagar" && baixar["parceiro_id"] && bancariosQ.isSuccess ? { nome: nomeParc(baixar["parceiro_id"]), dados: bancarioDe(baixar["parceiro_id"]) } : null} />}
     </div>
   );
 }
@@ -2051,7 +2063,7 @@ function TituloSheet({ tipo, registro, modelo, presetCartao, parceiros, cartoes,
   );
 }
 
-function BaixaDialog({ tipo, titulo, onClose, onSaved }: { tipo: TipoTitulo; titulo: Row; onClose: () => void; onSaved: () => void }) {
+function BaixaDialog({ tipo, titulo, onClose, onSaved, pagarPara }: { tipo: TipoTitulo; titulo: Row; onClose: () => void; onSaved: () => void; pagarPara: { nome: string; dados: DadosBancarios | null } | null }) {
   const [v, setV] = useState({ data: hojeISO(), juros: "", desconto: "", forma: FORMAS_PAGAMENTO[0] ?? "Pix", comprovante: "", pagoAgora: "" });
   const [enviando, setEnviando] = useState(false);
   const jaPago = num(titulo["valor_pago"]);
@@ -2117,6 +2129,7 @@ function BaixaDialog({ tipo, titulo, onClose, onSaved }: { tipo: TipoTitulo; tit
       <DialogContent>
         <DialogHeader><DialogTitle>{tipo === "receber" ? "Registrar recebimento" : "Registrar pagamento"}</DialogTitle></DialogHeader>
         <p className="text-muted-foreground text-sm">{text(titulo["descricao"])} — {formatBRL(titulo["valor"])}</p>
+        {pagarPara && <PagarPara nome={pagarPara.nome} dados={pagarPara.dados} />}
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="space-y-1"><Label>Data</Label><Input type="date" value={v.data} onChange={(e) => setV({ ...v, data: e.target.value })} /></div>
           <div className="space-y-1"><Label>Forma</Label>
