@@ -22,6 +22,12 @@ import { HistoricoCompras } from "@/components/itens/HistoricoCompras";
 import { NcmBusca } from "@/components/itens/NcmBusca";
 import { HoraTecnicaDialog } from "@/components/itens/HoraTecnicaDialog";
 import { RichEditor } from "@/components/orcamentos/RichEditor";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { toast } from "sonner";
+import { supabase } from "@/integrations/supabase/client";
+import { useAuth } from "@/hooks/useAuth";
+import { FuncoesPlano } from "@/components/itens/FuncoesPlano";
+import { erroPlanoFuncoes, mesmaSelecao, TIPO_RECORRENTE } from "@/lib/plano-funcoes";
 
 const NONE = "__none__";
 
@@ -132,8 +138,29 @@ export function ItemSheet({ open, onOpenChange, record, saving, readOnly, duplic
   const [v, setV] = useState<Values>(EMPTY);
   const [quick, setQuick] = useState<null | "unidade" | "centro" | "marca">(null);
   const [horaOpen, setHoraOpen] = useState(false);
-  const [aba, setAba] = useState<"geral" | "fiscal" | "compras">("geral");
+  const [aba, setAba] = useState<"geral" | "fiscal" | "compras" | "plano">("geral");
   useEffect(() => { if (open) setAba("geral"); }, [open]);
+
+  // Funções que o serviço recorrente libera (pacote do plano): só o Master configura.
+  const { isMaster } = useAuth();
+  const queryClient = useQueryClient();
+  const itemSalvoId = record && !duplicando ? String(rowId(record) ?? "") : "";
+  const ehPlano = isMaster && v.tipo === TIPO_RECORRENTE;
+  const [funcSel, setFuncSel] = useState<Set<string>>(new Set());
+  const [salvandoPlano, setSalvandoPlano] = useState(false);
+  const planoQuery = useQuery({
+    queryKey: ["item-funcoes", itemSalvoId],
+    enabled: open && isMaster && Boolean(itemSalvoId),
+    retry: false,
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc("fn_item_funcoes" as never, { p_item: itemSalvoId } as never);
+      if (error) throw error;
+      return ((data ?? []) as unknown[]).map(String);
+    },
+  });
+  const funcoesSalvas = useMemo(() => new Set(planoQuery.data ?? []), [planoQuery.data]);
+  useEffect(() => { if (open) setFuncSel(new Set(funcoesSalvas)); }, [open, funcoesSalvas]);
+  useEffect(() => { if (aba === "plano" && !ehPlano) setAba("geral"); }, [aba, ehPlano]);
 
   const { data: unidades = [] } = useTableRows("unidade_medida");
   const { data: centros = [] } = useTableRows("centro_custo");
@@ -259,7 +286,15 @@ export function ItemSheet({ open, onOpenChange, record, saving, readOnly, duplic
     });
   };
 
-  const submit = () => {
+  const submit = async () => {
+    // O pacote é gravado antes do item: se falhar, nada é salvo pela metade.
+    if (ehPlano && itemSalvoId && planoQuery.isSuccess && !mesmaSelecao(funcSel, funcoesSalvas)) {
+      setSalvandoPlano(true);
+      const { error } = await supabase.rpc("fn_item_funcoes_salvar" as never, { p_item: itemSalvoId, p_funcoes: [...funcSel] } as never);
+      setSalvandoPlano(false);
+      if (error) { toast.error(erroPlanoFuncoes(error)); setAba("plano"); return; }
+      await queryClient.invalidateQueries({ queryKey: ["item-funcoes", itemSalvoId] });
+    }
     const payload: Row = {
       tipo: v.tipo,
       codigo: v.codigo,
@@ -377,10 +412,11 @@ export function ItemSheet({ open, onOpenChange, record, saving, readOnly, duplic
         </SheetHeader>
 
         <fieldset disabled={readOnly} className="min-w-0 px-6 disabled:opacity-70">
-          <div className="mb-2 inline-flex rounded-md border p-0.5" role="tablist">
+          <div className="mb-2 inline-flex max-w-full flex-wrap rounded-md border p-0.5" role="tablist">
             <Button type="button" role="tab" aria-selected={aba === "geral"} variant={aba === "geral" ? "secondary" : "ghost"} size="sm" onClick={() => setAba("geral")}>Geral</Button>
             <Button type="button" role="tab" aria-selected={aba === "fiscal"} variant={aba === "fiscal" ? "secondary" : "ghost"} size="sm" onClick={() => setAba("fiscal")}>Fiscal</Button>
             <Button type="button" role="tab" aria-selected={aba === "compras"} variant={aba === "compras" ? "secondary" : "ghost"} size="sm" onClick={() => setAba("compras")}>Compras</Button>
+            {ehPlano && <Button type="button" role="tab" aria-selected={aba === "plano"} variant={aba === "plano" ? "secondary" : "ghost"} size="sm" onClick={() => setAba("plano")}>Funções do plano</Button>}
           </div>
           <div className={aba === "geral" ? "grid gap-x-4 gap-y-5 pt-2 sm:grid-cols-2" : "hidden"}>
             <div className="min-w-0 space-y-1.5 sm:col-span-2">
@@ -581,6 +617,23 @@ export function ItemSheet({ open, onOpenChange, record, saving, readOnly, duplic
               {record && !duplicando ? <HistoricoCompras itemId={String(rowId(record) ?? "")} /> : <p className="text-muted-foreground text-sm">Salve o item para ver o histórico de compras.</p>}
             </div>
           )}
+          {aba === "plano" && ehPlano && (
+            <div className="space-y-3 pt-2">
+              <div>
+                <h3 className="text-sm font-semibold">Funções liberadas por este plano</h3>
+                <p className="text-muted-foreground text-xs">Marque as telas que o cliente passa a ter ao contratar este serviço. Use o bloco Condomínios para planos de condomínio e o bloco Administradora para planos de administradora.</p>
+              </div>
+              {!itemSalvoId ? (
+                <p className="text-muted-foreground text-sm">Salve o serviço e abra-o de novo para escolher as funções do plano.</p>
+              ) : planoQuery.isLoading ? (
+                <p className="text-muted-foreground text-sm">Carregando funções do plano…</p>
+              ) : planoQuery.isError ? (
+                <p role="alert" className="text-destructive text-sm">{erroPlanoFuncoes(planoQuery.error)}</p>
+              ) : (
+                <FuncoesPlano value={funcSel} onChange={setFuncSel} disabled={Boolean(readOnly)} />
+              )}
+            </div>
+          )}
           <div className={aba === "fiscal" ? "grid gap-x-4 gap-y-5 pt-2 sm:grid-cols-2" : "hidden"}>
             <div className="min-w-0 sm:col-span-2">
               <h3 className="text-sm font-semibold">Dados fiscais</h3>
@@ -641,8 +694,8 @@ export function ItemSheet({ open, onOpenChange, record, saving, readOnly, duplic
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             Cancelar
           </Button>
-          <Button onClick={submit} disabled={saving || readOnly}>
-            {saving ? "Salvando…" : "Salvar"}
+          <Button onClick={() => void submit()} disabled={saving || salvandoPlano || readOnly}>
+            {saving || salvandoPlano ? "Salvando…" : "Salvar"}
           </Button>
         </div>
 
