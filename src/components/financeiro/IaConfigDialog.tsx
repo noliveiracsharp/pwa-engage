@@ -75,7 +75,7 @@ export function IaConfigPainel({ readOnly }: { readOnly?: boolean }) {
                 <p className="text-sm text-muted-foreground">Modelo: {r.modelo || "padrão do provedor"}</p>
               </>
             ) : (
-              <p className="text-sm text-muted-foreground">Usa a IA da ConectCon HUB com o limite mensal do plano contratado.</p>
+              <p className="text-sm text-muted-foreground">Usa a IA da ConectCon HUB, sem precisar de chave própria.</p>
             )}
           </div>
         </div>

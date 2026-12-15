@@ -41,9 +41,6 @@ const MENU: Record<string, [en: string, es: string]> = {
   "/relatorios/dre-ofertas": ["Offers P&L", "Resultados de Ofertas"],
   "/relatorios/kpis": ["KPIs", "Indicadores"],
   "/relatorios/cobertura": ["Recurring Coverage", "Cobertura Recurrente"],
-  "/admin/clientes": ["Customers", "Clientes"],
-  "/admin/modulos": ["Modules", "Módulos"],
-  "/admin/planos": ["Plans", "Planes"],
   "/admin/versoes": ["Releases", "Versiones"],
   "/meus-dados": ["My Profile", "Mis Datos"],
 };

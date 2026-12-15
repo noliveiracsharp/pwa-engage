@@ -74,9 +74,6 @@ import { Route as PedidoTokenRouteImport } from './routes/pedido.$token'
 import { Route as PropostaTokenRouteImport } from './routes/proposta.$token'
 import { Route as RescisaoTokenRouteImport } from './routes/rescisao.$token'
 import { Route as WidgetInstanciaIdRouteImport } from './routes/widget.$instanciaId'
-import { Route as AuthenticatedAdminClientesRouteImport } from './routes/_authenticated/admin.clientes'
-import { Route as AuthenticatedAdminModulosRouteImport } from './routes/_authenticated/admin.modulos'
-import { Route as AuthenticatedAdminPlanosRouteImport } from './routes/_authenticated/admin.planos'
 import { Route as AuthenticatedAdminVersoesRouteImport } from './routes/_authenticated/admin.versoes'
 import { Route as AuthenticatedAtendimentosDashboardRouteImport } from './routes/_authenticated/atendimentos_.dashboard'
 import { Route as AuthenticatedProjetosTemplatesRouteImport } from './routes/_authenticated/projetos_.templates'
@@ -430,24 +427,6 @@ const WidgetInstanciaIdRoute = WidgetInstanciaIdRouteImport.update({
   path: '/widget/$instanciaId',
   getParentRoute: () => rootRouteImport,
 } as any)
-const AuthenticatedAdminClientesRoute =
-  AuthenticatedAdminClientesRouteImport.update({
-    id: '/admin/clientes',
-    path: '/admin/clientes',
-    getParentRoute: () => AuthenticatedRouteRoute,
-  } as any)
-const AuthenticatedAdminModulosRoute =
-  AuthenticatedAdminModulosRouteImport.update({
-    id: '/admin/modulos',
-    path: '/admin/modulos',
-    getParentRoute: () => AuthenticatedRouteRoute,
-  } as any)
-const AuthenticatedAdminPlanosRoute =
-  AuthenticatedAdminPlanosRouteImport.update({
-    id: '/admin/planos',
-    path: '/admin/planos',
-    getParentRoute: () => AuthenticatedRouteRoute,
-  } as any)
 const AuthenticatedAdminVersoesRoute =
   AuthenticatedAdminVersoesRouteImport.update({
     id: '/admin/versoes',
@@ -620,9 +599,6 @@ export interface FileRoutesByFullPath {
   '/proposta/$token': typeof PropostaTokenRoute
   '/rescisao/$token': typeof RescisaoTokenRoute
   '/widget/$instanciaId': typeof WidgetInstanciaIdRoute
-  '/admin/clientes': typeof AuthenticatedAdminClientesRoute
-  '/admin/modulos': typeof AuthenticatedAdminModulosRoute
-  '/admin/planos': typeof AuthenticatedAdminPlanosRoute
   '/admin/versoes': typeof AuthenticatedAdminVersoesRoute
   '/atendimentos/dashboard': typeof AuthenticatedAtendimentosDashboardRoute
   '/projetos/templates': typeof AuthenticatedProjetosTemplatesRoute
@@ -708,9 +684,6 @@ export interface FileRoutesByTo {
   '/proposta/$token': typeof PropostaTokenRoute
   '/rescisao/$token': typeof RescisaoTokenRoute
   '/widget/$instanciaId': typeof WidgetInstanciaIdRoute
-  '/admin/clientes': typeof AuthenticatedAdminClientesRoute
-  '/admin/modulos': typeof AuthenticatedAdminModulosRoute
-  '/admin/planos': typeof AuthenticatedAdminPlanosRoute
   '/admin/versoes': typeof AuthenticatedAdminVersoesRoute
   '/atendimentos/dashboard': typeof AuthenticatedAtendimentosDashboardRoute
   '/projetos/templates': typeof AuthenticatedProjetosTemplatesRoute
@@ -798,9 +771,6 @@ export interface FileRoutesById {
   '/proposta/$token': typeof PropostaTokenRoute
   '/rescisao/$token': typeof RescisaoTokenRoute
   '/widget/$instanciaId': typeof WidgetInstanciaIdRoute
-  '/_authenticated/admin/clientes': typeof AuthenticatedAdminClientesRoute
-  '/_authenticated/admin/modulos': typeof AuthenticatedAdminModulosRoute
-  '/_authenticated/admin/planos': typeof AuthenticatedAdminPlanosRoute
   '/_authenticated/admin/versoes': typeof AuthenticatedAdminVersoesRoute
   '/_authenticated/atendimentos_/dashboard': typeof AuthenticatedAtendimentosDashboardRoute
   '/_authenticated/projetos_/templates': typeof AuthenticatedProjetosTemplatesRoute
@@ -888,9 +858,6 @@ export interface FileRouteTypes {
     | '/proposta/$token'
     | '/rescisao/$token'
     | '/widget/$instanciaId'
-    | '/admin/clientes'
-    | '/admin/modulos'
-    | '/admin/planos'
     | '/admin/versoes'
     | '/atendimentos/dashboard'
     | '/projetos/templates'
@@ -976,9 +943,6 @@ export interface FileRouteTypes {
     | '/proposta/$token'
     | '/rescisao/$token'
     | '/widget/$instanciaId'
-    | '/admin/clientes'
-    | '/admin/modulos'
-    | '/admin/planos'
     | '/admin/versoes'
     | '/atendimentos/dashboard'
     | '/projetos/templates'
@@ -1065,9 +1029,6 @@ export interface FileRouteTypes {
     | '/proposta/$token'
     | '/rescisao/$token'
     | '/widget/$instanciaId'
-    | '/_authenticated/admin/clientes'
-    | '/_authenticated/admin/modulos'
-    | '/_authenticated/admin/planos'
     | '/_authenticated/admin/versoes'
     | '/_authenticated/atendimentos_/dashboard'
     | '/_authenticated/projetos_/templates'
@@ -1585,27 +1546,6 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof WidgetInstanciaIdRouteImport
       parentRoute: typeof rootRouteImport
     }
-    '/_authenticated/admin/clientes': {
-      id: '/_authenticated/admin/clientes'
-      path: '/admin/clientes'
-      fullPath: '/admin/clientes'
-      preLoaderRoute: typeof AuthenticatedAdminClientesRouteImport
-      parentRoute: typeof AuthenticatedRouteRoute
-    }
-    '/_authenticated/admin/modulos': {
-      id: '/_authenticated/admin/modulos'
-      path: '/admin/modulos'
-      fullPath: '/admin/modulos'
-      preLoaderRoute: typeof AuthenticatedAdminModulosRouteImport
-      parentRoute: typeof AuthenticatedRouteRoute
-    }
-    '/_authenticated/admin/planos': {
-      id: '/_authenticated/admin/planos'
-      path: '/admin/planos'
-      fullPath: '/admin/planos'
-      preLoaderRoute: typeof AuthenticatedAdminPlanosRouteImport
-      parentRoute: typeof AuthenticatedRouteRoute
-    }
     '/_authenticated/admin/versoes': {
       id: '/_authenticated/admin/versoes'
       path: '/admin/versoes'
@@ -1780,9 +1720,6 @@ interface AuthenticatedRouteRouteChildren {
   AuthenticatedUnid_medidaRoute: typeof AuthenticatedUnid_medidaRoute
   AuthenticatedUsuariosRoute: typeof AuthenticatedUsuariosRoute
   AuthenticatedVeiculosRoute: typeof AuthenticatedVeiculosRoute
-  AuthenticatedAdminClientesRoute: typeof AuthenticatedAdminClientesRoute
-  AuthenticatedAdminModulosRoute: typeof AuthenticatedAdminModulosRoute
-  AuthenticatedAdminPlanosRoute: typeof AuthenticatedAdminPlanosRoute
   AuthenticatedAdminVersoesRoute: typeof AuthenticatedAdminVersoesRoute
   AuthenticatedAtendimentosDashboardRoute: typeof AuthenticatedAtendimentosDashboardRoute
   AuthenticatedProjetosTemplatesRoute: typeof AuthenticatedProjetosTemplatesRoute
@@ -1834,9 +1771,6 @@ const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
   AuthenticatedUnid_medidaRoute: AuthenticatedUnid_medidaRoute,
   AuthenticatedUsuariosRoute: AuthenticatedUsuariosRoute,
   AuthenticatedVeiculosRoute: AuthenticatedVeiculosRoute,
-  AuthenticatedAdminClientesRoute: AuthenticatedAdminClientesRoute,
-  AuthenticatedAdminModulosRoute: AuthenticatedAdminModulosRoute,
-  AuthenticatedAdminPlanosRoute: AuthenticatedAdminPlanosRoute,
   AuthenticatedAdminVersoesRoute: AuthenticatedAdminVersoesRoute,
   AuthenticatedAtendimentosDashboardRoute:
     AuthenticatedAtendimentosDashboardRoute,

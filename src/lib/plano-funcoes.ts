@@ -13,6 +13,7 @@ export const TITULO_VERTICAL_PLANO: Record<VerticalPlano, string> = {
 };
 
 export const SCRIPT_PLANOS = "conectcon-planos-funcoes.sql";
+export const SCRIPT_SITE = "conectcon-planos-site.sql";
 export const TIPO_RECORRENTE = "Serviço Recorrente";
 
 const s = (v: unknown) => (v == null ? "" : String(v));
@@ -92,4 +93,14 @@ export function erroPlanoFuncoes(e: unknown): string {
   }
   if (erro.code === "42501") return msg || "Somente o perfil Master define as funções de um plano.";
   return msg || "Não foi possível carregar as funções do plano.";
+}
+
+/** Mensagem para falha ao ler ou gravar a exibição do serviço na página inicial. */
+export function erroPlanoSite(e: unknown): string {
+  const erro = (e ?? {}) as { code?: string; message?: string };
+  const msg = s(erro.message);
+  if (erro.code === "PGRST202" || erro.code === "42883" || /could not find the function/i.test(msg)) {
+    return `Para escolher o que aparece no site, rode antes no SQL Editor o script ${SCRIPT_SITE} (está em Files).`;
+  }
+  return msg || "Não foi possível salvar a exibição no site.";
 }

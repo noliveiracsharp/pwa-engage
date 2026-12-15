@@ -10,7 +10,7 @@ import { invalidarFiscal } from "@/lib/fiscal-cache";
 
 /** Tabelas globais: nunca filtradas pelo contexto de empresa do Master. */
 // "perfil" NÃO é global: cada empresa tem seus perfis (só o Master fica sem empresa).
-const GLOBAL_TABLES = new Set(["empresas", "funcoes", "menu", "planos", "modulos", "planos_funcoes", "modulos_funcoes", "planos_base", "modulos_adicionais"]);
+const GLOBAL_TABLES = new Set(["empresas", "funcoes", "menu", "planos", "modulos", "planos_funcoes"]);
 /** Tabelas de catálogo que a matriz pode compartilhar com as filiais (só leitura nas filiais). */
 const TABELAS_APOIO = new Set(["plano_contas", "centro_custo", "parceiros", "contas_bancarias", "formas_pagamento"]);
 const CATALOG_TABLES = new Set(["itens", "marcas", "categorias", "unidades", "centro_custo"]);

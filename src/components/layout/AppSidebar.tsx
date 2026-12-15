@@ -75,7 +75,6 @@ function casa(path: string, pathname: string) {
 
 function isActive(item: MenuItem, pathname: string): boolean {
   if (!item.path) return false;
-  if (item.path === "/admin/planos" && pathname === "/admin/modulos") return true;
   if (!casa(item.path, pathname)) return false;
   return !todosPaths.some((p) => p.length > item.path!.length && casa(p, pathname));
 }

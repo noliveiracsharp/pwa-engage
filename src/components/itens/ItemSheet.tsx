@@ -27,7 +27,7 @@ import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { FuncoesPlano } from "@/components/itens/FuncoesPlano";
-import { erroPlanoFuncoes, mesmaSelecao, TIPO_RECORRENTE } from "@/lib/plano-funcoes";
+import { erroPlanoFuncoes, erroPlanoSite, mesmaSelecao, TIPO_RECORRENTE } from "@/lib/plano-funcoes";
 
 const NONE = "__none__";
 
@@ -162,6 +162,22 @@ export function ItemSheet({ open, onOpenChange, record, saving, readOnly, duplic
   useEffect(() => { if (open) setFuncSel(new Set(funcoesSalvas)); }, [open, funcoesSalvas]);
   useEffect(() => { if (aba === "plano" && !ehPlano) setAba("geral"); }, [aba, ehPlano]);
 
+  // Página inicial pública: o Master escolhe quais serviços recorrentes aparecem e com qual frase.
+  const [site, setSite] = useState({ exibir: false, resumo: "" });
+  const siteQuery = useQuery({
+    queryKey: ["item-site", itemSalvoId],
+    enabled: open && isMaster && Boolean(itemSalvoId),
+    retry: false,
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc("fn_item_site" as never, { p_item: itemSalvoId } as never);
+      if (error) throw error;
+      const r = (data ?? {}) as Record<string, unknown>;
+      return { exibir: r["exibir"] === true, resumo: String(r["resumo"] ?? "") };
+    },
+  });
+  const siteSalvo = siteQuery.data;
+  useEffect(() => { if (open) setSite(siteSalvo ?? { exibir: false, resumo: "" }); }, [open, siteSalvo]);
+
   const { data: unidades = [] } = useTableRows("unidade_medida");
   const { data: centros = [] } = useTableRows("centro_custo");
   const { data: contas = [] } = useTableRows("plano_contas");
@@ -294,6 +310,16 @@ export function ItemSheet({ open, onOpenChange, record, saving, readOnly, duplic
       setSalvandoPlano(false);
       if (error) { toast.error(erroPlanoFuncoes(error)); setAba("plano"); return; }
       await queryClient.invalidateQueries({ queryKey: ["item-funcoes", itemSalvoId] });
+    }
+    if (ehPlano && itemSalvoId && siteSalvo && (site.exibir !== siteSalvo.exibir || (site.exibir && site.resumo.trim() !== siteSalvo.resumo))) {
+      setSalvandoPlano(true);
+      const { error } = await supabase.rpc("fn_item_site_salvar" as never, { p_item: itemSalvoId, p_exibir: site.exibir, p_resumo: site.resumo } as never);
+      setSalvandoPlano(false);
+      if (error) { toast.error(erroPlanoSite(error)); setAba("plano"); return; }
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["item-site", itemSalvoId] }),
+        queryClient.invalidateQueries({ queryKey: ["site-planos"] }),
+      ]);
     }
     const payload: Row = {
       tipo: v.tipo,
@@ -631,6 +657,35 @@ export function ItemSheet({ open, onOpenChange, record, saving, readOnly, duplic
                 <p role="alert" className="text-destructive text-sm">{erroPlanoFuncoes(planoQuery.error)}</p>
               ) : (
                 <FuncoesPlano value={funcSel} onChange={setFuncSel} disabled={Boolean(readOnly)} />
+              )}
+              {itemSalvoId && (
+                <section aria-label="Página inicial" className="space-y-3 rounded-md border p-3">
+                  <div>
+                    <h3 className="text-sm font-semibold">Página inicial do site</h3>
+                    <p className="text-muted-foreground text-xs">O visitante vê o nome, a frase abaixo e o preço de venda deste serviço.</p>
+                  </div>
+                  {siteQuery.isLoading ? (
+                    <p className="text-muted-foreground text-sm">Carregando…</p>
+                  ) : siteQuery.isError ? (
+                    <p role="alert" className="text-destructive text-sm">{erroPlanoSite(siteQuery.error)}</p>
+                  ) : (
+                    <>
+                      <div className="flex items-center gap-3">
+                        <Switch id="site_exibir" checked={site.exibir} disabled={Boolean(readOnly)}
+                          onCheckedChange={(c) => setSite((x) => ({ ...x, exibir: c }))} />
+                        <Label htmlFor="site_exibir" className="text-sm font-medium">Mostrar no site</Label>
+                      </div>
+                      {site.exibir && (
+                        <div className="space-y-1.5">
+                          <Label htmlFor="site_resumo" className="block text-sm font-medium">Frase do site (opcional)</Label>
+                          <Input id="site_resumo" maxLength={200} value={site.resumo} disabled={Boolean(readOnly)}
+                            placeholder="Ex.: Proteção completa para o seu condomínio"
+                            onChange={(e) => setSite((x) => ({ ...x, resumo: e.target.value }))} />
+                        </div>
+                      )}
+                    </>
+                  )}
+                </section>
               )}
             </div>
           )}

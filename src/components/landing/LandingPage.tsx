@@ -1,14 +1,13 @@
-import { Fragment, useEffect, useState } from "react";
-import { Link } from "@tanstack/react-router";
+import { useEffect, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
 import {
   MessageCircle, KanbanSquare, Calculator, FolderKanban, Moon, Sun, Menu, X, Check, Users,
   Bot, ShieldCheck, Zap, BarChart3, ArrowRight,
 } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
-import { useModulosPublicos } from "@/lib/modulos-publicos";
 import { useTheme } from "@/components/theme-provider";
-import { formatBRL, num } from "@/lib/orcamentos";
+import { formatBRL } from "@/lib/orcamentos";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -20,111 +19,10 @@ import { Accordion, AccordionContent, AccordionItem, AccordionTrigger } from "@/
 /** Número do WhatsApp comercial (somente dígitos, com 55). */
 export const WHATSAPP_VENDAS = "5511936181205";
 
-type Cel = boolean | string;
-const COMP: { grupo: string; linhas: [string, Cel, Cel, Cel][] }[] = [
-  { grupo: "Atendimento e comunicação", linhas: [
-    ["WhatsApp multi-atendente", true, true, true],
-    ["Triagem inteligente com IA", true, true, true],
-    ["Chat interno da equipe", true, true, true],
-    ["Pesquisa de satisfação (CSAT)", true, true, true],
-    ["Portal do Cliente", true, true, true],
-  ] },
-  { grupo: "Vendas e ofertas", linhas: [
-    ["Funil de vendas (Kanban)", true, true, true],
-    ["Ofertas em PDF", "Opcional", true, true],
-    ["Cálculo de markup e margem", "Opcional", true, true],
-    ["Tabela de juros parcelados", "Opcional", true, true],
-  ] },
-  { grupo: "Operação, compras e projetos", linhas: [
-    ["Laudos técnicos e vistorias", false, "Opcional", true],
-    ["Cotação com fornecedores", false, "Opcional", true],
-    ["Gestão de projetos e Gantt", "Opcional", "Opcional", true],
-  ] },
-  { grupo: "Suporte", linhas: [
-    ["Suporte via WhatsApp", "Padrão", "Prioritário", "Gerente dedicado"],
-    ["Treinamento", "Vídeo-aulas", "Vídeo-aulas", "Reunião 1 a 1"],
-  ] },
-];
-
-function Celula({ v }: { v: Cel }) {
-  if (v === true) return <Check className="mx-auto h-4 w-4 text-primary" aria-label="Incluso" />;
-  if (v === false) return <span className="text-muted-foreground" aria-label="Não incluso">—</span>;
-  return <span className="text-xs text-muted-foreground">{v}</span>;
-}
-
-function ModulosAvulsos() {
-  const { data: modulos = [] } = useModulosPublicos();
-  if (modulos.length === 0) return null;
-  return (
-    <div className="mt-16">
-      <div className="mx-auto mb-8 max-w-2xl text-center">
-        <Badge variant="outline" className="mb-3">Módulos adicionais</Badge>
-        <h3 className="text-2xl font-bold tracking-tight">Personalize seu plano</h3>
-        <p className="mt-2 text-muted-foreground">Some ao seu plano apenas o que sua operação precisa. Você escolhe na contratação.</p>
-      </div>
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {modulos.map((m) => (
-          <Card key={m.id} className="flex flex-col transition-all hover:-translate-y-1 hover:border-primary/50">
-            <CardHeader className="pb-2">
-              <div className="mb-2 flex h-10 w-10 items-center justify-center rounded-lg bg-primary/10 text-primary"><Zap className="h-5 w-5" /></div>
-              <CardTitle className="text-base">{m.nome}</CardTitle>
-            </CardHeader>
-            <CardContent className="flex-1 text-sm text-muted-foreground">{m.descricao}</CardContent>
-            <CardFooter><p className="font-semibold text-primary">+{formatBRL(m.valor)}<span className="text-xs font-normal text-muted-foreground">/mês</span></p></CardFooter>
-          </Card>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-function Comparativo() {
-  return (
-    <div className="mt-16">
-      <h3 className="mb-6 text-center text-2xl font-bold tracking-tight">Compare os recursos de cada plano</h3>
-      <div className="overflow-x-auto rounded-xl border border-border bg-card">
-        <table className="w-full min-w-[640px] text-sm">
-          <thead>
-            <tr className="border-b border-border">
-              <th className="p-4 text-left font-semibold">Recursos</th>
-              <th className="p-4 text-center font-semibold">Atende Start</th>
-              <th className="bg-primary/10 p-4 text-center font-semibold text-primary">Atende Pro ★</th>
-              <th className="p-4 text-center font-semibold">Atende Enterprise</th>
-            </tr>
-          </thead>
-          <tbody>
-            {COMP.map((g) => (
-              <Fragment key={g.grupo}>
-                <tr className="bg-muted/50"><td colSpan={4} className="px-4 py-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{g.grupo}</td></tr>
-                {g.linhas.map(([nome, a, b, c]) => (
-                  <tr key={nome} className="border-t border-border">
-                    <td className="p-4">{nome}</td>
-                    <td className="p-4 text-center"><Celula v={a} /></td>
-                    <td className="bg-primary/5 p-4 text-center"><Celula v={b} /></td>
-                    <td className="p-4 text-center"><Celula v={c} /></td>
-                  </tr>
-                ))}
-              </Fragment>
-            ))}
-          </tbody>
-        </table>
-      </div>
-    </div>
-  );
-}
-
 const waLink = (msg: string) => `https://wa.me/${WHATSAPP_VENDAS}?text=${encodeURIComponent(msg)}`;
 
-type Plano = {
-  id: string;
-  nome: string;
-  descricao: string | null;
-  subtitulo?: string | null;
-  recursos_inclusos?: string | null;
-  valor_mensal: number | null;
-  usuarios_inclusos: number | null;
-  valor_usuario_adicional: number | null;
-};
+/** Serviço recorrente que o Master marcou para aparecer no site. */
+type PlanoSite = { id: string; nome: string; resumo: string; valor: number | null };
 
 const NAV = [
   { id: "recursos", label: "Recursos" },
@@ -135,10 +33,10 @@ const NAV = [
 ];
 
 const FAQ = [
-  { q: "Como funciona o teste grátis?", a: "Você escolhe um plano, envia seus dados e nossa equipe ativa seu acesso para testar o sistema completo antes de pagar." },
+  { q: "Como funciona o teste grátis?", a: "Você envia seus dados e nossa equipe ativa seu acesso para testar o sistema completo antes de pagar." },
   { q: "Preciso de cartão de crédito para testar?", a: "Não. O teste é liberado sem cartão." },
-  { q: "Posso ter vários usuários?", a: "Sim. Cada plano já inclui um número de usuários, e você pode adicionar mais quando precisar." },
-  { q: "Quanto custa um usuário adicional?", a: "O valor por usuário adicional aparece no card de cada plano." },
+  { q: "Posso ter vários usuários?", a: "Sim. A quantidade de usuários é definida na contratação, e você pode adicionar mais quando precisar." },
+  { q: "Quanto custa?", a: "O valor depende dos serviços que sua operação usa. Nossa equipe monta a proposta com você, sem compromisso." },
   { q: "Posso cancelar quando quiser?", a: "Sim. Não há fidelidade: você pode cancelar a qualquer momento." },
   { q: "O suporte é em português?", a: "Sim. Nosso suporte é feito em português, direto pelo WhatsApp." },
 ];
@@ -161,40 +59,35 @@ export function LandingPage() {
   const { theme, toggleTheme } = useTheme();
   const [logado, setLogado] = useState(false);
   const [menu, setMenu] = useState(false);
-  const [plano, setPlano] = useState<Plano | null>(null);
   const [aberto, setAberto] = useState(false);
+  const [servico, setServico] = useState("");
 
   useEffect(() => {
     supabase.auth.getSession().then(({ data }) => setLogado(!!data.session));
   }, []);
 
+  // Sem o cadastro (ou sem nada marcado), a seção convida a falar com a equipe.
   const { data: planos = [], isLoading } = useQuery({
-    queryKey: ["landing-planos"],
-    queryFn: async () => {
-      const { data, error } = await supabase
-        .from("planos_base" as never)
-        .select("*")
-        .eq("status", true)
-        .order("valor_mensal", { ascending: true });
-      if (error) throw error;
-      return (data ?? []) as unknown as Plano[];
+    queryKey: ["site-planos"],
+    retry: false,
+    queryFn: async (): Promise<PlanoSite[]> => {
+      const { data, error } = await supabase.rpc("fn_site_planos" as never);
+      if (error) return [];
+      return ((data ?? []) as Record<string, unknown>[]).map((r) => ({
+        id: String(r["id"]),
+        nome: String(r["nome"] ?? ""),
+        resumo: String(r["resumo"] ?? ""),
+        valor: r["valor"] == null ? null : Number(r["valor"]),
+      }));
     },
   });
 
-  const abrirPlano = (p: Plano | null) => {
-    if (p) {
-      window.location.assign(`/checkout?planoId=${encodeURIComponent(p.id)}`);
-      return;
-    }
-    setPlano(p);
+  const contratar = (nome: string) => {
+    setMenu(false);
+    setServico(nome);
     setAberto(true);
   };
-
-  const testar = () => {
-    setMenu(false);
-    if (planos.length === 1) abrirPlano(planos[0] ?? null);
-    else scrollTo("planos");
-  };
+  const testar = () => contratar("");
 
   const go = (id: string) => {
     setMenu(false);
@@ -342,55 +235,43 @@ export function LandingPage() {
         <div className="mx-auto max-w-7xl px-4 sm:px-6">
           <div className="mx-auto mb-12 max-w-2xl text-center">
             <Badge variant="outline" className="mb-3">Planos</Badge>
-            <h2 className="text-3xl font-bold tracking-tight sm:text-4xl">Escolha o plano ideal</h2>
-            <p className="mt-3 text-muted-foreground">Comece com um teste grátis e cresça no seu ritmo.</p>
+            <h2 className="text-3xl font-bold tracking-tight sm:text-4xl">Um plano do tamanho da sua operação</h2>
+            <p className="mt-3 text-muted-foreground">Você contrata só o que usa. Comece com um teste grátis e cresça no seu ritmo.</p>
           </div>
           {isLoading ? (
             <div className="grid gap-6 md:grid-cols-3">
-              {[0, 1, 2].map((i) => <div key={i} className="h-80 animate-pulse rounded-xl bg-muted" />)}
+              {[0, 1, 2].map((i) => <div key={i} className="h-56 animate-pulse rounded-xl bg-muted" />)}
             </div>
           ) : planos.length === 0 ? (
             <Card className="mx-auto max-w-lg text-center">
               <CardContent className="space-y-4 py-10">
                 <p className="text-muted-foreground">Fale com a gente para montar o plano ideal para sua empresa.</p>
-                <Button onClick={() => abrirPlano(null)}>Quero conhecer</Button>
+                <Button onClick={() => contratar("")}>Quero conhecer</Button>
               </CardContent>
             </Card>
           ) : (
-            <div className={planos.length === 1 ? "mx-auto flex max-w-lg justify-center [&>*]:w-full" : "grid gap-6 md:grid-cols-2 lg:grid-cols-3"}>
-              {planos.map((p, i) => {
-                const destaque = planos.length >= 3 && i === 1;
-                return (
-                  <Card key={p.id} className={`relative flex flex-col ${destaque ? "border-2 border-brand-magenta shadow-xl shadow-brand-magenta/20 lg:scale-105" : ""}`}>
-                    {destaque && <Badge className="absolute -top-3 left-1/2 -translate-x-1/2 bg-brand-magenta text-brand-on">Mais escolhido</Badge>}
+            <ul className={planos.length < 3 ? "mx-auto grid max-w-3xl gap-6 sm:grid-cols-2" : "grid gap-6 sm:grid-cols-2 lg:grid-cols-3"}>
+              {planos.map((p) => (
+                <li key={p.id} className={planos.length === 1 ? "sm:col-span-2 sm:mx-auto sm:w-full sm:max-w-md" : ""}>
+                  <Card className="flex h-full flex-col">
                     <CardHeader>
                       <CardTitle className="text-xl">{p.nome}</CardTitle>
-                      {p.subtitulo && <p className="text-sm font-medium text-primary">{p.subtitulo}</p>}
-                      {p.descricao && <p className="text-sm italic text-muted-foreground">{p.descricao}</p>}
+                      {p.resumo && <p className="text-sm text-muted-foreground">{p.resumo}</p>}
                     </CardHeader>
-                    <CardContent className="flex-1 space-y-4">
-                      <div>
-                        <span className="text-4xl font-extrabold">{formatBRL(p.valor_mensal)}</span>
-                        <span className="text-muted-foreground">/mês</span>
-                      </div>
-                      <ul className="space-y-2 text-sm">
-                        <li className="flex items-center gap-2"><Check className="h-4 w-4 shrink-0 text-primary" /> {num(p.usuarios_inclusos)} usuários inclusos</li>
-                        <li className="flex items-center gap-2"><Check className="h-4 w-4 shrink-0 text-primary" /> + {formatBRL(p.valor_usuario_adicional)} por usuário adicional</li>
-                        {(p.recursos_inclusos ?? "").split("\n").map((l) => l.trim()).filter(Boolean).map((l) => (
-                          <li key={l} className="flex items-start gap-2"><Check className="mt-0.5 h-4 w-4 shrink-0 text-primary" /> {l}</li>
-                        ))}
-                        <li className="flex items-center gap-2"><Check className="h-4 w-4 shrink-0 text-primary" /> Teste grátis</li>
-                      </ul>
+                    <CardContent className="flex-1">
+                      {p.valor != null && p.valor > 0 ? (
+                        <p><span className="text-3xl font-extrabold">{formatBRL(p.valor)}</span><span className="text-muted-foreground">/mês</span></p>
+                      ) : (
+                        <p className="text-lg font-semibold">Sob consulta</p>
+                      )}
                     </CardContent>
                     <CardFooter>
-                      <Button className="w-full" variant={destaque ? "default" : "outline"} onClick={() => abrirPlano(p)}>
-                        Começar Agora
-                      </Button>
+                      <Button className="w-full" variant="outline" onClick={() => contratar(p.nome)}>Quero contratar</Button>
                     </CardFooter>
                   </Card>
-                );
-              })}
-            </div>
+                </li>
+              ))}
+            </ul>
           )}
           <p className="mt-10 text-center text-sm text-muted-foreground">
             Ficou com dúvidas?{" "}
@@ -398,8 +279,6 @@ export function LandingPage() {
               <MessageCircle className="h-4 w-4" /> Fale no WhatsApp
             </a>
           </p>
-          <ModulosAvulsos />
-          <Comparativo />
         </div>
       </section>
 
@@ -467,7 +346,7 @@ export function LandingPage() {
         </div>
       </footer>
 
-      <ContratarDialog open={aberto} onOpenChange={setAberto} plano={plano} />
+      <ContratarDialog open={aberto} onOpenChange={setAberto} servico={servico} />
     </div>
   );
 }
@@ -510,7 +389,7 @@ function Mockup() {
   );
 }
 
-function ContratarDialog({ open, onOpenChange, plano }: { open: boolean; onOpenChange: (v: boolean) => void; plano: Plano | null }) {
+function ContratarDialog({ open, onOpenChange, servico }: { open: boolean; onOpenChange: (v: boolean) => void; servico: string }) {
   const [form, setForm] = useState({ nome: "", empresa: "", whatsapp: "", email: "" });
   const set = (k: keyof typeof form) => (e: React.ChangeEvent<HTMLInputElement>) => setForm((f) => ({ ...f, [k]: e.target.value }));
   const valido = form.nome.trim() && form.empresa.trim() && form.whatsapp.replace(/\D/g, "").length >= 10 && /\S+@\S+\.\S+/.test(form.email);
@@ -519,8 +398,7 @@ function ContratarDialog({ open, onOpenChange, plano }: { open: boolean; onOpenC
     e.preventDefault();
     if (!valido) return;
     const msg = [
-      `Olá! Quero contratar o Atende.ai${plano ? ` (plano ${plano.nome})` : ""}.`,
-      ...(plano ? [`ID do plano: ${plano.id}`] : []),
+      servico ? `Olá! Quero contratar o serviço ${servico}.` : "Olá! Quero conhecer o Atende.ai.",
       `Nome: ${form.nome}`,
       `Empresa: ${form.empresa}`,
       `WhatsApp: ${form.whatsapp}`,
@@ -534,17 +412,9 @@ function ContratarDialog({ open, onOpenChange, plano }: { open: boolean; onOpenC
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>{plano ? `Contratar o plano ${plano.nome}` : "Começar teste grátis"}</DialogTitle>
+          <DialogTitle>{servico ? `Contratar ${servico}` : "Começar teste grátis"}</DialogTitle>
           <DialogDescription>Preencha seus dados e nossa equipe ativa seu acesso.</DialogDescription>
         </DialogHeader>
-        {plano && (
-          <div className="rounded-lg border border-primary/30 bg-primary/5 p-3 text-sm">
-            <p className="font-semibold">{plano.nome}</p>
-            <p className="text-muted-foreground">
-              {formatBRL(plano.valor_mensal)}/mês · {num(plano.usuarios_inclusos)} usuários inclusos
-            </p>
-          </div>
-        )}
         <form onSubmit={enviar} className="space-y-4">
           <div className="space-y-1.5"><Label htmlFor="lp-nome">Nome completo</Label><Input id="lp-nome" value={form.nome} onChange={set("nome")} required /></div>
           <div className="space-y-1.5"><Label htmlFor="lp-emp">Empresa</Label><Input id="lp-emp" value={form.empresa} onChange={set("empresa")} required /></div>

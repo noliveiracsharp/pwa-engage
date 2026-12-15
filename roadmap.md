@@ -245,3 +245,9 @@
 - [x] Síndico, Conselho, Portaria e Morador também como modelos, com cópia por condomínio gerida pela empresa responsável.
 - [x] Telas: importar perfis padrão, escolher o condomínio e mostrar situação e vertical; 27 testes e telas conferidas com dados simulados em 1280, 390 e 320 px.
 - [ ] Rodar o script no banco real — depende do usuário.
+
+## Planos — catálogo único e página inicial
+- [x] Remover telas e tabelas do cadastro antigo de planos e assinaturas (script entregue).
+- [x] Página inicial: mostra os serviços recorrentes que o Master marcar como "Mostrar no site" (script conectcon-planos-site.sql entregue).
+- [ ] Rodar os scripts conectcon-planos-legado-remover.sql e conectcon-planos-site.sql — depende do usuário no banco próprio.
+- [ ] Contratação e efetivação do acesso por plano — aguarda o usuário decidir seguir.
