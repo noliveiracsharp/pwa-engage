@@ -8,6 +8,7 @@ import { DataTable, type Column } from "@/components/data-table/DataTable";
 import { FilterInput, FilterMultiSelect, FilterSelect } from "@/components/data-table/FilterField";
 import { StatusBadge } from "@/components/data-table/StatusBadge";
 import { EmpresaSheet } from "@/components/empresas/EmpresaSheet";
+import { ExpurgoEmpresaDialog } from "@/components/empresas/ExpurgoEmpresaDialog";
 import { rowId, useDeleteRecord, useSaveRecord, useTableRows } from "@/lib/crud";
 import { pick, type Row } from "@/lib/row";
 import { usePagePermissions, subtabKind } from "@/hooks/usePagePermissions";
@@ -64,6 +65,7 @@ function EmpresasPage() {
   const remove = useDeleteRecord("empresas");
   const [open, setOpen] = useState(false);
   const [record, setRecord] = useState<Row | null>(null);
+  const [expurgo, setExpurgo] = useState<{ id: string; nome: string } | null>(null);
   const { data: funcoes = [] } = useTableRows("funcoes");
   const sections = useMemo(() => {
     const pai = funcoes.find((x) => String(pick(x, ["path"]) ?? "") === "/empresas" && !pick(x, ["funcoes_pai_id"]));
@@ -159,7 +161,12 @@ function EmpresasPage() {
           setOpen(true);
         }}
         editReadOnly={!perms.canUpdate}
-        onDelete={perms.canDelete ? (row) => remove.mutate(row) : undefined}
+        onDelete={
+          isMaster
+            ? (row) => setExpurgo({ id: String(rowId(row) ?? ""), nome: String(pick(row, ["nome"]) ?? "") })
+            : perms.canDelete ? (row) => remove.mutate(row) : undefined
+        }
+        skipDeleteConfirm={isMaster}
         filters={
           <>
             <FilterInput
@@ -205,6 +212,7 @@ function EmpresasPage() {
         readOnly={record ? !perms.canUpdate : !perms.canCreate}
         onSave={(values) => save.mutate({ values, original: record }, { onSuccess: () => setOpen(false) })}
       />
+      <ExpurgoEmpresaDialog alvo={expurgo} onClose={() => setExpurgo(null)} />
     </>
   );
 }

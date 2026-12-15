@@ -1,0 +1,1 @@
+- Company deletion for Master goes through ExpurgoEmpresaDialog + fn_empresa_* RPCs (supabase/sql/conectcon-empresa-expurgo.sql): tables are discovered from the catalog (empresa_id/condominio_id = owned, other company columns = links), so new modules need no purge code; rows of other companies are kept in the operational mode and never deleted silently.

@@ -22,6 +22,8 @@ import { RelatorioLista } from "@/components/relatorios/RelatorioLista";
 import { FileText } from "lucide-react";
 import { passaClassificacao, SEM_CLASSIFICACAO } from "@/lib/filtro-classificacao";
 import { ImportarParceirosDialog } from "@/components/parceiros/ImportarParceirosDialog";
+import { ExpurgoEmpresaDialog } from "@/components/empresas/ExpurgoEmpresaDialog";
+import { useAuth } from "@/hooks/useAuth";
 
 const SECOES_PARCEIRO = [
   { key: "dados", label: "Dados gerais" },
@@ -56,6 +58,8 @@ function ParceirosPage() {
   const { data: classificacoes = [] } = useClassificacoes();
   const [sel, setSel] = useState<Set<string>>(new Set());
   const lote = useAcoesComuns("parceiros");
+  const { isMaster } = useAuth();
+  const [expurgo, setExpurgo] = useState<{ id: string; nome: string } | null>(null);
   const [open, setOpen] = useState(false);
   const [impOpen, setImpOpen] = useState(false);
   const [visao, setVisao] = useState<"tabela" | "mapa">("tabela");
@@ -220,7 +224,12 @@ function ParceirosPage() {
         onAdd={perms.canCreate ? () => { setRecord(null); setOpen(true); } : undefined}
         onEdit={(row) => { setRecord(row); setOpen(true); }}
         editReadOnly={!perms.canUpdate}
-        onDelete={perms.canDelete ? (row) => remove.mutate(row) : undefined}
+        onDelete={
+          isMaster
+            ? (row) => setExpurgo({ id: String(rowId(row) ?? ""), nome: String(row["razao_social"] ?? "") })
+            : perms.canDelete ? (row) => remove.mutate(row) : undefined
+        }
+        skipDeleteConfirm={isMaster}
         selection={{ selected: sel, onChange: setSel }}
         bulkBar={
           <BarraAcoesLote
@@ -307,6 +316,7 @@ function ParceirosPage() {
           save.mutate({ values: stamp(values, !record), original: record }, { onSuccess: () => { setOpen(false); setRecord(null); } })
         }
       />
+      <ExpurgoEmpresaDialog alvo={expurgo} onClose={() => setExpurgo(null)} />
     </>
   );
 }
