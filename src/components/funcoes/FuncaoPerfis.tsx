@@ -26,26 +26,36 @@ import { supabase } from "@/integrations/supabase/client";
 import { rowId, text, useDeleteRecord, useTableRows } from "@/lib/crud";
 import { pick, type Row } from "@/lib/row";
 import { toast } from "sonner";
-import { useAudit } from "@/lib/audit";
 import { Badge } from "@/components/ui/badge";
-import { ROTULO_VERTICAL, perfisDaEmpresa, verticalDoPerfil, type Vertical } from "@/lib/perfil-vertical";
+import { ROTULO_VERTICAL, ehModeloPerfil, perfisDaEmpresa, podeAlterarPerfil, verticalDoPerfil, type Vertical } from "@/lib/perfil-vertical";
+import { useAuth } from "@/hooks/useAuth";
+import { ESCOPO_EMPRESA, useCondominiosDaEmpresa, usePerfisDoEscopo } from "@/hooks/useEscopoPerfis";
 
 type Props = { funcaoId: string | number | undefined; vertical?: Exclude<Vertical, "global"> };
 
 export function FuncaoPerfis({ funcaoId, vertical = "geral" }: Props) {
   const queryClient = useQueryClient();
-  const { empresaId } = useAudit();
-  const { data: todosPerfis = [] } = useTableRows("perfil");
-  // Perfis padrão do sistema (sem empresa) + personalizados da empresa ativa; Master fica de fora.
+  const { isMaster } = useAuth();
+  // Escopo: a empresa ativa ou um condomínio dela (cada condomínio tem os seus perfis).
+  const [escopo, setEscopo] = useState(ESCOPO_EMPRESA);
+  const condominios = useCondominiosDaEmpresa();
+  const { perfis: todosPerfis, alvoId: empresaId, condominio } = usePerfisDoEscopo(escopo);
+  // Perfis do escopo; os modelos do sistema aparecem para o Master ou enquanto não há perfis próprios.
   const perfis = useMemo(
     () =>
-      perfisDaEmpresa(todosPerfis, empresaId).sort(
+      perfisDaEmpresa(todosPerfis, empresaId, { modelos: isMaster && !condominio, ...(condominio ? { vertical: "condominio" as const } : {}) }).sort(
         (a, b) =>
           Number(verticalDoPerfil(a) !== vertical) - Number(verticalDoPerfil(b) !== vertical) ||
           text(pick(a, ["descricao", "nome"])).localeCompare(text(pick(b, ["descricao", "nome"])), "pt-BR", { sensitivity: "base" }),
       ),
-    [todosPerfis, empresaId, vertical],
+    [todosPerfis, empresaId, vertical, isMaster, condominio],
   );
+  /** Cada empresa altera só os seus perfis; modelos e perfis de condomínio ficam com o Master. */
+  const podeAlterar = (id: unknown) => {
+    const p = perfis.find((x) => String(rowId(x)) === String(id));
+    return Boolean(p) && podeAlterarPerfil(p as Row, todosPerfis, empresaId, isMaster);
+  };
+  const SO_MASTER = "Somente o perfil Master altera os modelos do sistema.";
   const idsPerfisEmpresa = useMemo(() => new Set(perfis.map((p) => String(rowId(p)))), [perfis]);
   const { data: menu = [] } = useTableRows("menu");
   const removeMenu = useDeleteRecord("menu");
@@ -105,7 +115,9 @@ export function FuncaoPerfis({ funcaoId, vertical = "geral" }: Props) {
     const descricao = novoPerfil.trim();
     if (!descricao) return;
     setSaving(true);
-    const { data, error } = await supabase.from("perfil").insert(empresaId !== undefined ? { descricao, empresa_id: empresaId } : { descricao }).select().single();
+    const { data, error } = await supabase.from("perfil")
+      .insert(empresaId !== undefined ? { descricao, empresa_id: empresaId, ...(condominio ? { vertical: "condominio" } : {}) } : { descricao })
+      .select().single();
     setSaving(false);
     if (error) {
       toast.error(error.message);
@@ -122,6 +134,10 @@ export function FuncaoPerfis({ funcaoId, vertical = "geral" }: Props) {
     const p = perfis.find((x) => String(rowId(x)) === perfilId);
     if (!p) {
       toast.error("Selecione um perfil para editar.");
+      return;
+    }
+    if (!podeAlterar(perfilId)) {
+      toast.error(SO_MASTER);
       return;
     }
     setEdit({
@@ -158,7 +174,7 @@ export function FuncaoPerfis({ funcaoId, vertical = "geral" }: Props) {
       return;
     }
     const ja = new Set(vinculos.map((r) => String(pick(r, ["perfil_id"]) ?? "")));
-    const novos = perfisAtivos.filter((p) => !ja.has(String(rowId(p))));
+    const novos = perfisAtivos.filter((p) => !ja.has(String(rowId(p))) && podeAlterar(rowId(p)));
     if (novos.length === 0) {
       toast.info("Todos os perfis já possuem acesso a esta função.");
       return;
@@ -193,6 +209,10 @@ export function FuncaoPerfis({ funcaoId, vertical = "geral" }: Props) {
       toast.error("Selecione um perfil.");
       return;
     }
+    if (!podeAlterar(perfilId)) {
+      toast.error(SO_MASTER);
+      return;
+    }
     if (vinculos.some((row) => String(pick(row, ["perfil_id"]) ?? "") === perfilId)) {
       toast.error("Esse perfil já está liberado.");
       return;
@@ -224,6 +244,23 @@ export function FuncaoPerfis({ funcaoId, vertical = "geral" }: Props) {
         </p>
       </div>
 
+      {condominios.length > 0 && (
+        <div className="w-full space-y-1.5 sm:max-w-sm">
+          <Label htmlFor="perfil-escopo">Perfis de</Label>
+          <Select value={escopo} onValueChange={(v) => { setEscopo(v); setPerfilId(""); }}>
+            <SelectTrigger id="perfil-escopo">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value={ESCOPO_EMPRESA}>Esta empresa</SelectItem>
+              {condominios.map((c) => (
+                <SelectItem key={c.value} value={c.value}>{c.label}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+      )}
+
       <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
         <div className="w-full space-y-1.5 sm:max-w-sm">
           <Label htmlFor="perfil-select">Perfil</Label>
@@ -236,7 +273,7 @@ export function FuncaoPerfis({ funcaoId, vertical = "geral" }: Props) {
                 <SelectItem key={String(rowId(p))} value={String(rowId(p))}>
                   {text(pick(p, ["descricao", "nome", "titulo"]))}
                   {` · ${ROTULO_VERTICAL[verticalDoPerfil(p)]}`}
-                  {p["empresa_id"] ? " (desta empresa)" : ""}
+                  {ehModeloPerfil(p) ? " (modelo do sistema)" : ""}
                   {p["status"] === false ? " (inativo)" : ""}
                 </SelectItem>
               ))}
@@ -378,6 +415,9 @@ export function FuncaoPerfis({ funcaoId, vertical = "geral" }: Props) {
                   <TableRow key={vinculoId}>
                     <TableCell className="font-medium">
                       {perfilNome(pick(row, ["perfil_id"]))}
+                      {!podeAlterar(pick(row, ["perfil_id"])) && (
+                        <span className="block text-xs font-normal text-muted-foreground">Modelo do sistema</span>
+                      )}
                     </TableCell>
                     {PERM_LABELS.map(({ key, label }) => (
                       <TableCell key={`${vinculoId}-${key}`} className="text-center">
@@ -385,6 +425,8 @@ export function FuncaoPerfis({ funcaoId, vertical = "geral" }: Props) {
                           id={`${vinculoId}-${key}`}
                           className="mx-auto"
                           checked={row[key] === true}
+                          disabled={!podeAlterar(pick(row, ["perfil_id"]))}
+                          title={podeAlterar(pick(row, ["perfil_id"])) ? undefined : SO_MASTER}
                           onCheckedChange={(v) => togglePerm(row, key, v)}
                           aria-label={label}
                         />
@@ -396,6 +438,7 @@ export function FuncaoPerfis({ funcaoId, vertical = "geral" }: Props) {
                       size="icon"
                       variant="ghost"
                       onClick={() => removeMenu.mutate(row)}
+                      disabled={!podeAlterar(pick(row, ["perfil_id"]))}
                       aria-label="Remover acesso"
                     >
                       <Trash2 className="size-4" />

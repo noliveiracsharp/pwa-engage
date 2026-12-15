@@ -239,3 +239,9 @@
 - [x] Fazer cards refletirem o último mês do período processado.
 - [x] Testar regras e validar apresentação em 1280, 390 e 320 px com tela isolada e dados simulados; 17 testes passaram.
 - [ ] Conferir os valores na sessão real — depende de acesso autorizado ao banco próprio; login de teste recusado na validação anterior.
+
+## Perfis de acesso por empresa
+- [x] Rotina do banco: perfis da ConectCon preservados, modelos do sistema, cópias por empresa e trava de permissões.
+- [x] Síndico, Conselho, Portaria e Morador também como modelos, com cópia por condomínio gerida pela empresa responsável.
+- [x] Telas: importar perfis padrão, escolher o condomínio e mostrar situação e vertical; 27 testes e telas conferidas com dados simulados em 1280, 390 e 320 px.
+- [ ] Rodar o script no banco real — depende do usuário.

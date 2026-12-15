@@ -7,6 +7,7 @@ import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import type { Row } from "@/lib/row";
 import { tabelaLeitura } from "@/lib/procedures-lista";
+import { perfisDaEmpresa } from "@/lib/perfil-vertical";
 
 export function KanbanPerfisAcesso({ kanbanId, empresaId }: { kanbanId: string; empresaId: unknown }) {
   const qc = useQueryClient();
@@ -19,9 +20,7 @@ export function KanbanPerfisAcesso({ kanbanId, empresaId }: { kanbanId: string; 
     queryFn: async () => {
       const { data, error } = await tabelaLeitura("perfil");
       if (error) throw error;
-      return ((data ?? []) as Row[])
-        .filter((p) => Number(p["ordem"] ?? 1) !== 0)
-        .filter((p) => !p["empresa_id"] || empresaId == null || String(p["empresa_id"]) === String(empresaId))
+      return perfisDaEmpresa(((data ?? []) as Row[]).filter((p) => Number(p["ordem"] ?? 1) !== 0), empresaId)
         .sort((a, b) => String(a["descricao"] ?? "").localeCompare(String(b["descricao"] ?? ""), "pt-BR"));
     },
   });

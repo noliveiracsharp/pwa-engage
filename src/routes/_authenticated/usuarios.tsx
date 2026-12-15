@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { useAudit } from "@/lib/audit";
-import { ROTULO_VERTICAL, verticalDoPerfil } from "@/lib/perfil-vertical";
+import { ROTULO_VERTICAL, perfisDaEmpresa, verticalDoPerfil } from "@/lib/perfil-vertical";
 import { createFileRoute } from "@tanstack/react-router";
 import { nomeProprio } from "@/lib/nome-proprio";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -355,10 +355,9 @@ function UsuariosPage() {
   const { empresaId: empresaAtivaPerfis } = useAudit();
   const perfisPermitidos = useMemo(
     () =>
-      perfis.filter((p) => {
+      perfisDaEmpresa(perfis, empresaAtivaPerfis).filter((p) => {
         const o = Number(p["ordem"]);
         if (!(o > 0)) return false;
-        if (p["empresa_id"] && empresaAtivaPerfis != null && String(p["empresa_id"]) !== String(empresaAtivaPerfis)) return false;
         if (isMaster) return true;
         return userPerfilOrdem !== undefined && o >= userPerfilOrdem;
       }),

@@ -1,0 +1,1 @@
+- Access profiles are per company/condo: perfil rows with empresa_id NULL are system templates (Master only) cloned on demand by fn_perfis_importar_padroes or the usuarios trigger (conectcon-perfis-por-empresa-padroes.sql); pure visibility rules live in src/lib/perfil-vertical.ts and useEscopoPerfis picks company vs condo — so one tenant's permission edits never reach another.
