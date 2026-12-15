@@ -1,6 +1,6 @@
 - `fn_lista_*` procedures stay inlinable (SQL, STABLE, INVOKER, no `SET` clause) so company filters use indexes; global badges use counting RPCs, never full-table reads.
 - Recurring-coverage report: rules in pure tested src/lib/cobertura-recorrencia.ts; only recurring revenue covers payroll+fixed costs.
 - Coverage cards use referenciaCobertura (last processed month); historical-average hiring margins remain separate and labeled to preserve the safety rule.
-- Month-spanning period presets expand to full months and navigate by covered month count; day/week/custom presets retain exact dates for targeted filters.
+- Only recurring coverage opts into full-month period expansion and month-count navigation; shared financial day presets retain exact dates and day-count navigation.
 - WhatsApp link buttons use separarLink without stripping prose or line breaks; trailing prose punctuation stays outside the URL, and rejected buttons fall back to the original text to prevent message loss.
 - Reimbursements: one payable per installment (parcelasReembolso) with parceiro_id = fornecedor_id; never receivables.

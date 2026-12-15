@@ -8,7 +8,7 @@ import { Popover, PopoverAnchor, PopoverContent } from "@/components/ui/popover"
 import { navegarPeriodo, periodoPreset, PRESETS_PERIODO, rotuloPeriodo, type Periodo } from "@/lib/periodo-vencimento";
 import { cn } from "@/lib/utils";
 
-export function PeriodoNavegavel({ label = "Vencimento", value, onChange }: { label?: string; value: Periodo; onChange: (p: Periodo) => void }) {
+export function PeriodoNavegavel({ label = "Vencimento", value, onChange, mesesCompletos = false }: { label?: string; value: Periodo; onChange: (p: Periodo) => void; mesesCompletos?: boolean }) {
   const semSetas = value.preset === "todo";
   const [aberto, setAberto] = useState(false);
   const [de, setDe] = useState(value.de);
@@ -36,7 +36,7 @@ export function PeriodoNavegavel({ label = "Vencimento", value, onChange }: { la
         <PopoverAnchor asChild>
           <div className="bg-background flex items-center rounded-md border">
             <Button type="button" variant="ghost" size="icon" className="h-9 w-9 rounded-r-none" disabled={semSetas}
-              aria-label="Período anterior" onClick={() => onChange(navegarPeriodo(value, -1))}><ChevronLeft className="h-4 w-4" /></Button>
+              aria-label="Período anterior" onClick={() => onChange(navegarPeriodo(value, -1, { mesesCompletos }))}><ChevronLeft className="h-4 w-4" /></Button>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
                 <Button type="button" variant="ghost" className="h-auto min-h-9 min-w-0 sm:min-w-44 rounded-none border-x font-medium" title="Clique aqui para selecionar outro período">
@@ -46,14 +46,14 @@ export function PeriodoNavegavel({ label = "Vencimento", value, onChange }: { la
               <DropdownMenuContent align="center" onCloseAutoFocus={(e) => e.preventDefault()}>
                 {PRESETS_PERIODO.map((o) => (
                   <DropdownMenuItem key={o.value} className={cn(value.preset === o.value && "bg-accent font-medium")}
-                    onSelect={() => (o.value === "personalizado" ? abrirPersonalizado() : onChange(periodoPreset(o.value)))}>
+                    onSelect={() => (o.value === "personalizado" ? abrirPersonalizado() : onChange(periodoPreset(o.value, undefined, { mesesCompletos })))}>
                     {o.label}
                   </DropdownMenuItem>
                 ))}
               </DropdownMenuContent>
             </DropdownMenu>
             <Button type="button" variant="ghost" size="icon" className="h-9 w-9 rounded-l-none" disabled={semSetas}
-              aria-label="Próximo período" onClick={() => onChange(navegarPeriodo(value, 1))}><ChevronRight className="h-4 w-4" /></Button>
+              aria-label="Próximo período" onClick={() => onChange(navegarPeriodo(value, 1, { mesesCompletos }))}><ChevronRight className="h-4 w-4" /></Button>
           </div>
         </PopoverAnchor>
         <PopoverContent align="start" className="w-auto p-0" aria-label="Período personalizado"

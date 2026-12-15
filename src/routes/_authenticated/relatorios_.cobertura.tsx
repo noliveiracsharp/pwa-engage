@@ -97,7 +97,7 @@ function CoberturaPage() {
         <p className="text-sm text-muted-foreground">A receita recorrente paga sozinha a folha e as despesas do mês?</p>
       </div>
       <div className="flex flex-wrap items-end gap-2 print:hidden">
-        <PeriodoNavegavel label="Período" value={per} onChange={setPer} />
+        <PeriodoNavegavel label="Período" value={per} onChange={setPer} mesesCompletos />
         <div>
           <Label htmlFor="cob-regime" className="text-xs">Visão</Label>
           <select id="cob-regime" className="h-9 rounded-md border border-input bg-background px-2 text-sm" value={regime} onChange={(e) => setRegime(e.target.value as typeof regime)}>
