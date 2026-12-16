@@ -36,16 +36,14 @@ function LinhaContato({ titulo, c }: { titulo: string; c: Contato | null }) {
   );
 }
 
-/** Nome e o (i) com endereço, síndico e gerente. No celular a classificação vem logo depois do nome; no computador ela tem coluna própria. */
-function NomeCliente({ c, comClassificacao }: { c: ClienteCarteira; comClassificacao?: boolean }) {
+/** Nome, classificação em etiqueta e o (i) com endereço, síndico e gerente. */
+function NomeCliente({ c }: { c: ClienteCarteira }) {
   const local = [c.endereco, [c.cidade, c.uf].filter(Boolean).join(" / ")].filter(Boolean).join(" · ");
   return (
     <div className="flex min-w-0 items-center gap-1.5">
       <div className="min-w-0">
-        <p className="truncate font-medium">
-          {nomeCliente(c)}
-          {comClassificacao && c.classificacao && <span className="font-normal text-muted-foreground"> · {c.classificacao}</span>}
-        </p>
+        <p className="truncate font-medium" title={nomeCliente(c)}>{nomeCliente(c)}</p>
+        {c.classificacao && <Badge variant="secondary" className="mt-1 max-w-full whitespace-normal break-words text-[11px] font-normal">{c.classificacao}</Badge>}
         {c.revendedor && <p className="truncate text-xs text-muted-foreground">Por {c.revendedor}</p>}
       </div>
       <Popover>
@@ -286,22 +284,26 @@ export default function PainelCarteira() {
 
           {/* Computador: matriz */}
           <div className="hidden min-w-0 overflow-x-auto rounded-lg border md:block">
-            <table className="w-full text-sm">
+            <table className="w-full table-fixed text-sm" style={{ minWidth: 240 + (planos.length ? 180 : 0) + servicos.length * 92 + 112 }}>
+              <colgroup>
+                <col />
+                {planos.length > 0 && <col style={{ width: 180 }} />}
+                {servicos.map((k) => <col key={k.itemId} style={{ width: 92 }} />)}
+                <col style={{ width: 112 }} />
+              </colgroup>
               <thead className="bg-muted/50 text-left text-xs uppercase tracking-wide text-muted-foreground">
                 <tr>
                   <th scope="col" className="px-3 py-2">Cliente</th>
-                  <th scope="col" className="px-3 py-2">Classificação</th>
                   {planos.length > 0 && <th scope="col" className="px-3 py-2"><span className="inline-flex items-center gap-0.5">Plano<InfoServico itens={planos} rotulo="planos" /></span></th>}
-                  {servicos.map((k) => <th key={k.itemId} scope="col" className="px-2 py-2 text-center"><span className="inline-flex items-center gap-0.5 whitespace-nowrap">{k.nome}<InfoServico itens={[k]} rotulo={k.nome} /></span></th>)}
-                  <th scope="col" className="whitespace-nowrap px-3 py-2">Laudo técnico</th>
+                  {servicos.map((k) => <th key={k.itemId} scope="col" className="px-2 py-2 text-center"><span className="flex items-center justify-center gap-0.5"><span className="min-w-0 break-words">{k.nome}</span><InfoServico itens={[k]} rotulo={k.nome} /></span></th>)}
+                  <th scope="col" className="px-3 py-2">Laudo técnico</th>
                 </tr>
               </thead>
               <tbody className="divide-y">
                 {linhas.map((c) => (
                   <tr key={c.id}>
-                    <td className="max-w-xs px-3 py-2"><NomeCliente c={c} /></td>
-                    <td className="whitespace-nowrap px-3 py-2 text-muted-foreground">{c.classificacao || "—"}</td>
-                    {planos.length > 0 && <td className="px-3 py-2"><CelulaPlano c={c} planos={planos} colunas={colunas} ocupado={ocupado} onClick={clicar} /></td>}
+                    <td className="px-3 py-2"><NomeCliente c={c} /></td>
+                    {planos.length > 0 && <td className="px-2 py-2"><CelulaPlano c={c} planos={planos} colunas={colunas} ocupado={ocupado} onClick={clicar} /></td>}
                     {servicos.map((k) => (
                       <td key={k.itemId} className="px-2 py-2 text-center">
                         <BotaoServico estado={estadoServico(c, k.itemId)} rotulo={k.nome} ocupado={ocupado === `${c.id}:${k.itemId}`} onClick={() => void clicar(c, k)} />
@@ -310,7 +312,7 @@ export default function PainelCarteira() {
                     <td className="whitespace-nowrap px-3 py-2">{dataBR(c.laudo)}</td>
                   </tr>
                 ))}
-                {linhas.length === 0 && <tr><td colSpan={3 + servicos.length + (planos.length ? 1 : 0)} className="px-3 py-8 text-center text-muted-foreground">Nenhum cliente encontrado.</td></tr>}
+                {linhas.length === 0 && <tr><td colSpan={2 + servicos.length + (planos.length ? 1 : 0)} className="px-3 py-8 text-center text-muted-foreground">Nenhum cliente encontrado.</td></tr>}
               </tbody>
             </table>
           </div>
@@ -319,7 +321,7 @@ export default function PainelCarteira() {
           <ul className="space-y-2 md:hidden">
             {linhas.map((c) => (
               <li key={c.id} className="min-w-0 space-y-3 rounded-lg border p-3">
-                <NomeCliente c={c} comClassificacao />
+                <NomeCliente c={c} />
                 {planos.length > 0 && (
                   <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 text-sm">
                     <span className="inline-flex min-w-0 items-center gap-0.5 text-muted-foreground">Plano<InfoServico itens={planos} rotulo="planos" /></span>
