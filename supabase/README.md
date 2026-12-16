@@ -11,10 +11,10 @@ Esta pasta reúne os scripts SQL e códigos externos disponíveis no projeto e e
 ## Pagamento Pix pelo Inter
 
 1. Script: `sql/conectcon-pix-envio.sql`.
-2. Código: `external/banco-cobranca-v4.ts` (Pix e pagamento de boleto; a v3 fica só como histórico).
+2. Código: `external/banco-cobranca-v5.ts` (Pix integral/parcial e pagamento de boleto; v3/v4 ficam como histórico).
 3. Nome da função a atualizar: `banco-cobranca` (sem o sufixo da versão).
 
-O mesmo código está em `edge-function-banco-cobranca_v4/index.ts` em Files. A ativação depende de rodar `sql/conectcon-pix-envio.sql`, publicar a função e autorizar Pagamento Pix e pagamento de boletos na integração do Inter. Nenhum pagamento é enviado por esta organização de arquivos.
+O mesmo código está em `edge-function-banco-cobranca_v5/index.ts` em Files. A ativação depende de rodar `sql/conectcon-pix-envio.sql`, publicar a função e autorizar Pagamento Pix e pagamento de boletos na integração do Inter. Nenhum pagamento é enviado por esta organização de arquivos.
 
 ## Versões conflitantes preservadas
 
@@ -27,3 +27,5 @@ As cópias de Files abaixo ficaram em `archive/files/`, sem substituir as do pro
 - `external/cobranca-regua-v21.ts`
 
 O arquivo `external/cobranca-regua-original.ts` é a cópia histórica da antiga pasta de Files, não uma indicação de versão atual. Os arquivos sem sufixo de versão também foram preservados conforme suas fontes, sem presumir que sejam a versão a publicar.
+## Atualização para Pix parcial
+Rode novamente `sql/conectcon-pix-envio.sql` e publique `external/banco-cobranca-v5.ts` na função `banco-cobranca`. A nova reserva tem nome próprio, valida o valor contra o saldo salvo e não retorna ao Pix integral se faltar instalação. Pagamento de boleto não muda.

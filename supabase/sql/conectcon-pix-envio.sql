@@ -2,7 +2,7 @@
 -- Rode no SQL Editor do banco próprio. Pode rodar mais de uma vez, inclusive sobre a versão anterior (só Pix).
 -- Requer: conectcon-parceiros-bancario.sql, conectcon-financeiro-procedures-seguranca.sql (fin_rpc_empresa)
 --         e conectcon-financeiro-administradoras.sql (cond_financeiro_permissao).
--- Depois, publique a função "banco-cobranca" versão 4 (supabase/external/banco-cobranca-v4.ts).
+-- Depois, publique a função "banco-cobranca" versão 5 (supabase/external/banco-cobranca-v5.ts).
 -- Regras de situação espelhadas em src/lib/pix-envio.ts (testado). Este script não envia nenhum pagamento.
 
 CREATE TABLE IF NOT EXISTS public.financeiro_pix_envios (
@@ -58,17 +58,17 @@ LANGUAGE sql IMMUTABLE AS $$
 $$;
 
 -- Reserva o pagamento: confere permissão, título, saldo, conta e destino, e garante um único pagamento em andamento.
--- O valor, a chave Pix e a linha digitável vêm do banco de dados, nunca do navegador.
-CREATE OR REPLACE FUNCTION public._pag_banco_reservar(p_meio text, p_titulo_id uuid, p_conta_id uuid, p_pedido_id uuid) RETURNS jsonb
+-- Saldo, chave e linha vêm dos dados salvos; valor parcial Pix é validado contra o saldo, sob lock.
+CREATE OR REPLACE FUNCTION public._pag_banco_reservar(p_meio text, p_titulo_id uuid, p_conta_id uuid, p_pedido_id uuid, p_valor numeric) RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
 DECLARE
   t jsonb; v_emp uuid; v_parc uuid; v_saldo numeric; c jsonb; b public.parceiros_bancarios%ROWTYPE;
-  e public.financeiro_pix_envios%ROWTYPE; v_nome text; v_linha text;
+  e public.financeiro_pix_envios%ROWTYPE; v_nome text; v_linha text; v_valor numeric;
 BEGIN
   IF auth.uid() IS NULL THEN RAISE EXCEPTION 'Faça login novamente.'; END IF;
   IF p_meio NOT IN ('pix', 'boleto') OR p_titulo_id IS NULL OR p_conta_id IS NULL OR p_pedido_id IS NULL THEN RAISE EXCEPTION 'Pedido inválido.'; END IF;
   PERFORM pg_advisory_xact_lock(hashtextextended('pix:' || p_titulo_id::text, 0));
-  SELECT to_jsonb(x) INTO t FROM public.financeiro_titulos x WHERE x.id = p_titulo_id;
+  SELECT to_jsonb(x) INTO t FROM public.financeiro_titulos x WHERE x.id = p_titulo_id FOR UPDATE;
   v_emp := nullif(t->>'empresa_id', '')::uuid;
   IF t IS NULL OR v_emp IS NULL OR public.fin_rpc_empresa(v_emp) IS DISTINCT FROM v_emp OR NOT public._pix_envio_pode() THEN
     RAISE EXCEPTION 'Sem permissão para pagar este título.';
@@ -82,6 +82,10 @@ BEGIN
   IF coalesce(t->>'status', 'aberto') IN ('pago', 'cancelado') THEN RAISE EXCEPTION 'Este título já está pago ou cancelado.'; END IF;
   v_saldo := round(coalesce((t->>'valor')::numeric, 0) - coalesce((t->>'valor_pago')::numeric, 0), 2);
   IF v_saldo <= 0 THEN RAISE EXCEPTION 'Este título não tem saldo a pagar.'; END IF;
+  IF p_valor IS NOT NULL AND (p_meio <> 'pix' OR p_valor::text IN ('NaN','Infinity','-Infinity') OR p_valor <= 0 OR p_valor > v_saldo OR p_valor <> round(p_valor, 2)) THEN
+    RAISE EXCEPTION 'Valor do Pix inválido: informe um valor maior que zero, com até dois decimais, e não superior ao saldo em aberto.';
+  END IF;
+  v_valor := coalesce(p_valor, v_saldo);
   IF EXISTS (SELECT 1 FROM public.financeiro_pix_envios x WHERE x.titulo_id = p_titulo_id
       AND x.status IN ('enviando','processando','aguardando_aprovacao','agendado','incerto')) THEN
     RAISE EXCEPTION 'Já existe um pagamento pelo banco em andamento para este título. Acompanhe a situação antes de enviar outro.';
@@ -104,11 +108,25 @@ BEGIN
   v_nome := coalesce(nullif(b.favorecido_nome, ''), (SELECT coalesce(nullif(to_jsonb(p)->>'nome_fantasia', ''), to_jsonb(p)->>'razao_social')
     FROM public.parceiros p WHERE p.id = v_parc LIMIT 1));
   INSERT INTO public.financeiro_pix_envios (id, empresa_id, titulo_id, conta_bancaria_id, parceiro_id, valor, meio, pix_tipo, pix_chave, linha_digitavel, favorecido, criado_por)
-  VALUES (p_pedido_id, v_emp, p_titulo_id, p_conta_id, v_parc, v_saldo, p_meio,
+  VALUES (p_pedido_id, v_emp, p_titulo_id, p_conta_id, v_parc, v_valor, p_meio,
     CASE WHEN p_meio = 'pix' THEN b.pix_tipo END, CASE WHEN p_meio = 'pix' THEN b.pix_chave END, v_linha, v_nome, auth.uid())
   RETURNING * INTO e;
   RETURN jsonb_build_object('assumido', true, 'envio', public._pix_envio_json(e),
     'descricao', left(coalesce(t->>'descricao', 'Pagamento'), 140), 'vencimento', left(t->>'vencimento', 10));
+END $$;
+
+-- Mantém a assinatura antiga para Pix integral e boleto, sem alterar chamadas já publicadas.
+CREATE OR REPLACE FUNCTION public._pag_banco_reservar(p_meio text, p_titulo_id uuid, p_conta_id uuid, p_pedido_id uuid) RETURNS jsonb
+LANGUAGE sql SECURITY DEFINER SET search_path = public AS $$
+  SELECT public._pag_banco_reservar(p_meio, p_titulo_id, p_conta_id, p_pedido_id, NULL)
+$$;
+
+-- Nome próprio evita ambiguidade de sobrecarga no PostgREST. Nunca dá fallback ao saldo integral.
+CREATE OR REPLACE FUNCTION public.fn_pix_envio_reservar_valor(p_titulo_id uuid, p_conta_id uuid, p_pedido_id uuid, p_valor numeric) RETURNS jsonb
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
+BEGIN
+  IF p_valor IS NULL THEN RAISE EXCEPTION 'Informe o valor do Pix.'; END IF;
+  RETURN public._pag_banco_reservar('pix', p_titulo_id, p_conta_id, p_pedido_id, p_valor);
 END $$;
 
 CREATE OR REPLACE FUNCTION public.fn_pix_envio_reservar(p_titulo_id uuid, p_conta_id uuid, p_pedido_id uuid) RETURNS jsonb
@@ -202,6 +220,8 @@ $$;
 
 REVOKE ALL ON FUNCTION public._pix_envio_pode() FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public._pix_envio_json(public.financeiro_pix_envios) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public._pag_banco_reservar(text, uuid, uuid, uuid, numeric) FROM PUBLIC, anon, authenticated;
+REVOKE ALL ON FUNCTION public.fn_pix_envio_reservar_valor(uuid, uuid, uuid, numeric) FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public._pag_banco_reservar(text, uuid, uuid, uuid) FROM PUBLIC, anon, authenticated;
 REVOKE ALL ON FUNCTION public.fn_pix_envio_reservar(uuid, uuid, uuid) FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.fn_boleto_pagamento_reservar(uuid, uuid, uuid) FROM PUBLIC, anon;
@@ -210,6 +230,7 @@ REVOKE ALL ON FUNCTION public.fn_pix_envio_liberar(uuid) FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.fn_pix_envios_titulos(uuid) FROM PUBLIC, anon;
 REVOKE ALL ON FUNCTION public.fn_pix_envio_concluir(uuid, text, text, text, text, text) FROM PUBLIC, anon, authenticated;
 GRANT EXECUTE ON FUNCTION public._pix_envio_pode() TO authenticated;
+GRANT EXECUTE ON FUNCTION public.fn_pix_envio_reservar_valor(uuid, uuid, uuid, numeric) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.fn_pix_envio_reservar(uuid, uuid, uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.fn_boleto_pagamento_reservar(uuid, uuid, uuid) TO authenticated;
 GRANT EXECUTE ON FUNCTION public.fn_pix_envio_ler(uuid) TO authenticated;

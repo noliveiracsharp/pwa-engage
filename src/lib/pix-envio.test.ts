@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { desfechoEnvio, erroPixEnvio, pixEnvioDe, pixEnvioVivo, podeLiberarPix, statusDoBanco, statusDoBoleto, statusDoRetorno, statusPagamentoBanco } from "./pix-envio";
+import { erroValorPix, desfechoEnvio, erroPixEnvio, pixEnvioDe, pixEnvioVivo, podeLiberarPix, statusDoBanco, statusDoBoleto, statusDoRetorno, statusPagamentoBanco } from "./pix-envio";
 
 describe("Envio de Pix pelo banco", () => {
   it("só PAGO na consulta do banco conta como pago", () => {
@@ -38,7 +38,7 @@ describe("Envio de Pix pelo banco", () => {
   });
   it("orienta a instalar o script ou atualizar o motor", () => {
     expect(erroPixEnvio("Could not find the function public.fn_pix_envio_reservar in the schema cache")).toMatch(/conectcon-pix-envio\.sql/);
-    expect(erroPixEnvio("Título sem boleto emitido.")).toMatch(/versão 4/);
+    expect(erroPixEnvio("Título sem boleto emitido.")).toMatch(/versão 5/);
     expect(erroPixEnvio("Inter recusou o Pix: chave inválida")).toBe("Inter recusou o Pix: chave inválida");
     expect(erroPixEnvio("Could not find the function public.fn_boleto_pagamento_reservar in the schema cache", "boleto")).toMatch(/boleto.*conectcon-pix-envio\.sql/);
   });
@@ -59,5 +59,19 @@ describe("Envio de Pix pelo banco", () => {
     expect(statusPagamentoBanco("pix", "pago").label).toBe("Pix pago");
     expect(pixEnvioDe({ id: "1", status: "pago" })?.meio).toBe("pix");
     expect(pixEnvioDe({ id: "1", status: "agendado", meio: "boleto", linha_digitavel: "123" })).toMatchObject({ meio: "boleto", linha_digitavel: "123" });
+  });
+});
+
+describe("Valor do Pix parcial", () => {
+  it("aceita valor parcial e saldo integral", () => {
+    expect(erroValorPix(400, 1000)).toBeNull();
+    expect(erroValorPix(1000, 1000)).toBeNull();
+    expect(erroValorPix(0.01, 0.01)).toBeNull();
+  });
+  it("barra zero, negativo e inválido", () => {
+    for (const valor of [0, -1, NaN, Infinity]) expect(erroValorPix(valor, 1000)).toMatch(/maior que zero/);
+  });
+  it("barra valor acima do saldo", () => {
+    expect(erroValorPix(1000.01, 1000)).toMatch(/saldo/);
   });
 });

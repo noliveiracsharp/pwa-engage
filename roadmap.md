@@ -269,3 +269,8 @@
 ## Códigos externos no editor
 - [x] Reunir os scripts SQL e códigos externos disponíveis em Files na pasta supabase, incluindo banco-cobranca-v3.ts.
 - [x] Preservar os arquivos existentes, arquivar versões conflitantes e documentar que os scripts históricos não devem ser executados em lote.
+
+## Pix parcial pelo banco
+- [x] Permitir valor parcial com validação no banco e compatibilidade segura com versões antigas.
+- [x] Ajustar confirmação e acompanhamento; 41 testes passaram, SQL reaplicável, função validada com Deno e telas com banco simulado em 1280/390/320 px.
+- [ ] Instalar SQL atualizado, publicar banco-cobranca v5 e conferir Pix real — depende do usuário no banco próprio.

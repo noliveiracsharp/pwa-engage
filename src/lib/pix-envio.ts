@@ -1,5 +1,5 @@
 /** Pagamentos pelo banco integrado em Contas a Pagar: Pix na chave do fornecedor e boleto pela linha digitável.
- *  Regras puras, espelhadas na função "banco-cobranca" (versão 4) e em supabase/sql/conectcon-pix-envio.sql. */
+ *  Regras puras, espelhadas na função "banco-cobranca" (versão 5) e em supabase/sql/conectcon-pix-envio.sql. */
 export type MeioPagamentoBanco = "pix" | "boleto";
 export const meioPagamentoBanco = (m: unknown): MeioPagamentoBanco => (m === "boleto" ? "boleto" : "pix");
 export type StatusPixEnvio = "enviando" | "processando" | "aguardando_aprovacao" | "agendado" | "pago" | "falhou" | "incerto";
@@ -9,7 +9,7 @@ export const STATUS_PIX_ENVIO: Record<StatusPixEnvio, { label: string; cls: stri
   processando: { label: "Pix em processamento", cls: "bg-primary/10 text-primary", ajuda: "O banco aceitou o pedido e está concluindo a transferência." },
   aguardando_aprovacao: { label: "Pix aguardando aprovação", cls: "bg-warning/15 text-warning", ajuda: "Aprove o pagamento no aplicativo ou no Internet Banking do banco." },
   agendado: { label: "Pix agendado no banco", cls: "bg-primary/10 text-primary", ajuda: "O banco agendou o pagamento." },
-  pago: { label: "Pix pago", cls: "bg-success/15 text-success", ajuda: "O banco confirmou o pagamento e a conta foi baixada." },
+  pago: { label: "Pix pago", cls: "bg-success/15 text-success", ajuda: "O banco confirmou o pagamento. O valor foi abatido da conta; eventual saldo restante continua em aberto." },
   falhou: { label: "Pix não enviado", cls: "bg-destructive/10 text-destructive", ajuda: "O dinheiro não saiu da conta. Você pode tentar de novo." },
   incerto: { label: "Pix sem confirmação", cls: "bg-destructive/10 text-destructive", ajuda: "O banco não confirmou se o Pix saiu. Confira o extrato antes de qualquer nova tentativa." },
 };
@@ -85,7 +85,7 @@ export function podeLiberarPix(e: { status: unknown; tem_protocolo: unknown; cri
 
 export const SCRIPT_PIX = "conectcon-pix-envio.sql";
 /** Versão da função "banco-cobranca" que paga boleto e trata Pix e boleto na mesma consulta. */
-export const VERSAO_MOTOR_BANCO = 4;
+export const VERSAO_MOTOR_BANCO = 5;
 /** Traduz o erro para quem está na tela. */
 export function erroPixEnvio(msg: string, meio: MeioPagamentoBanco = "pix"): string {
   if (/fn_pix_envio|fn_boleto_pagamento|_pag_banco|schema cache|does not exist|PGRST202/i.test(msg)) {
@@ -113,4 +113,11 @@ export function pixEnvioDe(v: unknown): PixEnvio | null {
     tem_protocolo: Boolean(o["tem_protocolo"] ?? o["codigo_solicitacao"]), criado_em: s("criado_em"),
     conta_bancaria_id: s("conta_bancaria_id"), pix_tipo: s("pix_tipo"), pix_chave: s("pix_chave"), favorecido: s("favorecido"),
   };
+}
+
+/** Valor solicitado é em reais; limites em centavos evitam comparação imprecisa. */
+export function erroValorPix(valor: number, saldo: number): string | null {
+  if (!Number.isFinite(valor) || valor <= 0) return "Informe um valor do Pix maior que zero.";
+  if (Math.round(valor * 100) > Math.round(saldo * 100)) return "O valor do Pix não pode superar o saldo em aberto.";
+  return null;
 }

@@ -179,6 +179,37 @@ describe("Envio de Pix no banco de dados", () => {
     expect(r.rows[0]).toEqual({ meio: "boleto", linha_digitavel: LINHA });
   });
 
+  it("Pix parcial abate apenas o valor confirmado, permite novo pagamento e quita só ao completar", async () => {
+    await login(101);
+    await db.query("INSERT INTO financeiro_titulos(id,empresa_id,parceiro_id,tipo,valor) VALUES ($1,$2,$3,'pagar',1000)", [id(920),id(1),id(11)]);
+    const parcial = (pedido: number, valor: number | string | null) => db.query<{ r: { assumido: boolean; envio: Envio } }>(
+      "SELECT fn_pix_envio_reservar_valor($1,$2,$3,$4::numeric) r", [id(920),id(50),id(pedido),valor]);
+    for (const valor of [0, -1, 1000.01, 0.001, "NaN", "Infinity", null]) await expect(parcial(40, valor)).rejects.toThrow(/valor/i);
+    const r = (await parcial(40, 400)).rows[0]!.r;
+    expect(Number(r.envio.valor)).toBe(400);
+    // Mesmo pedido nunca troca o valor nem dispara outra transferência.
+    expect((await parcial(40, 800)).rows[0]!.r).toMatchObject({ assumido: false, envio: { valor: 400 } });
+    await concluir(40, "aguardando_aprovacao", "pix-parcial-40");
+    expect((await titulo(920)).valor_pago).toBeNull();
+    await expect(parcial(41, 600)).rejects.toThrow(/em andamento/);
+    await concluir(40, "pago"); await concluir(40, "pago");
+    expect(await titulo(920)).toMatchObject({ status: "aberto", valor_pago: "400.00", forma_pagamento: "Pix" });
+    await expect(parcial(41, 600.01)).rejects.toThrow(/saldo/);
+    expect(Number((await reservar(920,50,41)).envio.valor)).toBe(600);
+    await concluir(41, "pago");
+    expect(await titulo(920)).toMatchObject({ status: "pago", valor_pago: "1000.00" });
+  });
+
+  it("a reserva parcial exige a mesma permissão e o mesmo escopo de empresa", async () => {
+    for (const usuario of [103, 102]) {
+      await login(usuario);
+      await expect(db.query("SELECT fn_pix_envio_reservar_valor($1,$2,$3,10)", [id(905), id(50), id(42)])).rejects.toThrow(/permissão/);
+    }
+    await login(101);
+    const r = await db.query<{ permitido: boolean }>("SELECT has_function_privilege('authenticated','_pag_banco_reservar(text,uuid,uuid,uuid,numeric)','execute') permitido");
+    expect(r.rows[0]?.permitido).toBe(false);
+  });
+
   it("a tabela não é lida diretamente e só o motor bancário grava a resposta do banco", async () => {
     const g = await db.query<{ n: number }>("SELECT count(*)::int n FROM information_schema.role_table_grants WHERE table_name='financeiro_pix_envios' AND grantee IN ('anon','authenticated')");
     expect(g.rows[0]?.n).toBe(0);
