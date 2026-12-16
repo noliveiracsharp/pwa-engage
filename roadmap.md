@@ -1,5 +1,10 @@
 # Roadmap
 
+## Oferta — memória e comissões previstas
+- [x] Uma memória principal; configuração separada das comissões, sem simular pessoas não informadas ou fundos desligados.
+- [x] 30 testes passaram; controles reais isolados em 1920/1280/1024/820/768/390/320 px: memória única, beneficiário não informado/selecionado, fundo ligado/desligado e comissão paga não recriada. Compilação OK; DRE, extrato, painel pessoal, recebimentos, financeiro e scripts de liberação revisados por leitura, sem alteração de pagamentos ou parâmetros.
+- [ ] Conferir escolhas e valores da Oferta real após publicação — depende do usuário no banco próprio.
+
 ## Oferta — parcelas de fornecedores terceirizados
 - [x] Unificar espelhamento por serviço/fornecedor na prévia e geração financeira, preservando custo e datas.
 - [x] 34 testes passaram; entrada de 40%, ajustes manuais, fornecedores distintos e modos próprios conferidos. Controles reais isolados e confirmação verificados com dados simulados em 1920/1280/1024/820/768/390/320 px, sem transbordamento; compilação OK.

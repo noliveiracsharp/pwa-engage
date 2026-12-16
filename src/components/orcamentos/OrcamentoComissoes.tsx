@@ -10,7 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { supabase } from "@/integrations/supabase/client";
 import { useComissaoConfig } from "@/hooks/useComissaoConfig";
 import { useAudit } from "@/lib/audit";
-import { calcMemoria, NATUREZAS_COMISSAO, type LinhaComissao } from "@/lib/comissoes";
+import { calcMemoria, comissaoPrevista, NATUREZAS_COMISSAO, type LinhaComissao } from "@/lib/comissoes";
 import { formatBRL, formatPct } from "@/lib/orcamentos";
 import { rowId, text } from "@/lib/crud";
 import { pick, type Row } from "@/lib/row";
@@ -26,13 +26,14 @@ type Props = {
   onTotalChange?: (total: number) => void;
   /** Pode escolher beneficiários (permissão da aba Financeiro & Comissões da Oferta). */
   podeEditar?: boolean;
+  ocultarCusto?: boolean;
 };
 
 const NONE = "__none__";
 /** Marca um papel do tipo fundo/reserva como ligado nesta oferta. */
 const FUNDO = "__fundo__";
 
-export function OrcamentoComissoes({ linhas, orcamentoId, vendedorId, usuarios, onTotalChange, podeEditar = true }: Props) {
+export function OrcamentoComissoes({ linhas, orcamentoId, usuarios, onTotalChange, podeEditar = true, ocultarCusto = false }: Props) {
   const { parametros, papeis, disponivel } = useComissaoConfig();
   const { empresaId } = useAudit();
   const qc = useQueryClient();
@@ -47,7 +48,7 @@ export function OrcamentoComissoes({ linhas, orcamentoId, vendedorId, usuarios, 
       const { data, error } = await tabelaLeitura("orcamento_comissoes")
         .eq("orcamento_id", orcamentoId as string);
       if (error) throw error;
-      return (data ?? []) as unknown as Array<{ papel_id: string; beneficiario_id: string | null }>;
+      return (data ?? []) as unknown as Array<{ papel_id: string; beneficiario_id: string | null; natureza: string; status: string; valor_pago?: number }>;
     },
   });
   useEffect(() => {
@@ -58,14 +59,10 @@ export function OrcamentoComissoes({ linhas, orcamentoId, vendedorId, usuarios, 
     for (const r of rs) m[r.papel_id] = r.beneficiario_id ?? (fundos.has(r.papel_id) ? FUNDO : "");
     setBenef((b) => ({ ...m, ...b }));
   }, [registradas.data, papeis]);
-  const temRegistro = (registradas.data?.length ?? 0) > 0;
-
-  const memoria = useMemo(() => calcMemoria(linhas, parametros, papeis), [linhas, parametros, papeis]);
-
-  const benefCalc = (papelId: string, nome: string) =>
-    benef[papelId] ?? (temRegistro ? "" : /vend|comerc/i.test(nome) && vendedorId ? vendedorId : "");
+  const memoria = useMemo(() => calcMemoria(linhas, parametros, papeis, benef), [linhas, parametros, papeis, benef]);
+  const elegiveis = useMemo(() => calcMemoria(linhas, parametros, papeis), [linhas, parametros, papeis]);
   const totalInformado = disponivel
-    ? Math.round(memoria.flatMap((g) => g.comissoes).filter((c) => !!benefCalc(c.papel_id, c.nome)).reduce((s, c) => s + c.valor, 0) * 100) / 100
+    ? Math.round(memoria.reduce((s, g) => s + g.total_comissoes, 0) * 100) / 100
     : 0;
   useEffect(() => {
     onTotalChange?.(totalInformado);
@@ -73,13 +70,13 @@ export function OrcamentoComissoes({ linhas, orcamentoId, vendedorId, usuarios, 
 
   if (!disponivel) return null;
 
-  const papeisUsados = Array.from(new Map(memoria.flatMap((g) => g.comissoes).map((c) => [c.papel_id, c.nome])));
+  const papeisUsados = Array.from(new Map(elegiveis.flatMap((g) => g.comissoes).map((c) => [c.papel_id, c.nome])));
   const labelNat = (n: string) => NATUREZAS_COMISSAO.find((x) => x.value === n)?.label ?? n;
   const papelPorId = new Map(papeis.map((p) => [p.id, p]));
   const pessoas = papeisUsados.filter(([id]) => papelPorId.get(id)?.tipo !== "fundo");
   const fundos = papeisUsados.filter(([id]) => papelPorId.get(id)?.tipo === "fundo");
   const benefDe = (papelId: string, nome: string, mapa = benef) =>
-    mapa[papelId] ?? (temRegistro ? "" : /vend|comerc/i.test(nome) && vendedorId ? vendedorId : "");
+    mapa[papelId] ?? "";
 
   const registrar = async (mapa = benef, silencioso = false) => {
     if (!orcamentoId) return;
@@ -89,11 +86,17 @@ export function OrcamentoComissoes({ linhas, orcamentoId, vendedorId, usuarios, 
         .from("orcamento_comissoes")
         .delete()
         .eq("orcamento_id", orcamentoId)
-        .neq("status", "paga");
+        .neq("status", "paga")
+        .eq("valor_pago", 0);
       if (delErr) throw delErr;
-      const rows = memoria.flatMap((g) =>
+      const rows = calcMemoria(linhas, parametros, papeis, mapa).flatMap((g) =>
         g.comissoes
-          .filter((c) => !!benefDe(c.papel_id, c.nome, mapa))
+          .filter((c) => {
+            const p = papelPorId.get(c.papel_id);
+            const liquidada = registradas.data?.some((r) => r.papel_id === c.papel_id && r.natureza === g.natureza &&
+              (r.status === "paga" || Number(r.valor_pago ?? 0) > 0));
+            return !liquidada && p ? comissaoPrevista(p, mapa[c.papel_id]) : false;
+          })
           .map((c) => ({
           empresa_id: empresaId,
           orcamento_id: orcamentoId,
@@ -123,8 +126,8 @@ export function OrcamentoComissoes({ linhas, orcamentoId, vendedorId, usuarios, 
   };
 
   const Linha = ({ label, valor, pct, forte, neg }: { label: string; valor: number; pct?: number; forte?: boolean; neg?: boolean }) => (
-    <div className={cn("flex justify-between gap-2 py-0.5 text-sm", forte && "border-t pt-1.5 font-semibold")}>
-      <span className="text-muted-foreground">
+    <div className={cn("grid grid-cols-[minmax(0,1fr)_auto] gap-2 py-0.5 text-sm", forte && "border-t pt-1.5 font-semibold")}>
+      <span className="text-muted-foreground min-w-0 break-words">
         {label}
         {pct !== undefined && <span className="ml-1 text-xs">({formatPct(pct)})</span>}
       </span>
@@ -136,15 +139,15 @@ export function OrcamentoComissoes({ linhas, orcamentoId, vendedorId, usuarios, 
     <Collapsible open={aberto} onOpenChange={setAberto} className="rounded-lg border">
       <CollapsibleTrigger className="flex w-full items-center gap-2 px-4 py-3 text-left font-semibold">
         <Calculator className="h-4 w-4" />
-        {tx("Memória de Cálculo & Comissões")}
+        {tx("Comissões")}
         <ChevronDown className={cn("ml-auto h-4 w-4 transition-transform", aberto && "rotate-180")} />
       </CollapsibleTrigger>
       <CollapsibleContent className="space-y-4 px-4 pb-4">
         {memoria.length === 0 ? (
-          <p className="text-muted-foreground text-sm">{tx("Adicione itens para ver a memória de cálculo.")}</p>
+          <p className="text-muted-foreground text-sm">{tx("Adicione itens para calcular as comissões.")}</p>
         ) : (
-          <div className="grid gap-3 md:grid-cols-3">
-            {memoria.map((g) => (
+          <div className="grid gap-3 lg:grid-cols-2">
+            {memoria.filter((g) => g.comissoes.length > 0).map((g) => (
               <div key={g.natureza} className="bg-muted/30 rounded-md border p-3">
                 <div className="mb-2 flex items-center justify-between">
                   <span className="font-semibold">{labelNat(g.natureza)}</span>
@@ -152,19 +155,16 @@ export function OrcamentoComissoes({ linhas, orcamentoId, vendedorId, usuarios, 
                     {g.natureza === "recorrente" ? "Mensal" : "Pontual"} · base {g.base === "bruto" ? "venda" : "líquido"}
                   </span>
                 </div>
-                <Linha label={tx("Venda")} valor={g.venda} />
-                <Linha label={tx("Compra")} valor={g.compra} neg />
-                <Linha label={tx("Imposto")} pct={g.imposto_pct} valor={g.imposto} neg />
-                <Linha label={tx("Outros custos")} pct={g.outros_pct} valor={g.outros} neg />
-                <Linha label={tx("Líquido sem comissão")} valor={g.liquido} forte />
+                {!ocultarCusto && <Linha label={tx("Base de cálculo das comissões")} valor={g.base_valor} />}
                 {g.comissoes.map((c) => (
                   <Linha key={c.papel_id} label={c.nome} pct={c.pct} valor={c.valor} neg />
                 ))}
-                <Linha label={tx("Resultado da empresa")} valor={g.resultado} forte />
+                <Linha label={tx("Comissões previstas")} valor={g.total_comissoes} forte />
               </div>
             ))}
           </div>
         )}
+        {memoria.length > 0 && totalInformado === 0 && <p className="text-muted-foreground text-sm">Nenhuma comissão prevista: informe um beneficiário ou ligue um fundo para incluí-lo no cálculo.</p>}
 
         {papeis.length === 0 && (
           <p className="text-muted-foreground text-sm">{tx("Nenhum papel de comissão cadastrado. Configure em Comissões › Configuração.")}</p>
@@ -176,13 +176,13 @@ export function OrcamentoComissoes({ linhas, orcamentoId, vendedorId, usuarios, 
             <div className="grid gap-2 sm:grid-cols-3">
               {pessoas.map(([id, nome]) => (
                 <div key={id} className="space-y-1">
-                  <span className="text-muted-foreground text-xs">{nome}</span>
+                  <label htmlFor={`comissao-${id}`} className="text-muted-foreground text-xs">{nome}</label>
                   <Select value={benefDe(id, nome) || NONE} onValueChange={(v) => {
                       const novo = { ...benef, [id]: v === NONE ? "" : v };
                       setBenef(novo);
                       void registrar(novo, true);
                     }}>
-                    <SelectTrigger><SelectValue /></SelectTrigger>
+                    <SelectTrigger id={`comissao-${id}`}><SelectValue /></SelectTrigger>
                     <SelectContent>
                       <SelectItem value={NONE}>{tx("Não informado")}</SelectItem>
                       {usuarios.map((u) => (

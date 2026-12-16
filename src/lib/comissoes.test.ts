@@ -1,5 +1,32 @@
 import { describe, expect, it } from "vitest";
-import { comissaoDisponivel, comissaoLiberada } from "./comissoes";
+import { calcMemoria, comissaoDisponivel, comissaoLiberada, type Papel } from "./comissoes";
+
+describe("comissões previstas na memória da Oferta", () => {
+  const papeis: Papel[] = [
+    { id: "comercial", nome: "Comercial", ordem: 1, ativo: true, tipo: "pessoa", pct: { produto: 15, servico: 15, recorrente: 15 } },
+    { id: "marketing", nome: "Marketing", ordem: 2, ativo: true, tipo: "fundo", pct: { produto: 5, servico: 5, recorrente: 5 } },
+  ];
+  const calcular = (escolhas: Record<string, string>, ps = papeis) => calcMemoria([{ natureza: "servico", venda: 1000, compra: 200 }],
+    { servico: { natureza: "servico", imposto_pct: 10, outros_custos_pct: 0, base: "liquido" } }, ps, escolhas)[0]!;
+  it("não informado ou sem previsão não desconta comissão", () => {
+    for (const escolhas of [{}, { comercial: "", marketing: "" }, { comercial: "__none__" }]) {
+      expect(calcular(escolhas).comissoes).toEqual([]);
+      expect(calcular(escolhas).resultado).toBe(700);
+    }
+  });
+  it("beneficiário informado inclui somente sua comissão", () => {
+    expect(calcular({ comercial: "u1" }).total_comissoes).toBe(105);
+    expect(calcular({ comercial: "u1" }).resultado).toBe(595);
+  });
+  it("fundo desligado não entra; ligado entra e desligar restaura o resultado", () => {
+    expect(calcular({ marketing: "" }).total_comissoes).toBe(0);
+    expect(calcular({ marketing: "__fundo__" }).total_comissoes).toBe(35);
+    expect(calcular({ marketing: "" }).resultado).toBe(700);
+  });
+  it("papel inativo nunca entra mesmo com beneficiário ou fundo ligado", () => {
+    expect(calcular({ comercial: "u1", marketing: "__fundo__" }, papeis.map((p) => ({ ...p, ativo: false }))).total_comissoes).toBe(0);
+  });
+});
 
 describe("comissaoLiberada", () => {
   it("10.000 em 10x de 1.000, comissão 1.500: 1ª parcela paga libera 150", () => {

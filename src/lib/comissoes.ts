@@ -43,6 +43,12 @@ export const STATUS_COMISSAO = [
 
 export type LinhaComissao = { natureza: Natureza; venda: number; compra: number };
 
+/** Pessoa só participa quando informada; fundo só participa quando explicitamente ligado. */
+export function comissaoPrevista(papel: Papel, escolha: string | undefined): boolean {
+  if (!papel.ativo || !escolha || escolha === "__none__") return false;
+  return papel.tipo === "fundo" ? escolha === "__fundo__" : escolha !== "__fundo__";
+}
+
 export type MemoriaGrupo = {
   natureza: Natureza;
   base: BaseComissao;
@@ -74,6 +80,7 @@ export function calcMemoria(
   linhas: LinhaComissao[],
   parametros: Partial<Record<Natureza, ParametroNatureza>>,
   papeis: Papel[],
+  escolhas?: Record<string, string>,
 ): MemoriaGrupo[] {
   const out: MemoriaGrupo[] = [];
   for (const { value: nat } of NATUREZAS_COMISSAO) {
@@ -87,7 +94,7 @@ export function calcMemoria(
     const liquido = round2(venda - compra - imposto - outros);
     const base_valor = p.base === "bruto" ? venda : Math.max(0, liquido);
     const comissoes = papeis
-      .filter((r) => r.ativo && (r.pct[nat] ?? 0) > 0)
+      .filter((r) => r.ativo && (r.pct[nat] ?? 0) > 0 && (!escolhas || comissaoPrevista(r, escolhas[r.id])))
       .sort((a, b) => a.ordem - b.ordem)
       .map((r) => ({ papel_id: r.id, nome: r.nome, pct: r.pct[nat], valor: round2((base_valor * r.pct[nat]) / 100) }));
     const total_comissoes = round2(comissoes.reduce((s, c) => s + c.valor, 0));

@@ -1153,6 +1153,7 @@ export function OrcamentoSheet({
             usuarios={vendedores}
             onTotalChange={setTotalComissoes}
             podeEditar={!roSecao("financeiro")}
+            ocultarCusto={ocultarCusto}
           />
           </fieldset>
 
