@@ -13,6 +13,7 @@ import { coberturaMensal, farolCobertura, margemContratacao, referenciaCobertura
 import { cn } from "@/lib/utils";
 import { PeriodoNavegavel } from "@/components/financeiro/PeriodoNavegavel";
 import { periodoPreset, type Periodo } from "@/lib/periodo-vencimento";
+import { CartaoIndicador, FaixaIndicadores, COR_SITUACAO } from "@/components/layout/FaixaIndicadores";
 
 export const Route = createFileRoute("/_authenticated/relatorios_/cobertura")({
   staticData: { sitemap: false },
@@ -118,12 +119,12 @@ function CoberturaPage() {
 
       {ok && (
         <div id="cobertura-print" className="space-y-6">
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+          <FaixaIndicadores rotulo="Indicadores de cobertura" className="sm:grid-cols-2 lg:grid-cols-4">
             <Kpi titulo={`Receita recorrente (${base ? mesLabel(base.mes) : "período selecionado"})`} valor={formatBRL(base?.recorrente ?? 0)} nota={`Mensalidades do mês (${base ? regimeMes(base.mes) : "previsto"})`} />
             <Kpi titulo="Folha + despesas fixas" valor={formatBRL((base?.folha ?? 0) + (base?.demais ?? 0))} nota={`${base ? `${mesLabel(base.mes)} • ` : ""}Folha ${formatBRL(base?.folha ?? 0)}`} />
             <Kpi titulo="Índice de cobertura" valor={pct(base?.cobertura ?? null)} nota={`${base ? `${mesLabel(base.mes)} • ` : ""}${farol === "verde" ? "A recorrência paga a estrutura" : farol === "amarelo" ? "No limite do equilíbrio" : farol === "vermelho" ? "Depende de vendas pontuais" : "Sem custos no mês"}`} farol={farol} />
             <Kpi titulo="Margem para contratar" valor={formatBRL(margem)} nota={`Por mês, com ${seguranca}% de folga${fechados.length ? ` • média de ${fechados.length} mês(es) fechado(s)` : base ? ` • ${mesLabel(base.mes)}` : ""}`} farol={margem > 0 ? "verde" : "vermelho"} />
-          </div>
+          </FaixaIndicadores>
 
           <div className="overflow-x-auto rounded-lg border border-border bg-card p-4">
             <table className="w-full min-w-[720px] text-sm">
@@ -186,13 +187,7 @@ function CoberturaPage() {
 }
 
 function Kpi({ titulo, valor, nota, farol = "neutro" }: { titulo: string; valor: string; nota: string; farol?: keyof typeof BORDA }) {
-  return (
-    <div className={cn("rounded-lg border border-border border-l-4 bg-card p-4", BORDA[farol])}>
-      <div className="text-xs text-muted-foreground">{titulo}</div>
-      <div className={cn("mt-1 text-2xl font-bold tabular-nums", farol !== "neutro" && COR[farol])}>{valor}</div>
-      <div className="mt-1 text-xs text-muted-foreground">{nota}</div>
-    </div>
-  );
+  return <CartaoIndicador rotulo={titulo} valor={<span className={cn(farol !== "neutro" && COR[farol])}>{valor}</span>} sub={nota} cor={COR_SITUACAO[farol]} />;
 }
 
 function imprimir() {

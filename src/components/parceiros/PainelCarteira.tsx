@@ -14,6 +14,7 @@ import { AcaoIcone } from "@/components/condominios/AcaoIcone";
 import { avisar, confirmar, perguntar } from "@/components/layout/DialogoGlobal";
 import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
+import { CartaoIndicador, FaixaIndicadores, COR_SITUACAO as COR_INDICADOR, corIndicador } from "@/components/layout/FaixaIndicadores";
 import {
   demandasPendentes, erroCarteira, estadoServico, FILTRO_VAZIO, filtrarCarteira, lerDemandas, lerPainel, nomeCliente, planosDoCliente,
   resumoCarteira, ROTULO_SITUACAO, SEM_CLASSIFICACAO, SEM_PLANO, textoSobreCor, type ClienteCarteira, type ColunaCarteira, type Contato, type DemandaCarteira, type SituacaoDemanda,
@@ -249,12 +250,12 @@ function CarteiraDaEmpresa({ empresaId }: { empresaId: string }) {
 
       {visao === "carteira" && (
         <>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
-            <Kpi titulo="Clientes" valor={String(resumo.clientes)} />
-            {planos.length > 0 && <Kpi titulo="Com plano" valor={String(resumo.comPlano)} detalhe={resumo.clientes ? `${Math.round((resumo.comPlano / resumo.clientes) * 100)}%` : ""} />}
-            {resumo.porColuna.filter((k) => k.papel === "servico").map((k) => <Kpi key={k.itemId} titulo={k.nome} valor={String(k.ativos)} detalhe={`${k.pct}%`} />)}
-            <Kpi titulo="Ofertas solicitadas" valor={String(resumo.pedidos)} destaque={resumo.pedidos > 0} />
-          </div>
+          <FaixaIndicadores rotulo="Indicadores da carteira" className="sm:grid-cols-3 lg:grid-cols-6">
+            <Kpi titulo="Clientes" valor={String(resumo.clientes)} cor={corIndicador(0)} />
+            {planos.length > 0 && <Kpi cor={corIndicador(1)} titulo="Com plano" valor={String(resumo.comPlano)} detalhe={resumo.clientes ? `${Math.round((resumo.comPlano / resumo.clientes) * 100)}%` : ""} />}
+            {resumo.porColuna.filter((k) => k.papel === "servico").map((k, i) => <Kpi key={k.itemId} cor={corIndicador(i + 2)} titulo={k.nome} valor={String(k.ativos)} detalhe={`${k.pct}%`} />)}
+            <Kpi titulo="Ofertas solicitadas" valor={String(resumo.pedidos)} cor={COR_INDICADOR.amarelo} destaque={resumo.pedidos > 0} />
+          </FaixaIndicadores>
 
           {colunas.length === 0 && (
             <p className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">
@@ -404,13 +405,8 @@ function CarteiraDaEmpresa({ empresaId }: { empresaId: string }) {
   );
 }
 
-function Kpi({ titulo, valor, detalhe, destaque }: { titulo: string; valor: string; detalhe?: string; destaque?: boolean }) {
-  return (
-    <div className={cn("min-w-0 rounded-lg border p-3", destaque && "border-warning bg-warning/10")}>
-      <p className="truncate text-xs uppercase tracking-wide text-muted-foreground" title={titulo}>{titulo}</p>
-      <p className="text-2xl font-semibold">{valor}{detalhe && <span className="ml-1.5 text-sm font-normal text-muted-foreground">{detalhe}</span>}</p>
-    </div>
-  );
+function Kpi({ titulo, valor, detalhe, destaque, cor }: { titulo: string; valor: string; detalhe?: string; destaque?: boolean; cor: string }) {
+  return <CartaoIndicador rotulo={titulo} valor={valor} detalhe={detalhe} destaque={destaque} cor={cor} />;
 }
 
 /** Bolinha com a cor escolhida para o plano; some dentro do seletor já pintado com a mesma cor. */

@@ -12,6 +12,7 @@ import { formatBRL, formatDate } from "@/lib/orcamentos";
 import { text } from "@/lib/crud";
 import { formatCpfCnpj } from "@/lib/input-masks";
 import { rotuloEtapa } from "@/lib/regua-cobranca";
+import { CartaoIndicador, FaixaIndicadores, COR_SITUACAO, corIndicador } from "@/components/layout/FaixaIndicadores";
 
 type Envio = { id: string; descricao: string; valor: number; vencimento?: string | null; cliente?: string | null; documento?: string | null; etapa_dias: number; canal: string; destino: string | null; status: string; erro: string | null; enviado_em: string; aberto_em?: string | null; aberturas: number; origem: string };
 type Leitura = { envio_id: string; documento: string; lido_em: string };
@@ -92,12 +93,12 @@ export function AuditoriaCobranca() {
       <Button size="icon" variant="outline" aria-label="Atualizar auditoria" title="Atualizar auditoria" disabled={query.isFetching} onClick={() => query.refetch()}><RefreshCw className={`h-4 w-4 ${query.isFetching ? "animate-spin" : ""}`} /></Button>
     </div>
 
-    <div className="grid grid-cols-2 gap-2 md:grid-cols-4">
-      <Kpi label="Envios" valor={String(total)} />
-      <Kpi label="Clientes" valor={String(new Set(lista.map((e) => e.cliente || e.destino)).size)} />
-      <Kpi label="Lidos" valor={`${lidos} (${pct(lidos)})`} />
-      <Kpi label="Falhas" valor={String(falhas)} alerta={falhas > 0} />
-    </div>
+    <FaixaIndicadores rotulo="Indicadores dos envios" className="sm:grid-cols-2 md:grid-cols-4">
+      <Kpi cor={corIndicador(0)} label="Envios" valor={String(total)} />
+      <Kpi cor={corIndicador(1)} label="Clientes" valor={String(new Set(lista.map((e) => e.cliente || e.destino)).size)} />
+      <Kpi cor={COR_SITUACAO.verde} label="Lidos" valor={`${lidos} (${pct(lidos)})`} />
+      <Kpi cor={COR_SITUACAO.neutro} label="Falhas" valor={String(falhas)} alerta={falhas > 0} />
+    </FaixaIndicadores>
 
     {query.isPending && <Loader2 aria-label="Carregando envios" className="h-5 w-5 animate-spin" />}
     {query.isError && <p role="alert" className="text-destructive text-sm">Não foi possível carregar os envios: {query.error.message}</p>}
@@ -127,8 +128,8 @@ export function AuditoriaCobranca() {
   </div>;
 }
 
-function Kpi({ label, valor, alerta }: { label: string; valor: string; alerta?: boolean }) {
-  return <div className="bg-card rounded-lg border p-3"><p className="text-muted-foreground text-xs">{label}</p><p className={`text-lg font-semibold tabular-nums ${alerta ? "text-destructive" : ""}`}>{valor}</p></div>;
+function Kpi({ label, valor, alerta, cor }: { label: string; valor: string; alerta?: boolean; cor: string }) {
+  return <CartaoIndicador rotulo={label} valor={valor} alerta={alerta} cor={alerta ? COR_SITUACAO.vermelho : cor} />;
 }
 
 function Filtro({ label, value, onChange, options }: { label: string; value: string; onChange: (v: string) => void; options: [string, string][] }) {

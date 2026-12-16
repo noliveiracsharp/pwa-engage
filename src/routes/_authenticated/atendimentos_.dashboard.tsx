@@ -14,6 +14,7 @@ import { notaOuNull } from "@/components/atendimentos/Pesquisa";
 import { lerJornada, statusSla, duracaoCurta } from "@/lib/sla-etapa";
 import { agruparPor, calcularMetricas, type ItemMetrica, type Metricas } from "@/lib/atendimentos-dashboard";
 import { hojeISO } from "@/lib/financeiro";
+import { CartaoIndicador, FaixaIndicadores, corIndicador } from "@/components/layout/FaixaIndicadores";
 
 export const Route = createFileRoute("/_authenticated/atendimentos_/dashboard")({
   staticData: { sitemap: false },
@@ -86,26 +87,20 @@ function DashboardAtendimentos() {
           <div className="space-y-1"><Label htmlFor="d2">Data final</Label><Input id="d2" type="date" value={ate} onChange={(e) => setAte(e.target.value)} /></div>
         </div>
       </div>
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Kpi icone={MessageSquare} titulo="Atendimentos" valor={String(geral.total)} sub={`${geral.encerrados} encerrados`} />
-        <Kpi icone={Star} titulo="Nota média" valor={geral.avaliados ? geral.mediaNota.toFixed(1) : "—"} sub={`${geral.avaliados} avaliações`} />
-        <Kpi icone={Clock} titulo="Tempo médio" valor={tempo(geral.tempoMedioMin)} sub="da abertura ao encerramento" />
-        <Kpi icone={ShieldCheck} titulo="SLA cumprido" valor={pct(geral.pctSla)} sub={`${geral.slaCumprido} de ${geral.comSla} em aberto com SLA`} />
-      </div>
+      <FaixaIndicadores rotulo="Indicadores de atendimento" className="sm:grid-cols-2 lg:grid-cols-4">
+        <Kpi i={0} icone={MessageSquare} titulo="Atendimentos" valor={String(geral.total)} sub={`${geral.encerrados} encerrados`} />
+        <Kpi i={1} icone={Star} titulo="Nota média" valor={geral.avaliados ? geral.mediaNota.toFixed(1) : "—"} sub={`${geral.avaliados} avaliações`} />
+        <Kpi i={2} icone={Clock} titulo="Tempo médio" valor={tempo(geral.tempoMedioMin)} sub="da abertura ao encerramento" />
+        <Kpi i={3} icone={ShieldCheck} titulo="SLA cumprido" valor={pct(geral.pctSla)} sub={`${geral.slaCumprido} de ${geral.comSla} em aberto com SLA`} />
+      </FaixaIndicadores>
       <Tabela titulo="Por atendente" linhas={agruparPor(itens, "atendente")} />
       <Tabela titulo="Por departamento" linhas={agruparPor(itens, "departamento")} />
     </div>
   );
 }
 
-function Kpi({ icone: I, titulo, valor, sub }: { icone: typeof Star; titulo: string; valor: string; sub: string }) {
-  return (
-    <div className="rounded-lg border border-border bg-card p-4">
-      <div className="flex items-center gap-2 text-sm text-muted-foreground"><I className="h-4 w-4" aria-hidden /> {titulo}</div>
-      <p className="mt-1 text-2xl font-semibold text-foreground">{valor}</p>
-      <p className="text-xs text-muted-foreground">{sub}</p>
-    </div>
-  );
+function Kpi({ icone, titulo, valor, sub, i }: { icone: typeof Star; titulo: string; valor: string; sub: string; i: number }) {
+  return <CartaoIndicador rotulo={titulo} valor={valor} sub={sub} icone={icone} cor={corIndicador(i + 1)} />;
 }
 
 function Tabela({ titulo, linhas }: { titulo: string; linhas: ({ nome: string } & Metricas)[] }) {

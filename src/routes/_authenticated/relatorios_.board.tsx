@@ -11,6 +11,7 @@ import { hojeISO } from "@/lib/financeiro";
 import { useEmpresaAtiva } from "@/hooks/useEmpresaAtiva";
 import { cn } from "@/lib/utils";
 import type { Row } from "@/lib/row";
+import { CartaoIndicador, FaixaIndicadores, COR_SITUACAO } from "@/components/layout/FaixaIndicadores";
 import {
   agingReceber, concentracao, despesasPorCategoria, evolucaoMensal, farol, inadimplencia,
   mesesEntre, pipelinePorTemperatura, prazoMedio, savingCotacoes, taxaConversao,
@@ -182,14 +183,14 @@ function BoardPage() {
       </div>
 
       <Secao titulo="Resumo executivo">
-        <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-6">
+        <FaixaIndicadores rotulo="Resumo executivo" className="sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-6">
           <Kpi titulo="Caixa em bancos" valor={formatBRL(d.caixa)} sub={d.limite ? `+ ${formatBRL(d.limite)} de limite` : "Saldo da última consulta"} cor={farol(d.caixa, 1, 0)} />
           <Kpi titulo="Receita recorrente (MRR)" valor={formatBRL(d.mrr)} sub="Ofertas ganhas" cor={farol(d.mrr, 1, 0)} />
           <Kpi titulo="Resultado do período" valor={formatBRL(resultado)} sub={`Margem ${pct(margem)}`} cor={farol(margem, 15, 0)} />
           <Kpi titulo="Inadimplência +30d" valor={pct(d.inad)} sub="Do saldo a receber" cor={farol(d.inad, 5, 15, true)} />
           <Kpi titulo="Prazo receber × pagar" valor={`${d.pmr} × ${d.pmp} dias`} sub={d.pmr > d.pmp ? "Recebe depois de pagar" : "Prazos equilibrados"} cor={farol(d.pmr - d.pmp, 0, 15, true)} />
           <Kpi titulo="Economia em compras" valor={formatBRL(d.saving.valor)} sub={`${pct(d.saving.pct)} nas cotações`} cor={farol(d.saving.pct, 5, 1)} />
-        </div>
+        </FaixaIndicadores>
       </Secao>
 
       <Secao titulo="Evolução de contas a receber e a pagar">
@@ -249,12 +250,12 @@ function BoardPage() {
       </div>
 
       <Secao titulo="Ofertas e vendas">
-        <div className="mb-4 grid grid-cols-2 gap-3 md:grid-cols-4">
+        <FaixaIndicadores rotulo="Indicadores de ofertas e vendas" className="mb-4 sm:grid-cols-2 md:grid-cols-4">
           <Kpi titulo="Ofertas no período" valor={String(d.totalOfertas)} />
           <Kpi titulo="Taxa de conversão" valor={pct(d.conv)} sub={`${d.ganho?.qtd ?? 0} ganhas • ${d.perdidas} perdidas`} cor={farol(d.conv, 30, 15)} />
           <Kpi titulo="Ticket médio" valor={formatBRL(d.ticket.impl)} sub={`+ ${formatBRL(d.ticket.mensal)}/mês`} />
           <Kpi titulo="Com faturamento misto" valor={String(d.misto)} sub="Mais de um pagador" />
-        </div>
+        </FaixaIndicadores>
         <Tabela cab={["Temperatura", "Qtd", "Implantação", "Mensalidade"]} linhas={d.pipe.map((p) => [p.label, String(p.qtd), formatBRL(p.implantacao), formatBRL(p.mensal)])} />
       </Secao>
 
@@ -312,13 +313,7 @@ function Secao({ titulo, children }: { titulo: string; children: React.ReactNode
 }
 
 function Kpi({ titulo, valor, sub, cor }: { titulo: string; valor: string; sub?: string; cor?: keyof typeof FAROL }) {
-  return (
-    <div className={cn("rounded-md border border-border border-l-4 bg-background p-3", cor ? FAROL[cor] : "border-l-border")}>
-      <p className="text-xs text-muted-foreground">{titulo}</p>
-      <p className="text-lg font-bold text-foreground">{valor}</p>
-      {sub && <p className="text-xs text-muted-foreground">{sub}</p>}
-    </div>
-  );
+  return <CartaoIndicador rotulo={titulo} valor={valor} sub={sub} cor={cor ? COR_SITUACAO[cor] : COR_SITUACAO.neutro} className="bg-background" />;
 }
 
 function Barra({ rotulo, valor, pct: p, cor }: { rotulo: string; valor: string; pct: number; cor: string }) {

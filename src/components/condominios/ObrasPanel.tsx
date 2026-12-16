@@ -27,6 +27,7 @@ import { AcaoIcone } from "./AcaoIcone";
 import { CampoData } from "./CampoData";
 import { s } from "./cond-data";
 import { tabelaLeitura } from "@/lib/procedures-lista";
+import { CartaoIndicador, FaixaIndicadores, COR_SITUACAO, corIndicador } from "@/components/layout/FaixaIndicadores";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const db = supabase as any;
@@ -106,12 +107,12 @@ function Gestao({ condominioId, perms }: { condominioId: string; perms: Perms })
 
   return (
     <div className="space-y-4">
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        <Kpi Icon={HardHat} rotulo="Obras cadastradas" valor={String(obras.length)} />
-        <Kpi Icon={Hammer} rotulo="Em andamento" valor={String(ativas.length)} />
-        <Kpi Icon={AlertTriangle} rotulo="Atrasadas" valor={String(atrasadas)} alerta={atrasadas > 0} />
-        <Kpi Icon={Wallet} rotulo="Total investido" valor={formatBRL(investido)} />
-      </div>
+      <FaixaIndicadores rotulo="Indicadores das obras" className="sm:grid-cols-2 lg:grid-cols-4">
+        <Kpi i={0} Icon={HardHat} rotulo="Obras cadastradas" valor={String(obras.length)} />
+        <Kpi i={1} Icon={Hammer} rotulo="Em andamento" valor={String(ativas.length)} />
+        <Kpi i={2} Icon={AlertTriangle} rotulo="Atrasadas" valor={String(atrasadas)} alerta={atrasadas > 0} />
+        <Kpi i={3} Icon={Wallet} rotulo="Total investido" valor={formatBRL(investido)} />
+      </FaixaIndicadores>
       <div className="flex flex-wrap items-end gap-2">
         <div className="relative min-w-60 flex-1">
           <Search className="pointer-events-none absolute left-2.5 top-2.5 size-4 text-muted-foreground" aria-hidden />
@@ -163,13 +164,8 @@ function VisaoMorador({ condominioId }: { condominioId: string }) {
 
 /* ----------------------------- Peças visuais ----------------------------- */
 
-function Kpi({ Icon, rotulo: r, valor, alerta }: { Icon: typeof Clock; rotulo: string; valor: string; alerta?: boolean }) {
-  return (
-    <div className={cn("flex items-center gap-3 rounded-lg border bg-card p-3", alerta && "border-destructive/50")}>
-      <span className={cn("flex size-9 items-center justify-center rounded-full bg-primary/10 text-primary", alerta && "bg-destructive/10 text-destructive")}><Icon className="size-4" aria-hidden /></span>
-      <div><p className="text-xs text-muted-foreground">{r}</p><p className="text-lg font-semibold">{valor}</p></div>
-    </div>
-  );
+function Kpi({ Icon, rotulo: r, valor, alerta, i }: { Icon: typeof Clock; rotulo: string; valor: string; alerta?: boolean; i: number }) {
+  return <CartaoIndicador rotulo={r} valor={valor} icone={Icon} alerta={alerta} cor={alerta ? COR_SITUACAO.vermelho : corIndicador(i + 1)} />;
 }
 const Vazio = ({ texto }: { texto: string }) => <div className="rounded-lg border border-dashed p-10 text-center text-sm text-muted-foreground">{texto}</div>;
 const SemScript = () => <Vazio texto="Rode o script de Gestão de Obras no banco de dados para liberar esta área." />;

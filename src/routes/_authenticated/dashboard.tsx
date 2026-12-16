@@ -20,6 +20,7 @@ import { etapasDoKanban, kanbanDoModulo, type EtapaKanban } from "@/lib/orcament
 import { ChecklistImplantacao } from "@/components/dashboard/ChecklistImplantacao";
 import { useIdioma, type ChaveTraducao } from "@/lib/i18n";
 import { tabelaLeitura } from "@/lib/procedures-lista";
+import { CartaoIndicador, FaixaIndicadores, COR_SITUACAO } from "@/components/layout/FaixaIndicadores";
 
 const normTxt = (v: unknown) => String(v ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
 type GrupoEtapa = EtapaKanban & { n: number; v: number };
@@ -40,19 +41,17 @@ function agruparPorEtapas(etapas: EtapaKanban[], rows: Row[], campoTexto: string
 }
 
 const TONS: Record<string, string> = {
-  verde: "border-l-success", vermelho: "border-l-destructive", amarelo: "border-l-warning", laranja: "border-l-warning",
-  azul: "border-l-primary", padrao: "border-l-border",
+  verde: COR_SITUACAO.verde, vermelho: COR_SITUACAO.vermelho, amarelo: COR_SITUACAO.amarelo, laranja: COR_SITUACAO.amarelo,
+  azul: COR_SITUACAO.destaque, padrao: COR_SITUACAO.neutro,
 };
 function KpiEtapa({ g, valor }: { g: GrupoEtapa; valor?: boolean }) {
-  const borda = TONS[normTxt(g.cor)] ?? "border-l-primary";
   return (
-    <Card className={`border-l-4 ${g.ganha ? "border-l-success" : borda}`}>
-      <CardHeader className="flex flex-row items-center justify-between gap-2 pb-2">
-        <CardTitle className="text-sm font-medium text-muted-foreground">{g.descricao} ({g.n})</CardTitle>
-        {g.ganha ? <CheckCircle2 className="h-4 w-4 text-success" /> : <FolderKanban className="h-4 w-4 text-primary" />}
-      </CardHeader>
-      <CardContent><p className="text-2xl font-bold text-foreground">{valor ? formatBRL(g.v) : g.n}</p></CardContent>
-    </Card>
+    <CartaoIndicador
+      rotulo={`${g.descricao} (${g.n})`}
+      valor={valor ? formatBRL(g.v) : g.n}
+      cor={g.ganha ? COR_SITUACAO.verde : (TONS[normTxt(g.cor)] ?? COR_SITUACAO.destaque)}
+      icone={g.ganha ? CheckCircle2 : FolderKanban}
+    />
   );
 }
 
@@ -121,17 +120,9 @@ const isDone = (r: Row) => {
 };
 const fmtData = (v: unknown) => (v ? String(v).slice(0, 10).split("-").reverse().join("/") : "—");
 
-function Kpi({ title, value, icon: Icon, tone = "primary" }: { title: string; value: ReactNode; icon: typeof Users; tone?: "primary" | "warning" | "destructive" | "success" }) {
-  const cls = { primary: "text-primary", warning: "text-warning", destructive: "text-destructive", success: "text-success" }[tone];
-  return (
-    <Card>
-      <CardHeader className="flex flex-row items-center justify-between gap-2 pb-2">
-        <CardTitle className="text-sm font-medium text-muted-foreground">{title}</CardTitle>
-        <Icon className={`h-4 w-4 ${cls}`} />
-      </CardHeader>
-      <CardContent><p className="text-2xl font-bold text-foreground">{value}</p></CardContent>
-    </Card>
-  );
+const COR_TOM = { primary: COR_SITUACAO.destaque, warning: COR_SITUACAO.amarelo, destructive: COR_SITUACAO.vermelho, success: COR_SITUACAO.verde } as const;
+function Kpi({ title, value, icon, tone = "primary" }: { title: string; value: ReactNode; icon: typeof Users; tone?: keyof typeof COR_TOM }) {
+  return <CartaoIndicador rotulo={title} valor={value} icone={icon} cor={COR_TOM[tone]} />;
 }
 
 function Secao({ title, icon: Icon, children }: { title: string; icon: typeof Users; children: ReactNode }) {
@@ -172,12 +163,12 @@ function MeuTrabalho() {
 
   return (
     <Secao title={t("dash.meuTrabalho")} icon={ClipboardList}>
-      <div className="grid gap-4 sm:grid-cols-3">
+      <FaixaIndicadores rotulo="Indicadores" className="sm:grid-cols-3">
         <Kpi title={t("dash.pendentesComigo")} value={itens.length} icon={ClipboardList} />
         <Kpi title={t("dash.vencemHoje")} value={doDia} icon={Bell} tone="warning" />
         <Kpi title={t("dash.atrasadas")} value={atrasadas} icon={AlertTriangle} tone="destructive" />
-      </div>
-      <div className="grid gap-4 xl:grid-cols-2">
+      </FaixaIndicadores>
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
         <Card>
           <CardHeader><CardTitle className="text-base">{t("dash.minhasTarefas")}</CardTitle></CardHeader>
           <CardContent className="max-h-80 space-y-2 overflow-y-auto">
@@ -238,12 +229,12 @@ function PainelProjetos() {
   });
   return (
     <Secao title={t("dash.projetos")} icon={FolderKanban}>
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <FaixaIndicadores rotulo="Indicadores" className="sm:grid-cols-2 xl:grid-cols-4">
         <Kpi title={t("dash.projetosAtivos")} value={data?.ativos ?? 0} icon={FolderKanban} />
         <Kpi title={t("dash.prazoVencido")} value={data?.atrasados ?? 0} icon={AlertTriangle} tone="destructive" />
         <Kpi title={t("dash.entregas7")} value={data?.entregas ?? 0} icon={Bell} tone="warning" />
         <Kpi title={t("dash.concluidos")} value={data?.concluidos ?? 0} icon={CheckCircle2} tone="success" />
-      </div>
+      </FaixaIndicadores>
     </Secao>
   );
 }
@@ -285,11 +276,11 @@ function PainelCompras() {
   const tone = { pendente: "primary", em_cotacao: "warning", cotado: "primary", aguardando_aprovacao: "warning", aprovado: "success", pedido_gerado: "success", reprovado: "destructive", cancelado: "destructive" } as const;
   return (
     <Secao title={t("dash.compras")} icon={ShoppingCart}>
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <FaixaIndicadores rotulo="Indicadores" className="sm:grid-cols-2 xl:grid-cols-4">
         {COTACAO_STATUS.map((s) => (
           <Kpi key={s.value} title={t(`cot.${s.value}` as ChaveTraducao) ?? s.label} value={data?.get(s.value) ?? 0} icon={ShoppingCart} tone={tone[s.value as keyof typeof tone]} />
         ))}
-      </div>
+      </FaixaIndicadores>
       {minhas.length > 0 && (
         <div className="rounded-lg border border-warning/50 bg-warning/10 p-4">
           <div className="mb-2 flex items-center gap-2 font-semibold text-foreground"><Bell className="h-4 w-4 text-warning" />{t("dash.cotacoesMinhas", { n: minhas.length })}</div>
@@ -340,14 +331,14 @@ function PainelComercial({ periodo }: { periodo: Periodo }) {
   return (
     <Secao title={t("dash.comercial")} icon={TrendingUp}>
       {data && !data.temKanban && <p className="text-sm text-muted-foreground">{t("dash.vincularOfertas")}</p>}
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <FaixaIndicadores rotulo="Indicadores" className="sm:grid-cols-2 xl:grid-cols-4">
         {(data?.grupos ?? []).map((g) => <KpiEtapa key={g.id} g={g} valor />)}
-      </div>
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+      </FaixaIndicadores>
+      <FaixaIndicadores rotulo="Indicadores" className="sm:grid-cols-2 xl:grid-cols-3">
         <Kpi title={data?.temGanha === false ? t("dash.conversaoMarque") : t("dash.conversao")} value={`${data?.conv ?? 0}%`} icon={TrendingUp} />
         <Kpi title={t("dash.ticket")} value={formatBRL(data?.ticket ?? 0)} icon={TrendingUp} />
         <Kpi title={t("dash.comissoes")} value={formatBRL(data?.minhas ?? 0)} icon={HandCoins} tone="success" />
-      </div>
+      </FaixaIndicadores>
       {!!data?.semEtapa && <p className="text-xs text-muted-foreground">{t("dash.semEtapa", { n: data.semEtapa })}</p>}
     </Secao>
   );
@@ -379,10 +370,10 @@ function PainelAtendimento() {
   return (
     <Secao title={t("dash.atendimento")} icon={Headphones}>
       {data && !data.temKanban && <p className="text-sm text-muted-foreground">{t("dash.vincularAtend")}</p>}
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <FaixaIndicadores rotulo="Indicadores" className="sm:grid-cols-2 xl:grid-cols-4">
         {(data?.grupos ?? []).map((g) => <KpiEtapa key={g.id} g={g} />)}
         <Kpi title={t("dash.contatos")} value={data?.pessoas ?? 0} icon={Users} />
-      </div>
+      </FaixaIndicadores>
       <Card>
         <CardHeader><CardTitle className="text-base">{t("dash.atendPorMes")}</CardTitle></CardHeader>
         <CardContent className="h-64">

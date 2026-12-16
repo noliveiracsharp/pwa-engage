@@ -26,6 +26,7 @@ import { useEmpresaAtiva } from "@/hooks/useEmpresaAtiva";
 import { DreRelatorioDocumento, imprimirDre } from "@/components/relatorios/DreRelatorioPDF";
 import { FluxoCaixaSecao } from "@/components/relatorios/FluxoCaixaMensal";
 import { fluxoCaixaMensal } from "@/lib/fluxo-caixa";
+import { CartaoIndicador, FaixaIndicadores, corIndicador } from "@/components/layout/FaixaIndicadores";
 
 const ESCOPOS = [
   { value: "ganhas", label: "Vendas ganhas / contratos fechados" },
@@ -226,14 +227,14 @@ function DreOfertasPage() {
           options={[{ value: "todos", label: "Todos" }, ...vendedores.map((id) => ({ value: id, label: nome(usuarios, id) }))]} />
       </FilterBar>
 
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-        <Kpi titulo="Receita líquida" valor={formatBRL(tot.liquido)} sub={`Ticket médio ${formatBRL(tot.ticketMedio)}`} />
-        <Kpi titulo="Custo + impostos" valor={formatBRL(tot.custo + tot.imposto)} />
-        <Kpi titulo="Despesas operacionais" valor={formatBRL(tot.despesas)} />
-        <Kpi titulo="Comissões previstas" valor={formatBRL(tot.comissoes)} />
-        <Kpi titulo="Resultado previsto" valor={formatBRL(tot.resultado)}
+      <FaixaIndicadores rotulo="Indicadores das ofertas" className="sm:grid-cols-2 lg:grid-cols-5">
+        <Kpi i={2} titulo="Receita líquida" valor={formatBRL(tot.liquido)} sub={`Ticket médio ${formatBRL(tot.ticketMedio)}`} />
+        <Kpi i={3} titulo="Custo + impostos" valor={formatBRL(tot.custo + tot.imposto)} />
+        <Kpi i={4} titulo="Despesas operacionais" valor={formatBRL(tot.despesas)} />
+        <Kpi i={5} titulo="Comissões previstas" valor={formatBRL(tot.comissoes)} />
+        <Kpi i={6} titulo="Resultado previsto" valor={formatBRL(tot.resultado)}
           sub={<span className={cn("rounded px-1.5 py-0.5 text-xs font-medium", FAROL[farolMargem(tot.margem)])}>Margem {pct(tot.margem)}</span>} />
-      </div>
+      </FaixaIndicadores>
 
       <FluxoCaixaSecao meses={fluxo} />
 
@@ -345,12 +346,6 @@ function DreOfertasPage() {
   );
 }
 
-function Kpi({ titulo, valor, sub }: { titulo: string; valor: string; sub?: React.ReactNode }) {
-  return (
-    <div className="bg-card rounded-lg border p-4">
-      <p className="text-muted-foreground text-xs">{titulo}</p>
-      <p className="mt-1 text-lg font-semibold tabular-nums">{valor}</p>
-      {sub && <div className="text-muted-foreground mt-1 text-xs">{sub}</div>}
-    </div>
-  );
+function Kpi({ titulo, valor, sub, i }: { titulo: string; valor: string; sub?: React.ReactNode; i: number }) {
+  return <CartaoIndicador rotulo={titulo} valor={valor} sub={sub} cor={corIndicador(i)} />;
 }

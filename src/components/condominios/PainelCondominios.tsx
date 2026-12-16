@@ -15,6 +15,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@
 import type { Row } from "@/lib/row";
 import { s } from "./cond-data";
 import { QuadroVencimentos } from "./QuadroVencimentos";
+import { CartaoIndicador, FaixaIndicadores, corIndicador } from "@/components/layout/FaixaIndicadores";
 
 const norm = (v: string) => v.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase(); // faixa U+0300–U+036F (acentos combinantes)
 
@@ -29,22 +30,8 @@ async function linhas(tabela: string, colunas: string): Promise<Row[]> {
   return (data ?? []) as Row[];
 }
 
-const CORES = ["var(--foreground)", "var(--chart-1)", "var(--chart-2)", "var(--chart-3)", "var(--chart-4)", "var(--chart-5)", "var(--primary)", "var(--muted-foreground)"];
-function Kpi({ icone: I, rotulo, valor, sub, i }: { icone: typeof Building; rotulo: string; valor: number | string; sub?: string; i: number }) {
-  const c = CORES[i % CORES.length];
-  return (
-    <div className="overflow-hidden rounded-xl border bg-card shadow-sm" style={{ borderTop: `4px solid ${c}` }}>
-      <div className="p-3 sm:p-4">
-        <div className="flex min-w-0 items-center gap-2 text-xs sm:text-sm text-muted-foreground">
-          <span className="size-2.5 rounded-full" style={{ background: c }} />
-          {rotulo}
-          <I className="ml-auto size-4 opacity-60" />
-        </div>
-        <p className="mt-1 text-2xl font-bold tabular-nums">{valor}</p>
-        {sub && <p className="text-xs text-muted-foreground">{sub}</p>}
-      </div>
-    </div>
-  );
+function Kpi({ icone, rotulo, valor, sub, i }: { icone: typeof Building; rotulo: string; valor: number | string; sub?: string; i: number }) {
+  return <CartaoIndicador rotulo={rotulo} valor={valor} sub={sub} icone={icone} cor={corIndicador(i)} />;
 }
 
 function GrupoCard({ icone: I, titulo, g, extra, nomeEmp, nomeCond }: { icone: typeof Building; titulo: string; g: GrupoCarteira; extra?: string; nomeEmp: (id: string) => string; nomeCond: (id: string) => string }) {
@@ -139,7 +126,7 @@ export function PainelCondominios({ condominios, condId, podeConfigurar, onAbrir
 
   return (
     <div className="space-y-6">
-      <div className="grid grid-cols-2 gap-2 sm:gap-3 lg:grid-cols-4 2xl:grid-cols-8">
+      <FaixaIndicadores rotulo="Indicadores do condomínio" className="sm:grid-cols-2 lg:grid-cols-4 2xl:grid-cols-8">
         <Kpi i={0} icone={Building2} rotulo="Condomínios" valor={condominios.length} sub="instalados" />
         <Kpi i={1} icone={DoorOpen} rotulo="Unidades" valor={unidades.length} sub={`${d.blocos.filter((b) => ids.has(s(b["condominio_id"]))).length} blocos/torres`} />
         <Kpi i={2} icone={Users} rotulo="Pessoas" valor={pessoas} sub={`${vinculos.filter((v) => v["is_residente"] === true).length} residentes`} />
@@ -148,7 +135,7 @@ export function PainelCondominios({ condominios, condId, podeConfigurar, onAbrir
         <Kpi i={5} icone={Car} rotulo="Veículos" valor={daUnid(d.veiculos).length} sub="cadastrados" />
         <Kpi i={6} icone={PawPrint} rotulo="Pets" valor={daUnid(d.pets).length} sub="cadastrados" />
         <Kpi i={7} icone={Users} rotulo="Média/unidade" valor={unidades.length ? (vinculos.length / unidades.length).toFixed(1) : "—"} sub="pessoas vinculadas" />
-      </div>
+      </FaixaIndicadores>
 
       {podeConfigurar && onDocumentos && <QuadroVencimentos condominios={condominios} onAbrir={onDocumentos} />}
 

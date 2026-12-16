@@ -15,6 +15,7 @@ import { apurarDre, type ApuracaoDre, type Natureza } from "@/lib/dre-gerencial"
 import { pontoEquilibrio } from "@/lib/precificacao";
 import { imprimirDre } from "@/components/relatorios/DreRelatorioPDF";
 import { cn } from "@/lib/utils";
+import { CartaoIndicador, FaixaIndicadores, COR_SITUACAO, corIndicador } from "@/components/layout/FaixaIndicadores";
 
 export const Route = createFileRoute("/_authenticated/relatorios_/dre-gerencial")({
   staticData: { sitemap: false },
@@ -101,13 +102,13 @@ function DreGerencialPage() {
       </FilterBar>
       {erro && <p className="rounded-md border border-destructive/40 bg-destructive/10 p-3 text-sm text-destructive print:hidden">Não foi possível carregar os títulos: {erro.message}</p>}
 
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5 print:hidden">
-        <Kpi t="Receita líquida" v={formatBRL(a.receitaLiquida)} />
-        <Kpi t="Margem de contribuição" v={formatBRL(eq.mc)} sub={`${pct(eq.mcPct)} da receita líquida`} />
-        <Kpi t="Despesas fixas" v={formatBRL(a.despesas)} />
-        <Kpi t="Ponto de equilíbrio" v={eq.pe === null ? "—" : formatBRL(eq.pe)} sub={eq.pe === null ? "Sem margem de contribuição" : `${meses} mês(es) no período`} />
-        <Kpi t="Resultado líquido" v={formatBRL(a.resultadoLiquido)} sub={`Margem ${pct(a.margemLiquida)}`} destaque />
-      </div>
+      <FaixaIndicadores rotulo="Indicadores do DRE" className="sm:grid-cols-2 lg:grid-cols-5 print:hidden">
+        <Kpi i={2} t="Receita líquida" v={formatBRL(a.receitaLiquida)} />
+        <Kpi i={3} t="Margem de contribuição" v={formatBRL(eq.mc)} sub={`${pct(eq.mcPct)} da receita líquida`} />
+        <Kpi i={4} t="Despesas fixas" v={formatBRL(a.despesas)} />
+        <Kpi i={5} t="Ponto de equilíbrio" v={eq.pe === null ? "—" : formatBRL(eq.pe)} sub={eq.pe === null ? "Sem margem de contribuição" : `${meses} mês(es) no período`} />
+        <Kpi i={6} t="Resultado líquido" v={formatBRL(a.resultadoLiquido)} sub={`Margem ${pct(a.margemLiquida)}`} destaque />
+      </FaixaIndicadores>
       <p className="text-muted-foreground text-xs print:hidden">
         Margem de contribuição = receita líquida − custos (contas de natureza Custo direto). Ponto de equilíbrio = despesas ÷ margem de contribuição %: o faturamento líquido mínimo para não ter prejuízo.
         {a.naoClassificado.quantidade > 0 && ` Não classificado: ${formatBRL(a.naoClassificado.receber - a.naoClassificado.pagar)}.`}
@@ -150,14 +151,8 @@ function DreGerencialPage() {
   );
 }
 
-function Kpi({ t, v, sub, destaque }: { t: string; v: string; sub?: string; destaque?: boolean }) {
-  return (
-    <div className={cn("rounded-lg border bg-card p-3", destaque && "border-primary/50")}>
-      <div className="text-xs text-muted-foreground">{t}</div>
-      <div className="text-lg font-bold text-foreground">{v}</div>
-      {sub && <div className="text-xs text-muted-foreground">{sub}</div>}
-    </div>
-  );
+function Kpi({ t, v, sub, destaque, i }: { t: string; v: string; sub?: string; destaque?: boolean; i: number }) {
+  return <CartaoIndicador rotulo={t} valor={v} sub={sub} cor={destaque ? COR_SITUACAO.destaque : corIndicador(i)} destaque={destaque} />;
 }
 
 function TabelaDre({ a, doc }: { a: ApuracaoDre; doc?: boolean }) {
