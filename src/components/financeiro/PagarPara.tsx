@@ -10,18 +10,26 @@ export function copiarPixFornecedor(d: DadosBancarios, nome: string) {
   toast.success(nome ? `Chave Pix de ${nome} copiada.` : "Chave Pix copiada.");
 }
 
+/** O que mostrar conforme a forma de pagamento: Pix só a chave, Transferência só a conta, demais formas os dois. */
+export function creditoDaForma(forma: string | undefined, d: DadosBancarios | null): { pix: boolean; conta: boolean; falta: string } {
+  const pix = temPix(d), conta = temConta(d);
+  if (forma === "Pix") return { pix, conta: false, falta: pix ? "" : "chave Pix cadastrada" };
+  if (forma === "Transferência") return { pix: false, conta, falta: conta ? "" : "conta bancária cadastrada" };
+  return { pix, conta, falta: pix || conta ? "" : "Pix nem conta cadastrados" };
+}
+
 /** Para quem pagar: Pix e conta do fornecedor, com cópia em um toque (Contas a Pagar). */
-export function PagarPara({ nome, dados }: { nome: string; dados: DadosBancarios | null }) {
-  const pix = temPix(dados), conta = temConta(dados);
-  if (!dados || (!pix && !conta)) return (
+export function PagarPara({ nome, dados, forma, titulo = "Pagar para" }: { nome: string; dados: DadosBancarios | null; forma?: string; titulo?: string }) {
+  const { pix, conta, falta } = creditoDaForma(forma, dados);
+  if (!dados || falta) return (
     <p className="text-muted-foreground bg-muted/40 rounded-md border p-3 text-xs">
-      {nome || "Este fornecedor"} ainda não tem Pix nem conta cadastrados. Inclua em Clientes e Fornecedores, na aba Dados bancários.
+      {nome || "Este fornecedor"} ainda não tem {falta || "Pix nem conta cadastrados"}. Inclua em Clientes e Fornecedores, na aba Dados bancários.
     </p>
   );
   const titular = [dados.favorecido_nome, dados.favorecido_documento && formatCpfCnpj(dados.favorecido_documento)].filter(Boolean).join(" • ");
   return (
     <div className="bg-muted/40 space-y-2 rounded-md border p-3 text-sm" aria-label="Dados para pagamento">
-      <p className="text-muted-foreground text-xs font-semibold uppercase tracking-wide">Pagar para</p>
+      <p className="text-muted-foreground text-xs font-semibold uppercase tracking-wide">{titulo}</p>
       <p className="font-medium break-words">{nome || "Fornecedor"}</p>
       {pix && (
         <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2">

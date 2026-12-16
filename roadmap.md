@@ -251,3 +251,9 @@
 - [x] Página inicial: mostra os serviços recorrentes que o Master marcar como "Mostrar no site" (script conectcon-planos-site.sql entregue).
 - [ ] Rodar os scripts conectcon-planos-legado-remover.sql e conectcon-planos-site.sql — depende do usuário no banco próprio.
 - [ ] Contratação e efetivação do acesso por plano — aguarda o usuário decidir seguir.
+
+## Pix pelo banco em Contas a Pagar
+- [x] Mostrar o crédito do fornecedor na edição da conta a pagar, conforme a forma de pagamento.
+- [x] Envio e acompanhamento de Pix pelo Inter: regra no banco, função banco-cobranca v3 e tela; 18 testes e conferência no navegador com banco simulado.
+- [ ] Rodar conectcon-pix-envio.sql, publicar a função banco-cobranca v3 e habilitar o escopo de Pagamento Pix no Inter — depende do usuário.
+- [ ] Conferir um Pix real de valor baixo — depende do passo acima.
