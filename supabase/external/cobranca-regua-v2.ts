@@ -1,0 +1,392 @@
+// Supabase Edge Function: cobranca-regua
+// Motor da régua de cobrança: emite boleto (via "banco-cobranca"), nota fiscal (Focus NFe),
+// envia por WhatsApp (Z-API) e/ou e-mail (SMTP próprio ou e-mail do sistema) e audita leituras.
+//
+// Deploy: Supabase → Edge Functions → Create function "cobranca-regua" → cole este arquivo.
+// Settings → desligue "Verify JWT" (o cliente abre links sem login; o código valida tudo).
+// Secrets da função (Edge Functions → Secrets):
+//   COBRANCA_CRON_TOKEN  = uma senha forte (a mesma do script SQL do agendamento)
+//   RESEND_API_KEY       = (opcional) chave do e-mail do sistema
+//   EMAIL_SISTEMA_FROM   = (opcional) ex.: "Atende.ai <cobranca@seudominio.com.br>"
+//
+// Rotas:
+//   GET  ?p=<token>                 pixel de abertura do e-mail
+//   GET  ?r=<token>&doc=fatura      redireciona para a página da fatura (registra leitura)
+//   POST {acao:"ver", token}        dados públicos da fatura (registra leitura)
+//   POST {acao:"doc", token, doc}   PDF do boleto (base64) ou link da nota (registra leitura)
+//   POST {acao:"cron"}              header x-cron-token — roda todas as empresas no horário delas
+//   POST {acao:"executar"}          com login — roda agora para a empresa do usuário
+//   POST {acao:"testar_email", para} com login — envia um e-mail de teste
+import { createClient } from "npm:@supabase/supabase-js@2";
+import nodemailer from "npm:nodemailer@6.9.14";
+
+const URL_BASE = Deno.env.get("SUPABASE_URL")!;
+const SERVICE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
+const FN = `${URL_BASE}/functions/v1/cobranca-regua`;
+const admin = createClient(URL_BASE, SERVICE, { auth: { persistSession: false } });
+
+const cors = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type, x-cron-token",
+  "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+};
+const json = (b: unknown, s = 200) => new Response(JSON.stringify(b), { status: s, headers: { ...cors, "Content-Type": "application/json" } });
+const GIF = Uint8Array.from(atob("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"), (c) => c.charCodeAt(0));
+const BRL = (v: unknown) => Number(v ?? 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+const DATA = (iso: unknown) => { const s = String(iso ?? "").slice(0, 10); return s ? `${s.slice(8, 10)}/${s.slice(5, 7)}/${s.slice(0, 4)}` : ""; };
+const esc = (s: unknown) => String(s ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]!));
+
+type Etapa = { dias: number; canais: string[]; ativo: boolean };
+type Any = Record<string, any>;
+
+// ---------------- regras (espelho de src/lib/regua-cobranca.ts) ----------------
+const utc = (iso: string) => Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10));
+const diasDoVenc = (venc: string, hoje: string) => Math.round((utc(hoje) - utc(venc)) / 86_400_000);
+function canaisEfetivos(e: Etapa, emp: string[], pref: string | null) {
+  const cli = pref === "nenhum" ? [] : pref === "whatsapp" ? ["whatsapp"] : pref === "email" ? ["email"] : pref === "ambos" ? ["whatsapp", "email"] : null;
+  return e.canais.filter((c) => emp.includes(c) && (!cli || cli.includes(c)));
+}
+function deveEmitirBoleto(venc: string, hoje: string, r: Any, ja: boolean) {
+  if (ja || r.boleto_modo === "nao") return false;
+  const d = diasDoVenc(venc, hoje);
+  if (d > 0) return false;
+  if (r.boleto_modo === "dias_antes") return -d <= Math.max(0, r.boleto_dias_antes ?? 0);
+  return +hoje.slice(8, 10) === (r.boleto_dia_mes ?? 1) && -d <= 31;
+}
+const aviso = (d: number) => d < 0 ? `Lembrete: sua fatura vence em ${-d} dia(s).` : d === 0 ? "Sua fatura vence hoje." : `Identificamos que a fatura está em aberto há ${d} dia(s). Se já pagou, desconsidere.`;
+const preencher = (m: string, v: Record<string, string>) => m.replace(/\{(\w+)\}/g, (x, k) => (k in v ? v[k] : x));
+const MODELO_WPP = "Olá, {cliente}! Aqui é da {empresa}.\n{aviso}\n\n{descricao}\nValor: {valor}\nVencimento: {vencimento}\n\nBoleto, Pix e nota fiscal: {link}";
+const MODELO_ASSUNTO = "{empresa} — cobrança {descricao} (vence {vencimento})";
+
+function agoraSP() {
+  const p = new Intl.DateTimeFormat("en-CA", { timeZone: "America/Sao_Paulo", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", hourCycle: "h23", weekday: "short" }).formatToParts(new Date());
+  const g = (t: string) => p.find((x) => x.type === t)?.value ?? "";
+  const dias = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+  return { hoje: `${g("year")}-${g("month")}-${g("day")}`, hora: Number(g("hour")), semana: dias.indexOf(g("weekday")) };
+}
+
+// ---------------- auditoria ----------------
+async function registrarLeitura(token: string, doc: string, req: Request) {
+  const { data: e } = await admin.from("cobranca_envios").select("id, empresa_id, titulo_id, aberto_em, aberturas").eq("token", token).maybeSingle();
+  if (!e) return null;
+  const ip = (req.headers.get("x-forwarded-for") ?? "").split(",")[0].trim() || null;
+  await admin.from("cobranca_leituras").insert({ envio_id: e.id, empresa_id: e.empresa_id, documento: doc, ip, agente: (req.headers.get("user-agent") ?? "").slice(0, 300) });
+  await admin.from("cobranca_envios").update({ status: "aberto", aberto_em: e.aberto_em ?? new Date().toISOString(), aberturas: (e.aberturas ?? 0) + 1 }).eq("id", e.id);
+  return e;
+}
+
+// ---------------- canais ----------------
+async function enviarWhatsApp(empresaId: string, fone: string, msg: string) {
+  const { data: insts } = await admin.from("instancias").select("*").eq("empresa_id", empresaId);
+  const inst = (insts ?? []).find((i: Any) => i.ativo !== false && i.instance_id && i.token);
+  if (!inst) throw new Error("Nenhuma instância de WhatsApp ativa.");
+  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  const ct = inst.client_token ?? inst.security_token;
+  if (ct) headers["Client-Token"] = String(ct);
+  const r = await fetch(`https://api.z-api.io/instances/${inst.instance_id}/token/${inst.token}/send-text`, { method: "POST", headers, body: JSON.stringify({ phone: fone, message: msg }) });
+  if (!r.ok) throw new Error(`WhatsApp respondeu ${r.status}: ${(await r.text()).slice(0, 200)}`);
+}
+
+async function enviarEmail(regua: Any, seg: Any, para: string, assunto: string, html: string) {
+  if (regua.email_modo === "proprio") {
+    if (!regua.smtp_host || !regua.smtp_usuario || !seg?.smtp_senha) throw new Error("SMTP próprio incompleto (servidor, usuário e senha).");
+    const porta = Number(regua.smtp_porta ?? 465);
+    const t = nodemailer.createTransport({ host: regua.smtp_host, port: porta, secure: porta === 465, auth: { user: regua.smtp_usuario, pass: seg.smtp_senha } });
+    await t.sendMail({ from: `"${regua.remetente_nome ?? ""}" <${regua.remetente_email || regua.smtp_usuario}>`, to: para, replyTo: regua.responder_para || undefined, subject: assunto, html });
+    return;
+  }
+  const key = Deno.env.get("RESEND_API_KEY");
+  if (!key) throw new Error("E-mail do sistema não habilitado. Contrate o módulo ou use SMTP próprio.");
+  const from = Deno.env.get("EMAIL_SISTEMA_FROM") ?? "Cobrança <onboarding@resend.dev>";
+  const r = await fetch("https://api.resend.com/emails", {
+    method: "POST", headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ from: regua.remetente_nome ? from.replace(/^[^<]*</, `${regua.remetente_nome} <`) : from, to: [para], reply_to: regua.responder_para || regua.remetente_email || undefined, subject: assunto, html }),
+  });
+  if (!r.ok) throw new Error(`E-mail recusado (${r.status}): ${(await r.text()).slice(0, 200)}`);
+}
+
+function fmtDoc(v: unknown) {
+  const n = String(v ?? "").replace(/\D/g, "");
+  if (n.length === 14) return n.replace(/^(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})$/, "$1.$2.$3/$4-$5");
+  if (n.length === 11) return n.replace(/^(\d{3})(\d{3})(\d{3})(\d{2})$/, "$1.$2.$3-$4");
+  return String(v ?? "");
+}
+
+// Layout espelhado de montarEmailCobrancaHtml (src/lib/regua-cobranca.ts) — manter iguais.
+function htmlEmail(emp: Any, t: Any, cli: string, d: number, token: string, cor: string, regua: Any = {}) {
+ const html = montarEmailCobrancaHtml({empresaNome:emp.nome_fantasia || emp.nome || emp.razao_social || "",logo:emp.logo ?? emp.logo_url,cor,documento:emp.cnpj_cpf ?? emp.cnpj,endereco:emp.endereco,telefone:emp.telefone1,emailContato:regua.responder_para || regua.remetente_email,site:emp.site_url,cliente:cli,dias:d,descricao:t.descricao,valor:t.valor,vencimento:t.vencimento,link:`${FN}?r=${token}&doc=fatura`,linha_digitavel:t.linha_digitavel});
+ return html.replace('</body>',`<img src="${FN}?p=${token}" width="1" height="1" alt=""></body>`);
+}
+
+// ---------------- nota fiscal (Focus NFe) ----------------
+async function emitirNota(regua: Any, seg: Any, emp: Any, t: Any, p: Any) {
+  if (!seg?.fiscal_token) throw new Error("Token do Focus NFe não cadastrado.");
+  const base = regua.fiscal_ambiente === "producao" ? "https://api.focusnfe.com.br" : "https://homologacao.focusnfe.com.br";
+  const auth = "Basic " + btoa(`${seg.fiscal_token}:`);
+  const ref = `t${String(t.id).replace(/-/g, "").slice(0, 20)}`;
+  const fc = regua.fiscal_config ?? {};
+  const doc = String(p.documento ?? "").replace(/\D/g, "");
+  const body = {
+    data_emissao: new Date().toISOString(),
+    prestador: { cnpj: String(emp.cnpj ?? emp.documento ?? "").replace(/\D/g, ""), inscricao_municipal: fc.inscricao_municipal, codigo_municipio: fc.codigo_municipio },
+    tomador: {
+      ...(doc.length > 11 ? { cnpj: doc } : { cpf: doc }), razao_social: p.razao_social || p.nome_fantasia, email: p.email,
+      endereco: { logradouro: p.endereco, numero: p.numero, bairro: p.bairro, codigo_municipio: p.codigo_municipio ?? p.ibge ?? undefined, uf: p.uf, cep: String(p.cep ?? "").replace(/\D/g, "") },
+    },
+    servico: {
+      valor_servicos: Number(t.valor), discriminacao: String(t.descricao ?? "Serviços prestados"), aliquota: Number(fc.aliquota ?? 0),
+      iss_retido: false, item_lista_servico: fc.item_lista_servico, codigo_tributario_municipio: fc.codigo_tributario_municipio || undefined,
+    },
+  };
+  const r = await fetch(`${base}/v2/nfse?ref=${ref}`, { method: "POST", headers: { Authorization: auth, "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok && r.status !== 422) throw new Error(`Focus NFe: ${j.mensagem ?? r.status}`);
+  await admin.from("financeiro_titulos").update({ nota_ref: ref, nota_status: "processando", nota_erro: null, nota_emitida_em: new Date().toISOString() }).eq("id", t.id);
+}
+
+async function consultarNota(regua: Any, seg: Any, t: Any) {
+  const base = regua.fiscal_ambiente === "producao" ? "https://api.focusnfe.com.br" : "https://homologacao.focusnfe.com.br";
+  const r = await fetch(`${base}/v2/nfse/${t.nota_ref}`, { headers: { Authorization: "Basic " + btoa(`${seg.fiscal_token}:`) } });
+  const j = await r.json().catch(() => ({}));
+  if (j.status === "autorizado") {
+    await admin.from("financeiro_titulos").update({ nota_status: "autorizada", nota_numero: j.numero ?? null, nota_pdf_url: j.url ?? j.url_danfse ?? null, nota_xml_url: j.caminho_xml_nota_fiscal ? `${base}${j.caminho_xml_nota_fiscal}` : null }).eq("id", t.id);
+  } else if (j.status === "erro_autorizacao") {
+    await admin.from("financeiro_titulos").update({ nota_status: "erro", nota_erro: (j.erros ?? []).map((e: Any) => e.mensagem).join("; ") || "Recusada pela prefeitura" }).eq("id", t.id);
+  }
+}
+
+// ---------------- motor por empresa ----------------
+async function processarEmpresa(regua: Any, hoje: string) {
+  const empresaId = regua.empresa_id;
+  const log: string[] = [];
+  const { data: emp } = await admin.from("empresas").select("*").eq("id", empresaId).maybeSingle();
+  const { data: seg } = await admin.from("cobranca_segredos").select("*").eq("empresa_id", empresaId).maybeSingle();
+  const cor = emp?.cor_primaria_claro ?? emp?.cor_hex ?? "#2563eb";
+  const etapas: Etapa[] = Array.isArray(regua.etapas) ? regua.etapas : [];
+  const minDias = Math.min(0, ...etapas.map((e) => e.dias)) - 31, maxDias = Math.max(0, ...etapas.map((e) => e.dias));
+  const de = new Date(utc(hoje) - maxDias * 86_400_000).toISOString().slice(0, 10);
+  const ate = new Date(utc(hoje) - minDias * 86_400_000).toISOString().slice(0, 10);
+
+  const { data: titulos } = await admin.from("financeiro_titulos").select("*").eq("empresa_id", empresaId).eq("tipo", "receber").gte("vencimento", de).lte("vencimento", ate);
+  const parcIds = [...new Set((titulos ?? []).map((t: Any) => t.parceiro_id).filter(Boolean))];
+  const { data: parceiros } = parcIds.length ? await admin.from("parceiros").select("*").in("id", parcIds) : { data: [] };
+  const parcById = new Map((parceiros ?? []).map((p: Any) => [p.id, p]));
+
+  for (const t0 of titulos ?? []) {
+    let t: Any = t0;
+    if (t.cancelado || t.situacao === "cancelado") continue;
+    const p: Any = parcById.get(t.parceiro_id) ?? {};
+    const pago = !!t.pago_em;
+    try {
+      // nota fiscal
+      if (seg?.fiscal_token && regua.nota_modo !== "nao") {
+        if (t.nota_status === "processando") await consultarNota(regua, seg, t);
+        else if (!t.nota_ref && ((regua.nota_modo === "emissao" && !pago && t.cobranca_id_externo) || (regua.nota_modo === "pagamento" && pago))) {
+          await emitirNota(regua, seg, emp ?? {}, t, p); log.push(`Nota solicitada: ${t.descricao}`);
+        }
+      }
+      if (pago) continue;
+      // boleto
+      if (deveEmitirBoleto(String(t.vencimento).slice(0, 10), hoje, regua, !!t.cobranca_id_externo && !["cancelado", "baixado"].includes(t.cobranca_status))) {
+        const r = await fetch(`${URL_BASE}/functions/v1/banco-cobranca`, { method: "POST", headers: { "Content-Type": "application/json", "x-motor-interno": SERVICE, Authorization: `Bearer ${SERVICE}` }, body: JSON.stringify({ acao: "emitir", titulo_id: t.id }) });
+        const j = await r.json().catch(() => ({}));
+        if (j.erro) log.push(`Boleto não emitido (${t.descricao}): ${j.erro}`); else log.push(`Boleto emitido: ${t.descricao}`);
+        const { data: novo } = await admin.from("financeiro_titulos").select("*").eq("id", t.id).maybeSingle();
+        if (novo) t = novo;
+        if (regua.nota_modo === "emissao" && seg?.fiscal_token && !t.nota_ref && t.cobranca_id_externo) await emitirNota(regua, seg, emp ?? {}, t, p);
+      }
+      // régua
+      const d = diasDoVenc(String(t.vencimento).slice(0, 10), hoje);
+      for (const e of etapas.filter((x) => x.ativo && x.dias === d)) {
+        for (const canal of canaisEfetivos(e, regua.canais ?? [], p.cobranca_canais ?? null)) {
+          const destino = canal === "email" ? String(p.email ?? "").trim() : String(p.whatsapp ?? p.celular ?? p.telefone ?? p.telefone2 ?? "").replace(/\D/g, "");
+          const { data: env, error } = await admin.from("cobranca_envios").insert({ empresa_id: empresaId, titulo_id: t.id, etapa_dias: d, canal, destino: destino || null }).select().maybeSingle();
+          if (error || !env) continue; // já enviado nessa etapa/canal
+          try {
+            if (!destino) throw new Error(canal === "email" ? "Cliente sem e-mail." : "Cliente sem telefone.");
+            const cli = p.nome_fantasia || p.razao_social || "cliente";
+            const vars = { cliente: cli, empresa: emp?.nome_fantasia || emp?.razao_social || "", descricao: t.descricao ?? "", valor: BRL(t.valor), vencimento: DATA(t.vencimento), aviso: aviso(d), link: `${FN}?r=${env.token}&doc=fatura` };
+            if (canal === "whatsapp") await enviarWhatsApp(empresaId, destino.length <= 11 ? `55${destino}` : destino, preencher(regua.modelo_whatsapp || MODELO_WPP, vars));
+            else await enviarEmail(regua, seg, destino, preencher(regua.modelo_email_assunto || MODELO_ASSUNTO, vars), htmlEmail(emp ?? {}, t, cli, d, env.token, cor, regua));
+            log.push(`${canal} enviado: ${t.descricao}`);
+          } catch (err) {
+            await admin.from("cobranca_envios").update({ status: "falhou", erro: String((err as Error).message).slice(0, 500) }).eq("id", env.id);
+          }
+        }
+      }
+    } catch (err) {
+      log.push(`Erro em ${t.descricao}: ${(err as Error).message}`);
+    }
+  }
+  await admin.from("cobranca_regua").update({ ultima_execucao: hoje }).eq("empresa_id", empresaId);
+  return log;
+}
+
+async function empresaDoUsuario(req: Request) {
+  const jwt = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
+  const { data: u } = await admin.auth.getUser(jwt);
+  if (!u?.user) return null;
+  const { data } = await admin.from("usuarios").select("empresa_id").or(`id.eq.${u.user.id},email.eq.${u.user.email}`).limit(1).maybeSingle();
+  return data?.empresa_id as string | null;
+}
+
+function montarEmailCobrancaHtml(d: Any, oferta?: { mensagem: string; titulo: string; botao: string; validade: boolean }): string {
+  const cor = d.cor || "#2563eb";
+  const doc = fmtDoc(d.documento);
+  const benef = `${esc(d.empresaNome)}${doc ? ` — CNPJ/CPF ${esc(doc)}` : ""}`;
+  const contatos = [d.telefone && `WhatsApp/Telefone: ${esc(d.telefone)}`, d.emailContato && `E-mail: ${esc(d.emailContato)}`, d.site && `<a href="${esc(d.site)}" style="color:${cor}">${esc(d.site.replace(/^https?:\/\//, ""))}</a>`].filter(Boolean).join(" · ");
+  return `<!doctype html><html><body style="margin:0;background:#f4f4f5;font-family:Arial,sans-serif">
+<table width="100%" cellpadding="0" cellspacing="0"><tr><td align="center" style="padding:24px">
+<table width="560" cellpadding="0" cellspacing="0" style="background:#fff;border-radius:12px;overflow:hidden;max-width:100%;border-top:6px solid ${cor}">
+<tr><td style="padding:22px 24px 16px;border-bottom:1px solid #e4e4e7"><table width="100%" cellpadding="0" cellspacing="0"><tr>
+<td>${d.logo ? `<img src="${esc(d.logo)}" height="44" alt="${esc(d.empresaNome)}" style="display:block">` : `<span style="font-size:20px;font-weight:bold;color:${cor}">${esc(d.empresaNome)}</span>`}</td>
+<td align="right" style="font-size:11px;color:#71717a;line-height:1.4">${doc ? `CNPJ/CPF ${esc(doc)}<br>` : ""}${d.endereco ? esc(d.endereco) : ""}</td></tr></table></td></tr>
+<tr><td style="padding:24px;color:#18181b;font-size:15px;line-height:1.5">
+<p>Olá, ${esc(d.cliente)}!</p><p>${esc(oferta?.mensagem ?? aviso(d.dias)).replace(/\n/g, "<br>")}</p>
+<table width="100%" style="background:#f4f4f5;border-left:4px solid ${cor};border-radius:8px;padding:12px;margin:16px 0">
+<tr><td>${oferta ? `${esc(oferta.titulo)}<br>` : ""}${esc(d.descricao)}</td></tr><tr><td style="font-size:22px;font-weight:bold">${BRL(d.valor)}</td></tr><tr><td>${oferta ? "Validade" : "Vencimento"}: ${DATA(d.vencimento)}</td></tr></table>
+<p style="text-align:center"><a href="${esc(d.link)}" style="background:${cor};color:#fff;padding:12px 24px;border-radius:8px;text-decoration:none;font-weight:bold">${oferta?.botao ?? "Ver boleto, Pix e nota fiscal"}</a></p>
+${d.linhaDigitavel ? `<p style="font-size:12px;color:#52525b">Linha digitável:<br><b>${esc(d.linhaDigitavel)}</b></p>` : ""}
+<table width="100%" style="background:#fffbeb;border:1px solid #fde68a;border-radius:8px;padding:10px;margin:16px 0;font-size:12px;color:#78350f"><tr><td>
+${oferta ? `<b>Dica de segurança:</b> confira se esta Oferta foi enviada por <b>${benef}</b>. Em caso de dúvida, entre em contato pelos canais oficiais.` : `<b>Dica de segurança:</b> antes de confirmar o Pix ou o boleto, confira no seu banco se o beneficiário é <b>${benef}</b>. Se for diferente, não pague e fale com a gente.`}</td></tr></table>
+<p style="font-size:12px;color:#71717a">${oferta ? "Se já respondeu sobre esta Oferta, desconsidere esta mensagem." : "Se já realizou o pagamento, desconsidere esta mensagem."}</p>
+</td></tr>
+<tr><td style="background:#fafafa;border-top:1px solid #e4e4e7;padding:16px 24px;font-size:11px;color:#71717a;line-height:1.5">
+<b style="color:#3f3f46">${benef}</b>${d.endereco ? `<br>${esc(d.endereco)}` : ""}
+${contatos ? `<br>Dúvidas sobre esta ${oferta ? "Oferta" : "fatura"}? ${contatos}` : ""}
+<br>Você recebe este e-mail porque ${oferta ? "solicitou uma Oferta de" : "possui serviços ativos com"} ${esc(d.empresaNome)}. Seus dados são tratados conforme a LGPD.
+</td></tr></table></td></tr></table>${d.pixel ? `<img src="${esc(d.pixel)}" width="1" height="1" alt="">` : ""}</body></html>`;
+}
+
+
+
+// Oferta jobs are claimed atomically by a private database-issued token.
+async function processarOfertaJob(token: string) {
+  const { data: job, error } = await admin.rpc("oferta_job_assumir", { p_token: token });
+  if (error) throw new Error("Não foi possível assumir a tarefa de Oferta.");
+  if (!job) return;
+  const { oferta: o, cliente: p, empresa: emp, etapa: e, envio: env } = job;
+  try {
+    const { data: mailCfg, error: mailError } = await admin.from("cobranca_regua").select("*").eq("empresa_id",env.empresa_id).maybeSingle();
+    const { data: seg, error: segError } = await admin.from("cobranca_segredos").select("*").eq("empresa_id",env.empresa_id).maybeSingle();
+    if (mailError || segError) throw new Error("Configuração de envio indisponível.");
+    const nome = emp.nome_fantasia || emp.razao_social || emp.nome || "Empresa";
+    const base = mailCfg?.link_base || "https://pwa-engage.lovable.app";
+    if (!/^https:\/\//.test(base) || !o.token_publico) throw new Error("Link público da Oferta indisponível.");
+    const link = `${base.replace(/\/$/,"")}/proposta/${o.token_publico}`;
+    const vars = { cliente: p.nome_fantasia || p.razao_social || p.nome || "Cliente", empresa: nome, numero: String(o.numero ?? ""), descricao: String(o.descricao ?? ""), valor: BRL(o.total_liquido), validade: DATA(o.validade_orcamento), link };
+    let providerId: string | null = null;
+    if (env.canal === "email") {
+      if (!p.email || !mailCfg) throw new Error("Cliente sem e-mail ou remetente não configurado na régua de cobrança.");
+      const html = montarEmailCobrancaHtml({empresaNome:nome,logo:emp.logo || emp.logo_url,cor: /^#[0-9a-f]{6}$/i.test(emp.cor_primaria_claro || "") ? emp.cor_primaria_claro : "#2563eb",cliente:vars.cliente,dias:0,descricao:vars.descricao,valor:o.total_liquido,vencimento:o.validade_orcamento,link,documento:emp.cnpj_cpf,endereco:emp.endereco,telefone:emp.telefone1,emailContato:mailCfg.responder_para || mailCfg.remetente_email,site:emp.site_url}, {mensagem:preencher(e.mensagem,vars),titulo:`Oferta ${vars.numero}`,botao:"Ver Oferta",validade:true});
+      await enviarEmail(mailCfg,seg,p.email,preencher(e.assunto,vars),html);
+    } else {
+      const { data: insts, error: instError } = await admin.from("empresas_instancias").select("*").eq("empresa_id",env.empresa_id);
+      if (instError) throw new Error("Instância indisponível.");
+      const inst = insts?.find((i:Any)=>i.ativo!==false && i.status!==false && i.tipo!=="chat" && i.instance_id && i.token);
+      if (!inst) throw new Error("Nenhuma instância Z-API ativa.");
+      let fone = String(p.whatsapp || p.celular || p.telefone || p.telefone2 || "").replace(/\D/g,"");
+      if (fone.length===10 || fone.length===11) fone=`55${fone}`;
+      if (!/^[0-9]{8,15}$/.test(fone)) throw new Error("Cliente sem telefone válido.");
+      const h: Record<string,string> = {"Content-Type":"application/json"};
+      if (inst.client_token || inst.security_token) h["Client-Token"]=inst.client_token || inst.security_token;
+      const zbase = `https://api.z-api.io/instances/${encodeURIComponent(inst.instance_id)}/token/${encodeURIComponent(inst.token)}`;
+      const check = await fetch(`${zbase}/phone-exists/${fone}`,{headers:h,signal:AbortSignal.timeout(10000)});
+      if (!check.ok) throw new Error(`Consulta Z-API recusada (${check.status}).`);
+      const c = await check.json();
+      if (c.exists!==true) throw new Error(c.exists===false?"Telefone não possui WhatsApp.":"Não foi possível confirmar WhatsApp.");
+      const r = await fetch(`${zbase}/send-text`,{method:"POST",headers:h,body:JSON.stringify({phone:fone,message:preencher(e.whatsapp,vars)}),signal:AbortSignal.timeout(15000)});
+      if (!r.ok) throw new Error(`Envio Z-API recusado (${r.status}).`);
+      const result = await r.json();
+      providerId = result.messageId || result.zaapId || result.id || null;
+      if (!providerId) throw new Error("Z-API não confirmou a aceitação da mensagem.");
+    }
+    const { error: writeError } = await admin.from("oferta_envios").update({status:"aceito",enviado_em:new Date().toISOString(),provider_id:providerId}).eq("id",env.id);
+    if (writeError) throw new Error("Envio realizado sem confirmação de gravação; revise no provedor.");
+  } catch (err) {
+    // No automatic resend after entering this phase: network timeouts may conceal acceptance.
+    const { error: writeError } = await admin.from("oferta_envios").update({status:"incerto",erro:(err as Error).message.slice(0,500)}).eq("id",env.id);
+    if (writeError) throw new Error("Não foi possível registrar a falha de envio.");
+  }
+}
+
+Deno.serve(async (req) => {
+  if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
+  const url = new URL(req.url);
+  try {
+    if (req.method === "GET") {
+      const pix = url.searchParams.get("p");
+      if (pix) { await registrarLeitura(pix, "email", req).catch(() => null); return new Response(GIF, { headers: { "Content-Type": "image/gif", "Cache-Control": "no-store" } }); }
+      const r = url.searchParams.get("r");
+      if (r) {
+        const { data: e } = await admin.from("cobranca_envios").select("empresa_id").eq("token", r).maybeSingle();
+        const { data: reg } = e ? await admin.from("cobranca_regua").select("link_base").eq("empresa_id", e.empresa_id).maybeSingle() : { data: null };
+        return Response.redirect(`${(reg?.link_base ?? "https://pwa-engage.lovable.app").replace(/\/$/, "")}/cobranca/${r}`, 302);
+      }
+      return new Response("ok");
+    }
+
+    const body = await req.json().catch(() => ({}));
+    const acao = String(body.acao ?? "");
+    if (acao === "oferta_job") {
+      if (typeof body.token !== "string" || !/^[0-9a-f-]{36}$/i.test(body.token)) return json({erro:"Tarefa inválida"},401);
+      await processarOfertaJob(body.token);
+      return json({ok:true});
+    }
+
+    if (acao === "ver" || acao === "doc") {
+      const token = String(body.token ?? "");
+      if (!/^[0-9a-f-]{36}$/i.test(token)) return json({ erro: "Link inválido." }, 400);
+      const doc = acao === "ver" ? "fatura" : body.doc === "nota" ? "nota" : "boleto";
+      const e = await registrarLeitura(token, doc, req);
+      if (!e) return json({ erro: "Link inválido ou expirado." }, 404);
+      const { data: t } = await admin.from("financeiro_titulos").select("*").eq("id", e.titulo_id).maybeSingle();
+      if (!t) return json({ erro: "Cobrança não encontrada." }, 404);
+      if (acao === "doc") {
+        if (doc === "nota") return json({ url: t.nota_pdf_url ?? null });
+        if (t.cobranca_id_externo) {
+          const r = await fetch(`${URL_BASE}/functions/v1/banco-cobranca`, { method: "POST", headers: { "Content-Type": "application/json", "x-motor-interno": SERVICE, Authorization: `Bearer ${SERVICE}` }, body: JSON.stringify({ acao: "pdf", titulo_id: t.id }) });
+          const j = await r.json().catch(() => ({}));
+          if (j.pdf) return json({ pdf: j.pdf });
+        }
+        return json({ url: t.boleto_url ?? t.cobranca_pdf_url ?? null });
+      }
+      const { data: emp } = await admin.from("empresas").select("*").eq("id", e.empresa_id).maybeSingle();
+      return json({
+        empresa: { nome: emp?.nome_fantasia || emp?.razao_social || "", logo: emp?.logo ?? emp?.logo_url ?? null, cor: emp?.cor_primaria_claro ?? emp?.cor_hex ?? null },
+        titulo: { descricao: t.descricao, valor: t.valor, vencimento: t.vencimento, pago: !!t.pago_em, linha_digitavel: t.linha_digitavel, pix: t.pix_copia_cola, tem_boleto: !!(t.cobranca_id_externo || t.boleto_url || t.cobranca_pdf_url), tem_nota: !!t.nota_pdf_url, nota_numero: t.nota_numero },
+      });
+    }
+
+    if (acao === "cron") {
+      if (!Deno.env.get("COBRANCA_CRON_TOKEN") || req.headers.get("x-cron-token") !== Deno.env.get("COBRANCA_CRON_TOKEN")) return json({ erro: "não autorizado" }, 401);
+      const { hoje, hora, semana } = agoraSP();
+      const { data: reguas } = await admin.from("cobranca_regua").select("*").eq("ativo", true);
+      const res: Any = {};
+      for (const r of reguas ?? []) {
+        if (r.hora_disparo !== hora || !(r.dias_semana ?? []).includes(semana) || r.ultima_execucao === hoje) continue;
+        res[r.empresa_id] = await processarEmpresa(r, hoje);
+      }
+      return json({ ok: true, res });
+    }
+
+    const empresaId = await empresaDoUsuario(req);
+    if (!empresaId) return json({ erro: "Faça login novamente." }, 401);
+    const { data: regua } = await admin.from("cobranca_regua").select("*").eq("empresa_id", empresaId).maybeSingle();
+    if (!regua) return json({ erro: "Salve a configuração da régua primeiro." }, 400);
+
+    if (acao === "executar") return json({ ok: true, log: await processarEmpresa(regua, agoraSP().hoje) });
+    if (acao === "testar_email") {
+      const { data: seg } = await admin.from("cobranca_segredos").select("*").eq("empresa_id", empresaId).maybeSingle();
+      const { data: emp } = await admin.from("empresas").select("*").eq("id", empresaId).maybeSingle();
+      const cor = emp?.cor_primaria_claro ?? emp?.cor_hex ?? "#2563eb";
+      const venc = new Date(Date.now() + 5 * 86400000).toISOString().slice(0, 10);
+      const exemplo = { id: "teste", descricao: "Mensalidade — exemplo", valor: 299.9, vencimento: venc, linha_digitavel: "00190.00009 01234.567890 12345.678901 1 23450000029990" };
+      await enviarEmail(regua, seg, String(body.para ?? ""), "[TESTE] " + (emp?.nome_fantasia || emp?.razao_social || "Cobrança") + " — modelo de cobrança", htmlEmail(emp ?? {}, exemplo, "Cliente Exemplo", -5, "teste", cor, regua));
+      return json({ ok: true });
+    }
+    return json({ erro: "Ação desconhecida." }, 400);
+  } catch (err) {
+    return json({ erro: (err as Error).message }, 500);
+  }
+});

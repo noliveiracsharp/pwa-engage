@@ -1,0 +1,60 @@
+-- ConectCon HUB · Meus Dados para moradores (e qualquer usuário)
+-- Permite ao usuário logado ler e atualizar SOMENTE o próprio cadastro em public.usuarios,
+-- sem abrir a tabela inteira e sem permitir trocar perfil/empresa. Idempotente.
+
+create or replace function public.meu_usuario()
+returns jsonb
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select to_jsonb(u) from public.usuarios u
+  where u.id::text = auth.uid()::text
+     or lower(u.email) = lower(coalesce(auth.jwt() ->> 'email', '#'))
+  order by (u.id::text = auth.uid()::text) desc
+  limit 1;
+$$;
+
+create or replace function public.meu_usuario_salvar(p_dados jsonb)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_id text;
+begin
+  if auth.uid() is null then raise exception 'Não autenticado'; end if;
+  select u.id::text into v_id from public.usuarios u
+  where u.id::text = auth.uid()::text
+     or lower(u.email) = lower(coalesce(auth.jwt() ->> 'email', '#'))
+  order by (u.id::text = auth.uid()::text) desc limit 1;
+  if v_id is null then raise exception 'Cadastro não encontrado'; end if;
+
+  update public.usuarios set
+    nome  = coalesce(nullif(trim(p_dados ->> 'nome'), ''), nome),
+    foto  = case when p_dados ? 'foto' then nullif(p_dados ->> 'foto', '') else foto end,
+    cpf   = case when p_dados ? 'cpf' then nullif(p_dados ->> 'cpf', '') else cpf end,
+    cargo = case when p_dados ? 'cargo' then nullif(p_dados ->> 'cargo', '') else cargo end
+  where id::text = v_id;
+
+  if p_dados ? 'telefone' and exists (select 1 from information_schema.columns
+      where table_schema = 'public' and table_name = 'usuarios' and column_name = 'telefone') then
+    execute 'update public.usuarios set telefone = $1 where id::text = $2'
+      using nullif(p_dados ->> 'telefone', ''), v_id;
+  end if;
+  if p_dados ? 'telefone' and exists (select 1 from information_schema.columns
+      where table_schema = 'public' and table_name = 'usuarios' and column_name = 'celular') then
+    execute 'update public.usuarios set celular = $1 where id::text = $2'
+      using nullif(p_dados ->> 'telefone', ''), v_id;
+  end if;
+
+  return public.meu_usuario();
+end;
+$$;
+
+revoke all on function public.meu_usuario() from public, anon;
+revoke all on function public.meu_usuario_salvar(jsonb) from public, anon;
+grant execute on function public.meu_usuario() to authenticated;
+grant execute on function public.meu_usuario_salvar(jsonb) to authenticated;
