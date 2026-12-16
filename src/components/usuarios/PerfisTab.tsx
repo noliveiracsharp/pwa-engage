@@ -29,6 +29,7 @@ const fields: Field[] = [
     options: [{ value: "condominio", label: ROTULO_VERTICAL.condominio }, { value: "geral", label: ROTULO_VERTICAL.geral }],
   },
   { fields: ["status"], label: "Perfil ativo", type: "boolean" },
+  { fields: ["is_gestor"], label: "Perfil de gestão (vê as Ofertas de toda a equipe)", type: "boolean", full: true },
 ];
 
 const SCRIPT = "conectcon-perfis-por-empresa-padroes.sql";
@@ -96,6 +97,7 @@ export function PerfisTab() {
       key: "empresa_id", header: "Escopo", fields: ["empresa_id"],
       render: (r) => (r["empresa_id"] ? (condominio ? "Deste condomínio" : "Desta empresa") : "Modelo do sistema"),
     },
+    { key: "is_gestor", header: "Gestor", fields: ["is_gestor"], render: (r) => (r["is_gestor"] === true ? "Sim" : r["is_gestor"] === false ? "Não" : "—") },
     { key: "status", header: "Situação", fields: ["status"], render: (r) => (r["status"] === false ? "Inativo" : "Ativo") },
   ];
 
@@ -136,6 +138,8 @@ export function PerfisTab() {
       toast.error("Você não pode cadastrar um perfil acima do seu nível.");
       return;
     }
+    // Banco sem a coluna (script do perfil gestor ainda não rodado): não envia o campo, para não travar o cadastro.
+    if (!rows.some((r) => "is_gestor" in r)) delete values["is_gestor"];
     if (record) {
       save.mutate({ values: { ...values, ordem }, original: record }, { onSuccess: () => { setOpen(false); setRecord(null); } });
       return;
@@ -234,7 +238,7 @@ export function PerfisTab() {
         description={
           record && !podeAlterar(record)
             ? "Modelo do sistema: somente o perfil Master pode alterar."
-            : "Quanto menor o nível, maior a hierarquia."
+            : "Quanto menor o nível, maior a hierarquia. Sem a gestão ligada, o perfil vê só as Ofertas em que é o vendedor ou que criou."
         }
         fields={fields}
         record={record}

@@ -40,14 +40,33 @@ BEGIN
     ORDER BY t.pago_em, t.id;
 END $$;
 
--- Ofertas da empresa em contexto (lista do módulo Ofertas).
+-- Escopo por usuário (perfil gestor): o texto real vem de conectcon-perfil-gestor.sql.
+-- Enquanto ele não foi rodado, estes substitutos mantêm todos vendo as Ofertas da empresa.
+DO $$
+BEGIN
+  IF to_regprocedure('public.app_ve_tudo()') IS NULL THEN
+    EXECUTE 'CREATE FUNCTION public.app_ve_tudo() RETURNS boolean LANGUAGE sql STABLE AS ''SELECT true''';
+  END IF;
+  IF to_regprocedure('public.app_meu_usuario_id()') IS NULL THEN
+    EXECUTE 'CREATE FUNCTION public.app_meu_usuario_id() RETURNS uuid LANGUAGE sql STABLE AS ''SELECT auth.uid()''';
+  END IF;
+  IF to_regprocedure('public.app_oferta_minha(public.orcamentos,uuid)') IS NULL THEN
+    EXECUTE 'CREATE FUNCTION public.app_oferta_minha(o public.orcamentos, p_usuario uuid) RETURNS boolean LANGUAGE sql STABLE AS ''SELECT o.usuario_id = p_usuario''';
+  END IF;
+END $$;
+
+-- Ofertas da empresa em contexto (lista do módulo Ofertas). Mesmo texto de conectcon-perfil-gestor.sql.
 CREATE OR REPLACE FUNCTION public.fn_orcamentos_lista(p_empresa_id uuid DEFAULT NULL)
 RETURNS SETOF public.orcamentos
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public AS $$
 DECLARE v uuid := public.fin_rpc_empresa(p_empresa_id);
+        v_tudo boolean := public.app_ve_tudo();
+        v_eu uuid := public.app_meu_usuario_id();
 BEGIN
   IF v IS NULL THEN RETURN; END IF;
-  RETURN QUERY SELECT o.* FROM public.orcamentos o WHERE o.empresa_id = v ORDER BY o.id;
+  RETURN QUERY SELECT o.* FROM public.orcamentos o
+    WHERE o.empresa_id = v AND (v_tudo OR public.app_oferta_minha(o, v_eu))
+    ORDER BY o.id;
 END $$;
 
 -- Itens das Ofertas da empresa em contexto.
@@ -55,10 +74,13 @@ CREATE OR REPLACE FUNCTION public.fn_orcamentos_itens(p_empresa_id uuid DEFAULT 
 RETURNS SETOF public.orcamento_itens
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public AS $$
 DECLARE v uuid := public.fin_rpc_empresa(p_empresa_id);
+        v_tudo boolean := public.app_ve_tudo();
+        v_eu uuid := public.app_meu_usuario_id();
 BEGIN
   IF v IS NULL THEN RETURN; END IF;
   RETURN QUERY SELECT i.* FROM public.orcamento_itens i
-    WHERE i.orcamento_id IN (SELECT o.id FROM public.orcamentos o WHERE o.empresa_id = v)
+    WHERE i.orcamento_id IN (SELECT o.id FROM public.orcamentos o
+                              WHERE o.empresa_id = v AND (v_tudo OR public.app_oferta_minha(o, v_eu)))
     ORDER BY i.id;
 END $$;
 

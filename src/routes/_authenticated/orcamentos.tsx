@@ -48,6 +48,7 @@ import { ofertaTravada, situacaoAtivada } from "@/lib/oferta-ativacao";
 import { executarHandoff } from "@/lib/kanban-handoff";
 import { confirmar } from "@/components/layout/DialogoGlobal";
 import { ofertaLiberada } from "@/lib/aprovacao-ofertas";
+import { useMeuEscopo } from "@/lib/escopo-usuario";
 
 const avisoBloqueio = () => toast.warning(tx("Oferta aguardando aprovação do gestor. Abra a oferta para ver o andamento."));
 
@@ -101,6 +102,8 @@ function OrcamentosPage() {
   const secoes = useSecoes("/orcamentos", SECOES_OFERTA);
   const { empresaId, usuarioId } = useAudit();
   const { empresa } = useAuth();
+  // Perfil sem gestão: o banco já devolve só as Ofertas do usuário; a tela apenas esconde o filtro de vendedor.
+  const meuEscopo = useMeuEscopo();
   // Listas vêm de procedures no banco (SECURITY DEFINER), não de download da tabela inteira.
   const { data: todos = [], isLoading } = useFinanceiroRpc("fn_orcamentos_lista", {}, true, ["table", "orcamentos"]);
   const { data: todasLinhas = [], isPending: linhasLoading } = useFinanceiroRpc("fn_orcamentos_itens", {}, true, ["table", "orcamento_itens"]);
@@ -649,6 +652,7 @@ function OrcamentosPage() {
               onChange={(v) => setF({ ...f, situacao: v })}
               options={situacaoFiltro}
             />
+            {meuEscopo.gestor && (
             <FilterSelect
               label="Vendedor"
               value={f.vendedor}
@@ -663,6 +667,7 @@ function OrcamentosPage() {
                   .sort((a, b) => a.label.localeCompare(b.label, "pt-BR")),
               ]}
             />
+            )}
             <FilterSelect
               label={tx("Ano")}
               value={f.ano}
@@ -691,6 +696,7 @@ function OrcamentosPage() {
         unidades={unidadesEmpresa}
         marcas={marcasEmpresa}
         vendedorPadraoId={usuarioId !== undefined ? String(usuarioId) : undefined}
+        vendedorFixo={!meuEscopo.gestor}
         onPreview={
           record
             ? () => {

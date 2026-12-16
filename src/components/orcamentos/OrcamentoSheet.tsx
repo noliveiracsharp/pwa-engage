@@ -296,6 +296,8 @@ type Props = {
   unidades: Row[];
   marcas: Row[];
   vendedorPadraoId?: string | undefined;
+  /** Perfil sem gestão: a Oferta nova é sempre do próprio usuário e o vendedor não pode ser trocado. */
+  vendedorFixo?: boolean | undefined;
   /** Cliente pré-selecionado ao criar uma Oferta nova (ex.: a partir de um Lead no Kanban). */
   clientePadraoId?: string | undefined;
   /** Abre a pré-visualização/PDF do orçamento em edição. */
@@ -328,6 +330,7 @@ export function OrcamentoSheet({
   unidades,
   marcas,
   vendedorPadraoId,
+  vendedorFixo = false,
   clientePadraoId,
   onPreview,
   onSave,
@@ -990,7 +993,7 @@ export function OrcamentoSheet({
               <Select
                 value={h.usuario_id || NONE}
                 onValueChange={(v) => patchHeader({ usuario_id: v === NONE ? "" : v })}
-                disabled={Boolean(readOnly)}
+                disabled={Boolean(readOnly) || vendedorFixo}
               >
                 <SelectTrigger id="usuario_id">
                   <SelectValue placeholder={tx("Selecione")} />

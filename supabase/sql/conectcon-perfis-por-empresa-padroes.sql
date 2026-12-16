@@ -25,6 +25,8 @@ BEGIN;
 ALTER TABLE public.perfil ADD COLUMN IF NOT EXISTS empresa_id uuid REFERENCES public.empresas(id) ON DELETE CASCADE;
 ALTER TABLE public.perfil ADD COLUMN IF NOT EXISTS status boolean NOT NULL DEFAULT true;
 ALTER TABLE public.perfil ADD COLUMN IF NOT EXISTS vertical text NOT NULL DEFAULT 'geral';
+-- Perfil gestor (conectcon-perfil-gestor.sql): quem já existe continua vendo tudo.
+ALTER TABLE public.perfil ADD COLUMN IF NOT EXISTS is_gestor boolean NOT NULL DEFAULT true;
 CREATE INDEX IF NOT EXISTS perfil_empresa_idx ON public.perfil (empresa_id);
 
 -- ---------------------------------------------------------------------
@@ -128,9 +130,9 @@ BEGIN
      AND lower(btrim(descricao)) = lower(btrim(o.descricao))
    ORDER BY ordem LIMIT 1;
   IF v_id IS NOT NULL THEN RETURN v_id; END IF;
-  INSERT INTO public.perfil (descricao, ordem, status, vertical, empresa_id)
+  INSERT INTO public.perfil (descricao, ordem, status, vertical, empresa_id, is_gestor)
   VALUES (o.descricao, o.ordem, coalesce(o.status, true),
-          public._perfis_vertical(o.ordem::integer, o.vertical, o.descricao), p_empresa)
+          public._perfis_vertical(o.ordem::integer, o.vertical, o.descricao), p_empresa, coalesce(o.is_gestor, false))
   RETURNING id INTO v_id;
   PERFORM public._perfis_copiar_menu(p_origem, v_id);
   RETURN v_id;

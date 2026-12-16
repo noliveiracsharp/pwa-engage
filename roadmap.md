@@ -279,3 +279,9 @@
 - [x] Reunir Pix/boleto em Registrar pagamento, manter baixa manual explícita e leitura do PDF por controle nativo acessível.
 - [x] 42 testes passaram; PDF abre e lê, confirmação/cancelamento, Pix parcial, baixa manual e retomada protegida conferidos com banco simulado em 1280/390/320 px.
 - [ ] Conferir pagamento real após publicação — depende do usuário e da integração Inter instalada.
+
+## Perfil gestor nas Ofertas
+- [x] Chave de gestor no Perfil de Acesso; perfis atuais começam como gestor, novos nascem desligados.
+- [x] Trava no banco para lista, Kanban e relatórios; filtro e campo de vendedor adaptados na tela.
+- [ ] Rodar conectcon-perfil-gestor.sql no banco próprio e desligar a chave dos perfis de analista — depende do usuário.
+- [ ] Painel da Carteira de Clientes: fechar onde a tela fica e quais serviços viram coluna — depende do usuário.
