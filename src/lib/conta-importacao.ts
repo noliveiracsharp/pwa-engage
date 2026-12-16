@@ -17,10 +17,79 @@ const brl = (s: string) => Number(s.replace(/\./g, "").replace(",", "."));
 const iso = (d: Date) => d.toISOString().slice(0, 10);
 const br2iso = (s: string) => { const m = s.match(/(\d{2})\/(\d{2})\/(\d{4})/); return m ? `${m[3]}-${m[2]}-${m[1]}` : null; };
 
-/** Vencimento pelo fator do boleto. Desde 22/02/2025 o fator recomeçou em 1000. */
-export function vencimentoDoFator(fator: number): string | null {
+/** Vencimento pelo fator do boleto. Desde 22/02/2025 o fator recomeçou em 1000: entre o ciclo antigo e o novo, vale a data mais próxima de hoje. */
+export function vencimentoDoFator(fator: number, ref: Date = new Date()): string | null {
   if (!fator) return null;
-  return iso(new Date(Date.UTC(2025, 1, 22) + (fator - 1000) * 86400000));
+  const antigo = Date.UTC(1997, 9, 7) + fator * 86400000;
+  if (fator < 1000) return iso(new Date(antigo));
+  const novo = Date.UTC(2025, 1, 22) + (fator - 1000) * 86400000;
+  return iso(new Date(Math.abs(novo - ref.getTime()) <= Math.abs(antigo - ref.getTime()) ? novo : antigo));
+}
+
+// ---- Boleto digitado ou colado em Contas a Pagar: confere os dígitos antes de aceitar ----
+const mod10 = (d: string): number => {
+  let soma = 0, peso = 2;
+  for (let i = d.length - 1; i >= 0; i--) { const x = Number(d[i]) * peso; soma += x > 9 ? x - 9 : x; peso = peso === 2 ? 1 : 2; }
+  return (10 - (soma % 10)) % 10;
+};
+const somaMod11 = (d: string): number => {
+  let soma = 0, peso = 2;
+  for (let i = d.length - 1; i >= 0; i--) { soma += Number(d[i]) * peso; peso = peso === 9 ? 2 : peso + 1; }
+  return soma % 11;
+};
+/** Dígito geral do código de barras de boleto bancário. */
+const dvBoleto = (d43: string): number => { const dv = 11 - somaMod11(d43); return dv === 0 || dv >= 10 ? 1 : dv; };
+/** Dígito das contas de consumo e tributos: módulo 10 (identificador 6 ou 7) ou módulo 11 (8 ou 9). */
+const dvArrecadacao = (d: string, id: string): number => {
+  if (id === "6" || id === "7") return mod10(d);
+  const r = somaMod11(d); return r < 2 ? 0 : 11 - r;
+};
+
+export type BoletoLido = {
+  tipo: "boleto" | "arrecadacao";
+  /** Linha digitável só com dígitos: 47 (boleto) ou 48 (conta de consumo/tributo). */
+  linha: string;
+  codigoBarras: string;
+  valor: number | null;
+  vencimento: string | null;
+};
+export const ERRO_BOLETO = "Confira a linha digitável: ela está incompleta ou com algum dígito errado.";
+
+/** Lê a linha digitável (47 ou 48 dígitos) ou o código de barras (44) de um boleto e confere os dígitos verificadores.
+ *  Devolve null para texto vazio e { erro } quando o número não fecha. */
+export function lerBoleto(texto: string, ref: Date = new Date()): { boleto: BoletoLido } | { erro: string } | null {
+  const d = so(texto ?? "");
+  if (!d) return null;
+  const erro = { erro: ERRO_BOLETO };
+  if (d.length !== 44 && d.length !== 47 && d.length !== 48) return erro;
+  const arrecadacao = d[0] === "8" && d.length !== 47;
+  if (arrecadacao) {
+    const id = d[2] ?? "";
+    if (!"6789".includes(id)) return erro;
+    const barras = d.length === 44 ? d : [0, 12, 24, 36].map((i) => d.slice(i, i + 11)).join("");
+    const blocos = [0, 11, 22, 33].map((i) => barras.slice(i, i + 11));
+    const linha = blocos.map((b) => b + dvArrecadacao(b, id)).join("");
+    if (d.length === 48 && linha !== d) return erro;
+    if (Number(barras[3]) !== dvArrecadacao(barras.slice(0, 3) + barras.slice(4), id)) return erro;
+    const valor = id === "6" || id === "8" ? Number(barras.slice(4, 15)) / 100 : 0;
+    return { boleto: { tipo: "arrecadacao", linha, codigoBarras: barras, valor: valor || null, vencimento: null } };
+  }
+  if (d.length === 48) return erro;
+  const barras = d.length === 44 ? d : d.slice(0, 4) + d.slice(32, 47) + d.slice(4, 9) + d.slice(10, 20) + d.slice(21, 31);
+  const c1 = barras.slice(0, 4) + barras.slice(19, 24), c2 = barras.slice(24, 34), c3 = barras.slice(34, 44);
+  const linha = c1 + mod10(c1) + c2 + mod10(c2) + c3 + mod10(c3) + barras.slice(4, 19);
+  if (d.length === 47 && linha !== d) return erro;
+  if (Number(barras[4]) !== dvBoleto(barras.slice(0, 4) + barras.slice(5))) return erro;
+  const valor = Number(barras.slice(9, 19)) / 100;
+  return { boleto: { tipo: "boleto", linha, codigoBarras: barras, valor: valor || null, vencimento: vencimentoDoFator(Number(barras.slice(5, 9)), ref) } };
+}
+
+/** Linha digitável separada em blocos, como aparece no boleto. */
+export function formatarLinhaDigitavel(linha: unknown): string {
+  const d = so(String(linha ?? ""));
+  if (d.length === 47) return `${d.slice(0, 5)}.${d.slice(5, 10)} ${d.slice(10, 15)}.${d.slice(15, 21)} ${d.slice(21, 26)}.${d.slice(26, 32)} ${d[32]} ${d.slice(33)}`;
+  if (d.length === 48) return [0, 12, 24, 36].map((i) => d.slice(i, i + 12)).join(" ");
+  return d;
 }
 
 /** Decodifica linha digitável de boleto bancário (47) ou de arrecadação/consumo (48). */
@@ -39,8 +108,16 @@ export function lerLinhaDigitavel(linha: string): { tipo: "boleto" | "consumo"; 
   return null;
 }
 
-/** Procura uma linha digitável (com ou sem pontuação) dentro de um texto. */
+/** Procura uma linha digitável (com ou sem pontuação) dentro de um texto. Prefere o formato impresso no boleto e
+ *  o número que fecha nos dígitos verificadores, para não se confundir com CNPJ ou outros números vizinhos. */
 export function acharLinhaDigitavel(texto: string): string | null {
+  const impressos = [
+    ...(texto.match(/\d{5}\.?\d{5}\s+\d{5}\.?\d{6}\s+\d{5}\.?\d{6}\s+\d\s+\d{14}/g) ?? []),
+    ...(texto.match(/8\d{10}[-\s]?\d\s+(?:\d{11}[-\s]?\d\s+){2}\d{11}[-\s]?\d/g) ?? []),
+  ].map(so);
+  const valido = impressos.find((d) => { const r = lerBoleto(d); return !!r && "boleto" in r; });
+  if (valido) return valido;
+  if (impressos[0]) return impressos[0];
   const cand = texto.match(/[\d][\d.\s-]{44,70}\d/g) ?? [];
   for (const c of cand) {
     const d = so(c);

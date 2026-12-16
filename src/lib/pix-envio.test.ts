@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { desfechoEnvio, erroPixEnvio, pixEnvioVivo, podeLiberarPix, statusDoBanco, statusDoRetorno } from "./pix-envio";
+import { desfechoEnvio, erroPixEnvio, pixEnvioDe, pixEnvioVivo, podeLiberarPix, statusDoBanco, statusDoBoleto, statusDoRetorno, statusPagamentoBanco } from "./pix-envio";
 
 describe("Envio de Pix pelo banco", () => {
   it("só PAGO na consulta do banco conta como pago", () => {
@@ -38,7 +38,26 @@ describe("Envio de Pix pelo banco", () => {
   });
   it("orienta a instalar o script ou atualizar o motor", () => {
     expect(erroPixEnvio("Could not find the function public.fn_pix_envio_reservar in the schema cache")).toMatch(/conectcon-pix-envio\.sql/);
-    expect(erroPixEnvio("Título sem boleto emitido.")).toMatch(/versão 3/);
+    expect(erroPixEnvio("Título sem boleto emitido.")).toMatch(/versão 4/);
     expect(erroPixEnvio("Inter recusou o Pix: chave inválida")).toBe("Inter recusou o Pix: chave inválida");
+    expect(erroPixEnvio("Could not find the function public.fn_boleto_pagamento_reservar in the schema cache", "boleto")).toMatch(/boleto.*conectcon-pix-envio\.sql/);
+  });
+  it("boleto: só REALIZADO ou PAGO no banco conta como pago", () => {
+    for (const s of ["REALIZADO", "PAGO", "AGENDADO_REALIZADO"]) expect(statusDoBoleto(s)).toBe("pago");
+    expect(statusDoBoleto("AGUARDANDO_APROVACAO")).toBe("aguardando_aprovacao");
+    for (const s of ["AGENDADO", "PAGAMENTO_AGENDADO"]) expect(statusDoBoleto(s)).toBe("agendado");
+    for (const s of ["EMPROCESSAMENTO", "APROVADO", "APROVADO_AGUARDO_RETENTATIVA"]) expect(statusDoBoleto(s)).toBe("processando");
+  });
+  it("boleto: cancelamento, reprovação, erro e aprovação expirada liberam nova tentativa", () => {
+    for (const s of ["CANCELADO", "AGENDADO_CANCELADO", "REPROVADO", "ERRO", "ERRO_PAGAMENTO", "APROVACAO_EXPIRADA", "AGENDADO_NAO_REALIZADO"]) expect(statusDoBoleto(s)).toBe("falhou");
+  });
+  it("boleto: não compensado ou situação desconhecida fica sem confirmação, nunca pago nem liberado", () => {
+    for (const s of ["NAO_COMPENSADO", "", undefined, "OUTRO"]) expect(statusDoBoleto(s)).toBe("incerto");
+  });
+  it("o selo fala do meio usado e registros antigos, sem meio, são Pix", () => {
+    expect(statusPagamentoBanco("boleto", "aguardando_aprovacao").label).toBe("Boleto aguardando aprovação");
+    expect(statusPagamentoBanco("pix", "pago").label).toBe("Pix pago");
+    expect(pixEnvioDe({ id: "1", status: "pago" })?.meio).toBe("pix");
+    expect(pixEnvioDe({ id: "1", status: "agendado", meio: "boleto", linha_digitavel: "123" })).toMatchObject({ meio: "boleto", linha_digitavel: "123" });
   });
 });

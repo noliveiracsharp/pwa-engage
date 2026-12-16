@@ -258,6 +258,14 @@
 - [ ] Rodar conectcon-pix-envio.sql, publicar a função banco-cobranca v3 e habilitar o escopo de Pagamento Pix no Inter — depende do usuário.
 - [ ] Conferir um Pix real de valor baixo — depende do passo acima.
 
+## Boleto pelo banco em Contas a Pagar
+- [x] Linha digitável na conta a pagar: conferência dos dígitos, valor e vencimento do boleto e leitura do PDF.
+- [x] Pagamento de boleto pelo Inter com as mesmas travas do Pix (um pagamento em andamento por título); função banco-cobranca v4 e script atualizado; 37 testes e conferência no navegador com banco simulado.
+- [x] Inbox DDA sem a sincronização que o Inter recusa; orientação para importar o arquivo.
+- [ ] Rodar de novo conectcon-pix-envio.sql, publicar banco-cobranca v4 e habilitar pagamento de boletos no Inter — depende do usuário.
+- [ ] Conferir um boleto real de valor baixo — depende do passo acima.
+- [ ] Leitura de boleto por foto ou PDF escaneado — aguarda o usuário decidir.
+
 ## Códigos externos no editor
 - [x] Reunir os scripts SQL e códigos externos disponíveis em Files na pasta supabase, incluindo banco-cobranca-v3.ts.
 - [x] Preservar os arquivos existentes, arquivar versões conflitantes e documentar que os scripts históricos não devem ser executados em lote.

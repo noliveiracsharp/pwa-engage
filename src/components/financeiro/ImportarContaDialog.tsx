@@ -13,18 +13,8 @@ import { rowId, text } from "@/lib/crud";
 import { formatBRL, round2 } from "@/lib/orcamentos";
 import { erroFinanceiro } from "@/lib/financeiro-db";
 import { lerTextoConta, lerXmlNfe, type ContaLida } from "@/lib/conta-importacao";
+import { textoDoPdf } from "@/lib/pdf-texto";
 import type { Row } from "@/lib/row";
-
-async function textoDoPdf(f: File): Promise<string> {
-  const pdfjs = await (await import("@/lib/pdf-worker")).prepararPdfjs();
-  const doc = await pdfjs.getDocument({ data: await f.arrayBuffer() }).promise;
-  const out: string[] = [];
-  for (let i = 1; i <= Math.min(doc.numPages, 5); i++) {
-    const c = await (await doc.getPage(i)).getTextContent();
-    out.push(c.items.map((it) => ("str" in it ? it.str : "")).join(" "));
-  }
-  return out.join("\n");
-}
 
 const ORIGEM = { boleto: "Boleto", consumo: "Conta de consumo", nfe: "Nota fiscal (XML)", pdf: "Documento PDF" } as const;
 const nomeP = (p: Row) => text(p["nome_fantasia"] || p["razao_social"]) || "—";

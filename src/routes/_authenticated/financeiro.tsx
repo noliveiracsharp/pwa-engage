@@ -59,7 +59,9 @@ import { useFinanceiroRpc } from "@/lib/financeiro-rpc";
 import { dadosBancariosDe, temPix, type DadosBancarios } from "@/lib/dados-bancarios";
 import { PagarPara, copiarPixFornecedor } from "@/components/financeiro/PagarPara";
 import { PixEnvioDialog } from "@/components/financeiro/PixEnvioDialog";
-import { STATUS_PIX_ENVIO, pixEnvioDe, pixEnvioVivo, type PixEnvio } from "@/lib/pix-envio";
+import { pixEnvioDe, pixEnvioVivo, statusPagamentoBanco, type MeioPagamentoBanco, type PixEnvio } from "@/lib/pix-envio";
+import { BoletoCampo } from "@/components/financeiro/BoletoCampo";
+import { ERRO_BOLETO, formatarLinhaDigitavel, lerBoleto } from "@/lib/conta-importacao";
 
 /** Copia os itens (rateio) de um título para outros da mesma série, proporcional ao valor de cada um. */
 async function replicarItensTitulo(origemId: string, destinos: string[]) {
@@ -331,7 +333,7 @@ function Titulos({ tipo, perms }: { tipo: TipoTitulo; perms: Perms }) {
   }, [pixEnviosQ.data]);
   const { data: contasBancarias = [] } = useTableRows("financeiro_contas_bancarias");
   const contasPix = useMemo(() => (tipo === "pagar" ? contasBancarias.filter((c) => c["provedor_api"] && c["api_ativo"] === true && c["status"] !== false) : []), [tipo, contasBancarias]);
-  const [pagarPix, setPagarPix] = useState<Row | null>(null);
+  const [pagarPix, setPagarPix] = useState<{ t: Row; meio: MeioPagamentoBanco } | null>(null);
   const { data: cartoes = [] } = useTableRows("despesas_cartoes");
   const categorias = useCategoriasFinanceiro(tipo);
   const [catAberto, setCatAberto] = useState(false);
@@ -760,8 +762,8 @@ function Titulos({ tipo, perms }: { tipo: TipoTitulo; perms: Perms }) {
             const e = pixDoTitulo(t);
             if (!e || !(pixEnvioVivo(e.status) || (e.status === "falhou" && s !== "pago"))) return null;
             return (
-              <button type="button" className={cn("mt-1 block rounded px-2 py-0.5 text-left text-xs font-medium", STATUS_PIX_ENVIO[e.status].cls)}
-                title={e.erro || STATUS_PIX_ENVIO[e.status].ajuda} onClick={(ev) => { ev.stopPropagation(); setPagarPix(t); }}>{STATUS_PIX_ENVIO[e.status].label}</button>
+              <button type="button" className={cn("mt-1 block rounded px-2 py-0.5 text-left text-xs font-medium", statusPagamentoBanco(e.meio, e.status).cls)}
+                title={e.erro || statusPagamentoBanco(e.meio, e.status).ajuda} onClick={(ev) => { ev.stopPropagation(); setPagarPix({ t, meio: e.meio }); }}>{statusPagamentoBanco(e.meio, e.status).label}</button>
             );
           })()}
           {tipo === "receber" && <CobrancaSelo envios={ultimosEnvios.get(text(rowId(t)))} enviadaEm={text(t["cobranca_enviada_em"])} />}
@@ -794,8 +796,14 @@ function Titulos({ tipo, perms }: { tipo: TipoTitulo; perms: Perms }) {
         {tipo === "pagar" && temPix(bancarioDe(t["parceiro_id"])) && (
           <DropdownMenuItem onClick={() => { const d = bancarioDe(t["parceiro_id"]); if (d) copiarPixFornecedor(d, nomeParc(t["parceiro_id"])); }}><Copy className="h-4 w-4" /> Copiar Pix do fornecedor</DropdownMenuItem>
         )}
-        {tipo === "pagar" && perms.canUpdate && pixEnviosQ.isSuccess && (pixEnvioVivo(pixDoTitulo(t)?.status) || (aberto && contasPix.length > 0 && temPix(bancarioDe(t["parceiro_id"])))) && (
-          <DropdownMenuItem onClick={() => setPagarPix(t)}><Send className="h-4 w-4" /> {pixEnvioVivo(pixDoTitulo(t)?.status) ? "Acompanhar Pix enviado" : "Pagar com Pix pelo banco"}</DropdownMenuItem>
+        {tipo === "pagar" && perms.canUpdate && pixEnviosQ.isSuccess && pixEnvioVivo(pixDoTitulo(t)?.status) && (
+          <DropdownMenuItem onClick={() => setPagarPix({ t, meio: pixDoTitulo(t)?.meio ?? "pix" })}><Send className="h-4 w-4" /> {pixDoTitulo(t)?.meio === "boleto" ? "Acompanhar boleto enviado ao banco" : "Acompanhar Pix enviado"}</DropdownMenuItem>
+        )}
+        {tipo === "pagar" && perms.canUpdate && pixEnviosQ.isSuccess && !pixEnvioVivo(pixDoTitulo(t)?.status) && aberto && contasPix.length > 0 && temPix(bancarioDe(t["parceiro_id"])) && (
+          <DropdownMenuItem onClick={() => setPagarPix({ t, meio: "pix" })}><Send className="h-4 w-4" /> Pagar com Pix pelo banco</DropdownMenuItem>
+        )}
+        {tipo === "pagar" && perms.canUpdate && pixEnviosQ.isSuccess && !pixEnvioVivo(pixDoTitulo(t)?.status) && aberto && contasPix.length > 0 && text(t["linha_digitavel"]).replace(/\D/g, "").length >= 44 && (
+          <DropdownMenuItem onClick={() => setPagarPix({ t, meio: "boleto" })}><Receipt className="h-4 w-4" /> Pagar boleto pelo banco</DropdownMenuItem>
         )}
         {perms.canUpdate && aberto && s !== "agendado" && (
           <DropdownMenuItem onClick={() => abrirLote("agendar", [t])}><CalendarClock className="h-4 w-4" /> Agendar pagamento</DropdownMenuItem>
@@ -1202,7 +1210,7 @@ function Titulos({ tipo, perms }: { tipo: TipoTitulo; perms: Perms }) {
       {cobrar && <CobrancaDialog titulo={cobrar} parceiro={parceiroById.get(text(cobrar["parceiro_id"]))} onClose={() => setCobrar(null)} onSaved={invalidar} />}
       {baixar && <BaixaDialog tipo={tipo} titulo={baixar} onClose={() => setBaixar(null)} onSaved={invalidar} pixEmAndamento={tipo === "pagar" && pixEnvioVivo(pixDoTitulo(baixar)?.status)}
         pagarPara={tipo === "pagar" && baixar["parceiro_id"] && bancariosQ.isSuccess ? { nome: nomeParc(baixar["parceiro_id"]), dados: bancarioDe(baixar["parceiro_id"]) } : null} />}
-      {pagarPix && <PixEnvioDialog titulo={pagarPix} nome={nomeParc(pagarPix["parceiro_id"])} dados={bancarioDe(pagarPix["parceiro_id"])} contas={contasPix} envio={pixDoTitulo(pagarPix)}
+      {pagarPix && <PixEnvioDialog titulo={pagarPix.t} meio={pagarPix.meio} nome={nomeParc(pagarPix.t["parceiro_id"])} dados={bancarioDe(pagarPix.t["parceiro_id"])} contas={contasPix} envio={pixDoTitulo(pagarPix.t)}
         onClose={() => setPagarPix(null)} onChanged={() => { void qc.invalidateQueries({ queryKey: ["pix_envios"] }); void invalidar(); }} />}
     </div>
   );
@@ -1267,6 +1275,8 @@ function TituloSheet({ tipo, registro, modelo, presetCartao, parceiros, cartoes,
     codigo_referencia: text(src?.["codigo_referencia"]),
     conta_bancaria_id: text(src?.["conta_bancaria_id"]),
     forma_pagamento: text(src?.["forma_pagamento"]),
+    // Linha digitável é de um boleto só: não acompanha a duplicação do lançamento.
+    linha_digitavel: registro ? formatarLinhaDigitavel(registro["linha_digitavel"]) : "",
     nsu: registro ? text(registro["nsu"]) : "",
     nfe_numero: text(registro?.["nfe_numero"]), nfe_serie: text(registro?.["nfe_serie"]),
     nfe_valor: registro?.["nfe_valor"] != null ? moedaDeNumero(num(registro["nfe_valor"])) : "",
@@ -1570,6 +1580,7 @@ function TituloSheet({ tipo, registro, modelo, presetCartao, parceiros, cartoes,
     if (v.status === "pago") campos.push([tipo === "receber" ? "Data do recebimento" : "Data do pagamento", formatDate(v.pago_em)],
       [tipo === "receber" ? "Valor recebido" : "Valor pago", dinheiro(v.valor_pago)]);
     if (cartaoReg) campos.push(["Cartão", nomeCartao(cartaoReg)], ["Data da compra", formatDate(v.data_compra)]);
+    if (tipo === "pagar" && v.linha_digitavel.trim()) campos.push(["Linha digitável do boleto", v.linha_digitavel.trim()]);
     if (tipo === "receber") campos.push(["NSU / autorização do cartão", v.nsu], ["Não emitir nota fiscal", v.nao_emitir_nf ? "Sim" : "Não"],
       ["NF-e (produtos) nº", v.nfe_numero], ["Série NF-e", v.nfe_serie], ["Valor dos produtos", dinheiro(v.nfe_valor)],
       ["NFS-e (serviços) nº", v.nfse_numero], ["RPS", v.nfse_rps], ["Valor dos serviços", dinheiro(v.nfse_valor)]);
@@ -1606,6 +1617,11 @@ function TituloSheet({ tipo, registro, modelo, presetCartao, parceiros, cartoes,
       if (prob && !registro && !await confirmar({ title: `Lançar para ${papel} irregular?`, description: `Este ${papel} está com ${prob}. Deseja lançar mesmo assim?`, confirmText: "Lançar mesmo assim", destructive: true })) return; }
     if ((temSerie || serieOferta) && !alcance && !v.desvincular) { setEscopo("atual"); setConfirmarSerie(true); return; }
     if (registro && v.status === "pago" && !v.pago_em) return void toast.error("Informe a data do pagamento.");
+    // Linha digitável: só confere e grava quando a pessoa mexeu nela; a que já estava salva nunca trava a edição.
+    const boletoLido = lerBoleto(v.linha_digitavel);
+    const linhaNova = boletoLido && "boleto" in boletoLido ? boletoLido.boleto.linha : "";
+    const linhaMudou = tipo === "pagar" && !cartaoModo && v.linha_digitavel.replace(/\D/g, "") !== text(registro?.["linha_digitavel"]).replace(/\D/g, "");
+    if (linhaMudou && boletoLido && "erro" in boletoLido) return void toast.error(ERRO_BOLETO);
     setSalvando(true);
     const replicarPara: string[] = [];
     try {
@@ -1731,11 +1747,17 @@ function TituloSheet({ tipo, registro, modelo, presetCartao, parceiros, cartoes,
           descricao: p.descricao ?? (n > 1 ? `${base.descricao} (${p.n ?? i + 1}/${n})` : base.descricao),
           ...(p.categoria ? { categoria: p.categoria } : {}),
           vencimento: p.vencimento, valor: p.valor,
+          ...(linhaMudou && linhaNova && i === 0 ? { linha_digitavel: linhaNova } : {}),
           ...(v.ja_pago && !cartaoModo && i === 0 ? { status: "pago", pago_em: p.vencimento, valor_pago: p.valor } : {}),
           ...(p.anterior ? (statusAnt === "pago" ? { status: "pago", pago_em: p.vencimento, valor_pago: p.valor } : { status: "aberto" }) : {}),
         }));
         const { error } = await supabase.from("financeiro_titulos").insert(lote as never);
         if (error) throw error;
+      }
+      // O boleto é só deste lançamento: nunca é replicado para as outras parcelas da série.
+      if (registro && linhaMudou) {
+        const { error: el } = await supabase.from("financeiro_titulos").update({ linha_digitavel: linhaNova || null } as never).eq("id", text(rowId(registro)));
+        if (el) throw el;
       }
       if (registro && rateio?.temLinhas && rateio.pendente) await rateio.salvar();
       // Itens do lançamento valem também para as demais parcelas alcançadas pela edição.
@@ -1864,6 +1886,27 @@ function TituloSheet({ tipo, registro, modelo, presetCartao, parceiros, cartoes,
             <div className="sm:col-span-2">
               <PagarPara titulo="Crédito para" forma={v.forma_pagamento} dados={bancarioDe(v.parceiro_id)}
                 nome={(() => { const p = parceiros.find((x) => text(rowId(x)) === v.parceiro_id); return p ? text(p["nome_fantasia"] || p["razao_social"]) : ""; })()} />
+            </div>
+          )}
+          {tipo === "pagar" && !cartaoModo && !text(registro?.["cartao_id"]) && (
+            <div className="sm:col-span-2">
+              <BoletoCampo value={v.linha_digitavel} disabled={readOnly} valorConta={round2(num(v.valor))} vencimentoConta={v.vencimento}
+                onChange={(x) => setV((s) => {
+                  const r = lerBoleto(x);
+                  const b = r && "boleto" in r ? r.boleto : null;
+                  // Lançamento novo e ainda sem valor: o boleto já preenche valor, vencimento e forma. Nos demais, a pessoa decide pelo botão.
+                  const preencher = !!b && !registro && !num(s.valor);
+                  return { ...s, linha_digitavel: x,
+                    ...(preencher && b?.valor ? { valor: moedaDeNumero(b.valor) } : {}),
+                    ...(preencher && b?.vencimento ? { vencimento: b.vencimento } : {}),
+                    ...(b && !s.forma_pagamento ? { forma_pagamento: "Boleto" } : {}) };
+                })}
+                onUsar={(b) => setV((s) => ({ ...s, ...(b.valor ? { valor: moedaDeNumero(b.valor) } : {}), ...(b.vencimento ? { vencimento: b.vencimento } : {}) }))}
+                onPdf={(c) => setV((s) => {
+                  if (s.parceiro_id || !c.cnpj) return s;
+                  const p = parceiros.find((x) => x["is_fornecedor"] === true && text(x["documento"]).replace(/\D/g, "") === c.cnpj);
+                  return p ? { ...s, parceiro_id: text(rowId(p)) } : s;
+                })} />
             </div>
           )}
           {tipo === "receber" && (
@@ -2160,7 +2203,7 @@ function BaixaDialog({ tipo, titulo, onClose, onSaved, pagarPara, pixEmAndamento
       <DialogContent>
         <DialogHeader><DialogTitle>{tipo === "receber" ? "Registrar recebimento" : "Registrar pagamento"}</DialogTitle></DialogHeader>
         <p className="text-muted-foreground text-sm">{text(titulo["descricao"])} — {formatBRL(titulo["valor"])}</p>
-        {pixEmAndamento && <p className="bg-warning/15 text-warning rounded-md p-3 text-sm" role="alert">Há um Pix enviado pelo banco em andamento para esta conta. Registrar o pagamento agora pode pagar o fornecedor em dobro.</p>}
+        {pixEmAndamento && <p className="bg-warning/15 text-warning rounded-md p-3 text-sm" role="alert">Há um pagamento enviado pelo banco em andamento para esta conta (Pix ou boleto). Registrar o pagamento agora pode pagar o fornecedor em dobro.</p>}
         {pagarPara && <PagarPara nome={pagarPara.nome} dados={pagarPara.dados} forma={v.forma} />}
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="space-y-1"><Label>Data</Label><Input type="date" value={v.data} onChange={(e) => setV({ ...v, data: e.target.value })} /></div>

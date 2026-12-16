@@ -5,9 +5,12 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 const db = new PGlite();
 const id = (n: number) => `00000000-0000-0000-0000-${String(n).padStart(12, "0")}`;
 const login = (n: number | null) => db.query("SELECT set_config('test.uid',$1,false)", [n === null ? "" : id(n)]);
-type Envio = { id: string; status: string; valor: number; pix_chave: string; erro: string | null; codigo_solicitacao: string | null };
+type Envio = { id: string; status: string; valor: number; pix_chave: string | null; erro: string | null; codigo_solicitacao: string | null; meio: string; linha_digitavel: string | null };
+const LINHA = "03399201429399000037928300301026598850000066653";
 const reservar = async (titulo: number, conta: number, pedido: number) =>
   (await db.query<{ r: { assumido: boolean; envio: Envio } }>("SELECT fn_pix_envio_reservar($1,$2,$3) r", [id(titulo), id(conta), id(pedido)])).rows[0]!.r;
+const reservarBoleto = async (titulo: number, conta: number, pedido: number) =>
+  (await db.query<{ r: { assumido: boolean; envio: Envio; vencimento: string } }>("SELECT fn_boleto_pagamento_reservar($1,$2,$3) r", [id(titulo), id(conta), id(pedido)])).rows[0]!.r;
 const concluir = async (pedido: number, status: string, codigo: string | null = null, erro: string | null = null) =>
   (await db.query<{ r: Envio }>("SELECT fn_pix_envio_concluir($1,$2,$3,NULL,NULL,$4) r", [id(pedido), status, codigo, erro])).rows[0]!.r;
 const titulo = async (n: number) =>
@@ -24,7 +27,7 @@ CREATE TABLE usuarios(id uuid PRIMARY KEY, empresa_id uuid, altera boolean);
 CREATE TABLE parceiros(id uuid PRIMARY KEY, empresa_id uuid, razao_social text);
 CREATE TABLE financeiro_contas_bancarias(id uuid PRIMARY KEY, empresa_id uuid, provedor_api text, api_ativo boolean);
 CREATE TABLE financeiro_titulos(id uuid PRIMARY KEY, empresa_id uuid, parceiro_id uuid, tipo text, status text DEFAULT 'aberto', descricao text,
-  valor numeric, valor_pago numeric, pago_em date, forma_pagamento text, conta_bancaria_id uuid, agendado_para date);
+  valor numeric, valor_pago numeric, pago_em date, forma_pagamento text, conta_bancaria_id uuid, agendado_para date, vencimento date, linha_digitavel text);
 CREATE FUNCTION fin_rpc_empresa(p uuid) RETURNS uuid LANGUAGE sql STABLE AS $$
   SELECT u.empresa_id FROM usuarios u WHERE u.id = auth.uid() AND (p IS NULL OR p = u.empresa_id) $$;
 CREATE FUNCTION cond_financeiro_permissao(a text, p text) RETURNS boolean LANGUAGE sql STABLE AS $$
@@ -40,7 +43,11 @@ INSERT INTO financeiro_titulos(id,empresa_id,parceiro_id,tipo,status,descricao,v
  ('${id(904)}','${id(1)}','${id(11)}','pagar','pago','Pago',100,100),
  ('${id(905)}','${id(1)}','${id(11)}','pagar','aberto','Recusado',80,NULL),
  ('${id(906)}','${id(1)}','${id(11)}','pagar','aberto','Baixado por fora',60,NULL),
- ('${id(907)}','${id(1)}','${id(11)}','pagar','aberto','Sem resposta',40,NULL);
+ ('${id(907)}','${id(1)}','${id(11)}','pagar','aberto','Sem resposta',40,NULL),
+ ('${id(908)}','${id(1)}','${id(12)}','pagar','aberto','Boleto do fornecedor',666.53,NULL),
+ ('${id(909)}','${id(1)}','${id(12)}','pagar','aberto','Sem linha digitável',50,NULL),
+ ('${id(910)}','${id(1)}','${id(11)}','pagar','aberto','Boleto e Pix',70,NULL);
+UPDATE financeiro_titulos SET vencimento = '2026-12-20', linha_digitavel = '03399.20142 93990.000379 28300.301026 5 98850000066653' WHERE id IN ('${id(908)}','${id(910)}');
 `;
 
 describe("Envio de Pix no banco de dados", () => {
@@ -140,6 +147,38 @@ describe("Envio de Pix no banco de dados", () => {
     expect((await db.query("SELECT 1 FROM fn_pix_envios_titulos()")).rows.length).toBe(0);
   });
 
+  it("boleto: reserva com a linha digitável e o saldo gravados na conta, sem exigir Pix do fornecedor", async () => {
+    await login(101);
+    const r = await reservarBoleto(908, 50, 20);
+    expect(r).toMatchObject({ assumido: true, vencimento: "2026-12-20" });
+    expect(r.envio).toMatchObject({ meio: "boleto", status: "enviando", linha_digitavel: LINHA, pix_chave: null });
+    expect(Number(r.envio.valor)).toBe(666.53);
+    expect((await reservarBoleto(908, 50, 20)).assumido).toBe(false);
+    await expect(reservarBoleto(909, 50, 21)).rejects.toThrow(/linha digitável/);
+    await login(103);
+    await expect(reservarBoleto(909, 50, 21)).rejects.toThrow(/permissão/);
+  });
+
+  it("boleto e Pix nunca ficam em andamento juntos no mesmo título, e um pedido não troca de meio", async () => {
+    await login(101);
+    await reservarBoleto(910, 50, 22);
+    await expect(reservar(910, 50, 23)).rejects.toThrow(/em andamento/);
+    await expect(reservar(910, 50, 22)).rejects.toThrow(/Pedido inválido/);
+    await concluir(22, "falhou", null, "Inter recusou o boleto");
+    expect((await reservar(910, 50, 23)).envio.meio).toBe("pix");
+    await expect(reservarBoleto(910, 50, 24)).rejects.toThrow(/em andamento/);
+  });
+
+  it("boleto pago baixa a conta como Boleto; aguardando aprovação não baixa", async () => {
+    await concluir(20, "aguardando_aprovacao", "tx-20");
+    expect((await titulo(908)).status).toBe("aberto");
+    expect(await concluir(20, "pago")).toMatchObject({ status: "pago", meio: "boleto", codigo_solicitacao: "tx-20" });
+    expect(await titulo(908)).toMatchObject({ status: "pago", valor_pago: "666.53", forma_pagamento: "Boleto", conta_bancaria_id: id(50) });
+    await login(101);
+    const r = await db.query<{ meio: string; linha_digitavel: string }>("SELECT meio, linha_digitavel FROM fn_pix_envios_titulos() WHERE titulo_id = $1", [id(908)]);
+    expect(r.rows[0]).toEqual({ meio: "boleto", linha_digitavel: LINHA });
+  });
+
   it("a tabela não é lida diretamente e só o motor bancário grava a resposta do banco", async () => {
     const g = await db.query<{ n: number }>("SELECT count(*)::int n FROM information_schema.role_table_grants WHERE table_name='financeiro_pix_envios' AND grantee IN ('anon','authenticated')");
     expect(g.rows[0]?.n).toBe(0);
@@ -147,4 +186,31 @@ describe("Envio de Pix no banco de dados", () => {
       "SELECT has_function_privilege('authenticated','fn_pix_envio_concluir(uuid,text,text,text,text,text)','execute') a, has_function_privilege('service_role','fn_pix_envio_concluir(uuid,text,text,text,text,text)','execute') s");
     expect(f.rows[0]).toEqual({ a: false, s: true });
   });
+});
+
+describe("Atualização de quem já tinha só o envio de Pix", () => {
+  const antigo = new PGlite();
+  afterAll(() => antigo.close());
+  it("mantém os Pix já enviados e passa a aceitar boleto", async () => {
+    await antigo.exec(ESQUEMA);
+    await antigo.exec(await readFile(new URL("../../supabase/sql/conectcon-parceiros-bancario.sql", import.meta.url), "utf8"));
+    // Estado deixado pela versão anterior do script: tabela sem meio, chave obrigatória e lista com o retorno antigo.
+    await antigo.exec(`
+      CREATE TABLE financeiro_pix_envios (id uuid PRIMARY KEY, empresa_id uuid NOT NULL, titulo_id uuid NOT NULL, conta_bancaria_id uuid NOT NULL, parceiro_id uuid,
+        valor numeric(14,2) NOT NULL, pix_tipo text, pix_chave text NOT NULL, favorecido text, status text NOT NULL DEFAULT 'enviando', codigo_solicitacao text,
+        status_banco text, end_to_end text, erro text, criado_por uuid, criado_em timestamptz NOT NULL DEFAULT now(), atualizado_em timestamptz NOT NULL DEFAULT now());
+      INSERT INTO financeiro_pix_envios (id, empresa_id, titulo_id, conta_bancaria_id, valor, pix_tipo, pix_chave, status)
+        VALUES ('${id(1)}','${id(1)}','${id(900)}','${id(50)}',1000,'cpf','52998224725','aguardando_aprovacao');
+      CREATE FUNCTION fn_pix_envios_titulos(p_empresa_id uuid DEFAULT NULL) RETURNS TABLE (titulo_id uuid, id uuid, status text, valor numeric, erro text,
+        tem_protocolo boolean, conta_bancaria_id uuid, pix_tipo text, pix_chave text, favorecido text, criado_em timestamptz) LANGUAGE sql STABLE AS
+        $$ SELECT e.titulo_id, e.id, e.status, e.valor, e.erro, false, e.conta_bancaria_id, e.pix_tipo, e.pix_chave, e.favorecido, e.criado_em FROM financeiro_pix_envios e $$;`);
+    const sql = await readFile(new URL("../../supabase/sql/conectcon-pix-envio.sql", import.meta.url), "utf8");
+    await antigo.exec(sql);
+    await antigo.exec(sql);
+    await antigo.query("SELECT set_config('test.uid',$1,false)", [id(101)]);
+    const r = await antigo.query<{ titulo_id: string; meio: string; status: string }>("SELECT titulo_id, meio, status FROM fn_pix_envios_titulos()");
+    expect(r.rows).toEqual([{ titulo_id: id(900), meio: "pix", status: "aguardando_aprovacao" }]);
+    const b = await antigo.query<{ r: { envio: Envio } }>("SELECT fn_boleto_pagamento_reservar($1,$2,$3) r", [id(908), id(50), id(30)]);
+    expect(b.rows[0]?.r.envio).toMatchObject({ meio: "boleto", linha_digitavel: LINHA });
+  }, 30000);
 });

@@ -1,5 +1,7 @@
-/** Envio de Pix a fornecedores pelo banco integrado (Contas a Pagar). Regras puras, espelhadas na função
- *  "banco-cobranca" (versão 3) e em supabase/sql/conectcon-pix-envio.sql. */
+/** Pagamentos pelo banco integrado em Contas a Pagar: Pix na chave do fornecedor e boleto pela linha digitável.
+ *  Regras puras, espelhadas na função "banco-cobranca" (versão 4) e em supabase/sql/conectcon-pix-envio.sql. */
+export type MeioPagamentoBanco = "pix" | "boleto";
+export const meioPagamentoBanco = (m: unknown): MeioPagamentoBanco => (m === "boleto" ? "boleto" : "pix");
 export type StatusPixEnvio = "enviando" | "processando" | "aguardando_aprovacao" | "agendado" | "pago" | "falhou" | "incerto";
 
 export const STATUS_PIX_ENVIO: Record<StatusPixEnvio, { label: string; cls: string; ajuda: string }> = {
@@ -16,6 +18,33 @@ const VIVOS: StatusPixEnvio[] = ["enviando", "processando", "aguardando_aprovaca
 /** Em andamento: enquanto estiver assim, o título não aceita outro Pix. */
 export const pixEnvioVivo = (s: unknown): boolean => VIVOS.includes(s as StatusPixEnvio);
 export const statusPixEnvio = (s: unknown): StatusPixEnvio => (s && String(s) in STATUS_PIX_ENVIO ? (String(s) as StatusPixEnvio) : "incerto");
+
+/** Os mesmos estados para o boleto pago pelo banco, com os textos do boleto. */
+export const STATUS_BOLETO_PAGAMENTO: Record<StatusPixEnvio, { label: string; cls: string; ajuda: string }> = {
+  enviando: { ...STATUS_PIX_ENVIO.enviando, label: "Boleto sendo enviado" },
+  processando: { ...STATUS_PIX_ENVIO.processando, label: "Boleto em processamento", ajuda: "O banco aceitou o pedido e está concluindo o pagamento." },
+  aguardando_aprovacao: { ...STATUS_PIX_ENVIO.aguardando_aprovacao, label: "Boleto aguardando aprovação" },
+  agendado: { ...STATUS_PIX_ENVIO.agendado, label: "Boleto agendado no banco" },
+  pago: { ...STATUS_PIX_ENVIO.pago, label: "Boleto pago" },
+  falhou: { ...STATUS_PIX_ENVIO.falhou, label: "Boleto não pago" },
+  incerto: { ...STATUS_PIX_ENVIO.incerto, label: "Boleto sem confirmação", ajuda: "O banco não confirmou se o boleto foi pago. Confira o extrato antes de qualquer nova tentativa." },
+};
+/** Rótulo, cor e orientação da situação conforme o meio (Pix ou boleto). */
+export const statusPagamentoBanco = (meio: unknown, status: StatusPixEnvio) =>
+  (meioPagamentoBanco(meio) === "boleto" ? STATUS_BOLETO_PAGAMENTO : STATUS_PIX_ENVIO)[status];
+
+/** Situação do pagamento de boleto no banco (statusPagamento do Inter). Só "REALIZADO"/"PAGO" baixa a conta. */
+export function statusDoBoleto(status: unknown): StatusPixEnvio {
+  switch (String(status ?? "").toUpperCase()) {
+    case "REALIZADO": case "PAGO": case "AGENDADO_REALIZADO": return "pago";
+    case "AGUARDANDO_APROVACAO": return "aguardando_aprovacao";
+    case "AGENDADO": case "PAGAMENTO_AGENDADO": case "PAGAMENTO_COBRANCA_AGENDADO": return "agendado";
+    case "EMPROCESSAMENTO": case "APROVADO": case "APROVADO_NOVO_PAGAMENTO": case "APROVADO_AGUARDO_RETENTATIVA": return "processando";
+    case "CANCELADO": case "AGENDADO_CANCELADO": case "REPROVADO": case "ERRO": case "ERRO_PAGAMENTO":
+    case "APROVACAO_EXPIRADA": case "AGENDADO_NAO_REALIZADO": return "falhou";
+    default: return "incerto";
+  }
+}
 
 /** Resposta do banco ao incluir o Pix (tipoRetorno do Inter). Sem tipo reconhecido, fica sem confirmação. */
 export function statusDoRetorno(tipoRetorno: unknown): StatusPixEnvio {
@@ -55,15 +84,22 @@ export function podeLiberarPix(e: { status: unknown; tem_protocolo: unknown; cri
 }
 
 export const SCRIPT_PIX = "conectcon-pix-envio.sql";
+/** Versão da função "banco-cobranca" que paga boleto e trata Pix e boleto na mesma consulta. */
+export const VERSAO_MOTOR_BANCO = 4;
 /** Traduz o erro para quem está na tela. */
-export function erroPixEnvio(msg: string): string {
-  if (/fn_pix_envio|schema cache|does not exist|PGRST202/i.test(msg)) return `O envio de Pix ainda não foi instalado no banco de dados. Rode o script ${SCRIPT_PIX} no SQL Editor.`;
-  if (/T[ií]tulo sem boleto emitido|A[cç][aã]o desconhecida|conta que recebe/i.test(msg)) return "O motor bancário está desatualizado. Publique a versão 3 da função \"banco-cobranca\".";
-  return msg || "Não foi possível enviar o Pix.";
+export function erroPixEnvio(msg: string, meio: MeioPagamentoBanco = "pix"): string {
+  if (/fn_pix_envio|fn_boleto_pagamento|_pag_banco|schema cache|does not exist|PGRST202/i.test(msg)) {
+    return meio === "boleto"
+      ? `O pagamento de boleto pelo banco ainda não foi instalado no banco de dados. Rode o script ${SCRIPT_PIX} no SQL Editor.`
+      : `O envio de Pix ainda não foi instalado no banco de dados. Rode o script ${SCRIPT_PIX} no SQL Editor.`;
+  }
+  if (/T[ií]tulo sem boleto emitido|A[cç][aã]o desconhecida|conta que recebe|ainda n[aã]o (paga|consulta) boleto/i.test(msg)) return `O motor bancário está desatualizado. Publique a versão ${VERSAO_MOTOR_BANCO} da função "banco-cobranca".`;
+  return msg || (meio === "boleto" ? "Não foi possível pagar o boleto." : "Não foi possível enviar o Pix.");
 }
 
-/** Um Pix enviado, como o banco de dados devolve (lista por título ou resposta do motor bancário). */
+/** Um pagamento pelo banco (Pix ou boleto), como o banco de dados devolve (lista por título ou resposta do motor bancário). */
 export type PixEnvio = {
+  meio: MeioPagamentoBanco; linha_digitavel: string;
   id: string; status: StatusPixEnvio; valor: number; erro: string; tem_protocolo: boolean; criado_em: string;
   conta_bancaria_id: string; pix_tipo: string; pix_chave: string; favorecido: string;
 };
@@ -72,6 +108,7 @@ export function pixEnvioDe(v: unknown): PixEnvio | null {
   if (!o || !o["id"]) return null;
   const s = (k: string) => (o[k] == null ? "" : String(o[k]));
   return {
+    meio: meioPagamentoBanco(o["meio"]), linha_digitavel: s("linha_digitavel"),
     id: s("id"), status: statusPixEnvio(o["status"]), valor: Number(o["valor"] ?? 0) || 0, erro: s("erro"),
     tem_protocolo: Boolean(o["tem_protocolo"] ?? o["codigo_solicitacao"]), criado_em: s("criado_em"),
     conta_bancaria_id: s("conta_bancaria_id"), pix_tipo: s("pix_tipo"), pix_chave: s("pix_chave"), favorecido: s("favorecido"),

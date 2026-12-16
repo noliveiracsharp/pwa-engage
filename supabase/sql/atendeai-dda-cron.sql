@@ -1,3 +1,6 @@
+-- ATENÇÃO: o Banco Inter não oferece consulta de DDA pela integração (a chamada responde 405).
+-- Não agende esta rotina: o DDA entra pela importação do arquivo CNAB 240 no Inbox DDA.
+-- Se já estiver agendada, desligue com: select cron.unschedule('dda-inter-sincronizar');
 -- Atende.ai — Sincronização automática do DDA (Banco Inter) às 07:00 e 13:00 (horário de Brasília)
 -- Pré-requisitos: tabela financeiro_dda (atendeai-dda.sql) e função banco-cobranca v2 publicada.
 -- Troque SEU_PROJETO e SUA_SERVICE_ROLE_KEY antes de rodar (Settings → API).
