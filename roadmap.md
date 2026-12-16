@@ -1,5 +1,10 @@
 # Roadmap
 
+## Oferta — parcelas de fornecedores terceirizados
+- [x] Unificar espelhamento por serviço/fornecedor na prévia e geração financeira, preservando custo e datas.
+- [x] 34 testes passaram; entrada de 40%, ajustes manuais, fornecedores distintos e modos próprios conferidos. Controles reais isolados e confirmação verificados com dados simulados em 1920/1280/1024/820/768/390/320 px, sem transbordamento; compilação OK.
+- [ ] Conferir Oferta real após publicação — depende da sessão do usuário no banco próprio; títulos já lançados não serão alterados automaticamente.
+
 ## Manutenções — execução e diagnóstico de avisos
 - [x] Manter execução aberta com status salvo e preservar checklist.
 - [x] Resolver WhatsApp próprio/gestora vinculada, sem repetir envio incerto, e detalhar falhas.

@@ -10,7 +10,7 @@ import { TEMPERATURAS } from "@/lib/temperatura";
 import { MOTIVOS_PERDA, negocioPerdido } from "@/lib/crm";
 import { OrcamentoDespesas } from "@/components/orcamentos/OrcamentoDespesas";
 import { OrcamentoCompra } from "@/components/orcamentos/OrcamentoCompra";
-import { condicoesDoCronograma, cronogramaServicos, cronogramaTerceiro, condServicoVazia, servicoSeparado, sidsServicos, PROD_SID, ehBlocoProduto, terceirosAvulsos, type CondServico } from "@/lib/oferta-cronogramas";
+import { condicoesDoCronograma, cronogramaServicos, cronogramaFornecedor, condServicoVazia, servicoSeparado, sidsServicos, PROD_SID, ehBlocoProduto, terceirosAvulsos, type CondServico } from "@/lib/oferta-cronogramas";
 import { condicaoCompraFromValue, condicaoCompraPadrao, condicaoCompraToValue, cronogramaCompra, type CondicaoCompra } from "@/lib/orcamentos";
 import {
   despesasFromValue,
@@ -670,8 +670,10 @@ export function OrcamentoSheet({
     [totais.total_custo, custoTerceirosAvulsos, h.compra, parcelas, h.dt_orcamento],
   );
   const cronogramasTerceiros = useMemo(
-    () => terceiros.map((t) => ({ ...t, parcelas: cronogramaTerceiro(t.custo, h.compra.terceiros?.[t.fornecedor], t.inicio, parcelas[0]?.vencimento || h.dt_orcamento) })),
-    [terceiros, h.compra.terceiros, parcelas, h.dt_orcamento],
+    () => terceiros.map((t) => ({ ...t, parcelas: cronogramaFornecedor({ fornecedor: t.fornecedor,
+      linhas: linhasValidas.map((l, i) => ({ ...l, linha: l.key, custo: calcs[i]!.custo_total })),
+      condicao: h.compra, gerais: parcelas, servicos: parcelasServicos, dataPadrao: h.dt_orcamento }) })),
+    [terceiros, linhasValidas, calcs, h.compra, parcelas, parcelasServicos, h.dt_orcamento],
   );
   const acrescimoJuros = !ehAvista && h.tem_juros
     ? Math.max(0, somaParcelas(parcelas) - baseGeral)

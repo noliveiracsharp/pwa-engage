@@ -1,4 +1,4 @@
-import { servicoSeparado } from "@/lib/oferta-cronogramas";
+import { cronogramaFornecedor, servicoSeparado } from "@/lib/oferta-cronogramas";
 import { addMonthsISO, categoriaDespesaLabel, condicaoCompraFromValue, cronogramaCompra, despesasFromValue, num, parcelasFromValue, round2, type Parcela } from "@/lib/orcamentos";
 
 export type ModoLancamento = "unico" | "parcelado" | "recorrente";
@@ -155,7 +155,7 @@ export function titulosDaOferta(orc: Row, itens: Row[] = [], opcoes: OpcoesFinan
   const pagadorDe = (k: string) => (k === chaveCliente ? cliente : k);
   const atendido = (k: string) => (k !== chaveCliente && cliente ? { cliente_atendido_id: cliente } : {});
   let parcelas = parcelasFromValue(orc["parcelas"]);
-  if (!parcelas.length && num(orc["total_liquido"]) > 0)
+  if (!parcelas.length && !(Array.isArray(orc["parcelas_servicos"]) && orc["parcelas_servicos"].length) && num(orc["total_liquido"]) > 0)
     parcelas = [{ numero: 1, vencimento: iso(orc["data"] ?? orc["created_at"]) || hojeISO(), valor: num(orc["total_liquido"]) }];
   const total = parcelas.length;
   // Serviços avulsos com início próprio têm cronograma separado (parcelas_servicos).
@@ -266,8 +266,14 @@ export function titulosDaOferta(orc: Row, itens: Row[] = [], opcoes: OpcoesFinan
     const salvo = condicaoCompraFromValue(orc["compra_condicao"]).terceiros?.[f];
     const inicioServ = terceiros.filter((l) => String(l["fornecedor_id"]) === f && String(l["natureza"] ?? "") === "servico")
       .map((l) => iso(l["dt_inicio_faturamento"])).filter(Boolean).sort()[0];
-    const ps = parcelasManuais({ modo: "parcelado", valor: v, quantidade: cfg?.parcelas ?? (num(salvo?.parcelas) || 1),
-      primeira: cfg?.primeiro || salvo?.primeira || inicioServ || vencTerc });
+    const condicao = condicaoCompraFromValue(orc["compra_condicao"]);
+    const ps = cfg ? parcelasManuais({ modo: "parcelado", valor: v, quantidade: cfg.parcelas,
+      primeira: cfg.primeiro || salvo?.primeira || inicioServ || vencTerc }) : cronogramaFornecedor({ fornecedor: f,
+      linhas: itens.map((l) => ({ item_id: String(l["item_id"] ?? ""), natureza: String(l["natureza"] ?? ""),
+        execucao: String(l["execucao"] ?? ""), fornecedor_id: String(l["fornecedor_id"] ?? ""),
+        custo: custoLinha(l), dt_inicio_faturamento: iso(l["dt_inicio_faturamento"]) })), condicao, gerais: parcelas,
+      servicos: sepServ.map((p) => ({ numero: num(p["numero"]), vencimento: iso(p["vencimento"]), valor: num(p["valor"]), sid: String(p["sid"] ?? "") })),
+      dataPadrao: vencTerc });
     ps.forEach((p, i) => out.push({ tipo: "pagar", descricao: ps.length > 1 ? `Oferta ${numero} — Serviço terceirizado ${i + 1}/${ps.length}` : `Oferta ${numero} — Serviço terceirizado`,
       categoria: "Serviços de terceiros", vencimento: p.vencimento, valor: p.valor, parceiro_id: f, origem_tipo: "oferta", origem_id: id, parcela_n: ++seqN }));
   }

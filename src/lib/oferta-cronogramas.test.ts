@@ -1,7 +1,37 @@
 import { describe, expect, it } from "vitest";
-import { condServicoVazia, condicoesDoCronograma, cronogramaServicos, cronogramaTerceiro, servicoSeparado, terceirosAvulsos } from "./oferta-cronogramas";
+import { condServicoVazia, condicoesDoCronograma, cronogramaFornecedor, cronogramaServicos, cronogramaTerceiro, servicoSeparado, terceirosAvulsos } from "./oferta-cronogramas";
 
 describe("cronogramas da Oferta", () => {
+  const linha = { item_id: "p47", natureza: "servico", execucao: "terceiro", fornecedor_id: "f", custo: 15000, dt_inicio_faturamento: "2026-12-20" };
+  const cliente = cronogramaServicos([{ linha: "a", sid: "p47#1", descricao: "Instalação", pagador: "", valor: 26315.79,
+    inicio: "2026-12-20", parcelas: 4, cond: { ...condServicoVazia(), entrada: "40" } }]);
+  it("espelha entrada de 40% e três parcelas sobre o custo de R$ 15.000", () => {
+    const r = cronogramaFornecedor({ fornecedor: "f", linhas: [linha], condicao: { modo: "espelhar", parcelas: "1", primeira: "", obs: "", terceiros: { f: { parcelas: "1", primeira: "2026-01-01" } } },
+      gerais: [{ numero: 1, valor: 99999, vencimento: "2026-01-01" }], servicos: cliente, dataPadrao: "2026-12-01" });
+    expect(r.map((p) => [p.vencimento, p.valor])).toEqual([["2026-12-20", 6000], ["2027-01-20", 3000], ["2027-02-20", 3000], ["2027-03-20", 3000]]);
+  });
+  it("espelha ajustes manuais e não inclui o cronograma de outro fornecedor", () => {
+    const outro = { ...linha, item_id: "outro", fornecedor_id: "g", custo: 8000 };
+    const alterado = cliente.map((p) => ({ ...p, vencimento: p.numero === 4 ? "2027-04-02" : p.vencimento }));
+    const r = cronogramaFornecedor({ fornecedor: "f", linhas: [linha, outro], condicao: { modo: "espelhar", parcelas: "1", primeira: "", obs: "" },
+      gerais: [], servicos: [...alterado, { numero: 1, sid: "outro#1", valor: 9000, vencimento: "2028-01-01" }], dataPadrao: "2026-12-01" });
+    expect(r).toHaveLength(4);
+    expect(r[3]).toEqual({ numero: 4, valor: 3000, vencimento: "2027-04-02" });
+    expect(r.reduce((s, p) => s + p.valor, 0)).toBe(15000);
+  });
+  it("preserva custo e datas por serviço ao agrupar um mesmo fornecedor", () => {
+    const segundo = { ...linha, item_id: "segundo", custo: 1000 };
+    const r = cronogramaFornecedor({ fornecedor: "f", linhas: [linha, segundo], condicao: { modo: "espelhar", parcelas: "1", primeira: "", obs: "" },
+      gerais: [], servicos: [...cliente, { numero: 1, sid: "segundo#1", valor: 2000, vencimento: "2027-05-10" }], dataPadrao: "2026-12-01" });
+    expect(r.map((p) => p.valor)).toEqual([6000, 3000, 3000, 3000, 1000]);
+    expect(r[4]?.vencimento).toBe("2027-05-10");
+  });
+  it("à vista e personalizado mantêm as escolhas próprias do fornecedor", () => {
+    const base = { fornecedor: "f", linhas: [linha], gerais: [], servicos: cliente, dataPadrao: "2026-12-01" };
+    expect(cronogramaFornecedor({ ...base, condicao: { modo: "avista", parcelas: "4", primeira: "2026-12-22", obs: "" } })).toEqual([{ numero: 1, valor: 15000, vencimento: "2026-12-22" }]);
+    expect(cronogramaFornecedor({ ...base, condicao: { modo: "personalizado", parcelas: "4", primeira: "", obs: "", terceiros: { f: { parcelas: "2", primeira: "2027-01-10" } } } }).map((p) => [p.vencimento, p.valor]))
+      .toEqual([["2027-01-10", 7500], ["2027-02-10", 7500]]);
+  });
   it("serviço avulso com início de cobrança sai do parcelamento geral", () => {
     expect(servicoSeparado({ natureza: "servico", dt_inicio_faturamento: "2026-12-25" })).toBe(true);
     expect(servicoSeparado({ natureza: "servico", dt_inicio_faturamento: "" })).toBe(false);

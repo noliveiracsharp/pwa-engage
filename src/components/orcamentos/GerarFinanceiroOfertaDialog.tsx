@@ -6,8 +6,8 @@ import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { SearchSelect } from "@/components/data-table/SearchSelect";
 import { useTableRows, rowId } from "@/lib/crud";
-import { hojeISO, type OpcoesFinanceiroOferta } from "@/lib/financeiro";
-import { condicaoCompraFromValue, formatBRL, num, round2 } from "@/lib/orcamentos";
+import { hojeISO, titulosDaOferta, type OpcoesFinanceiroOferta } from "@/lib/financeiro";
+import { condicaoCompraFromValue, formatBRL, formatDate, num, round2 } from "@/lib/orcamentos";
 import type { Row } from "@/lib/row";
 
 type Props = {
@@ -33,6 +33,9 @@ export function GerarFinanceiroOfertaDialog({ open, onOpenChange, oferta, itens,
   const [dataCompra, setDataCompra] = useState(hojeISO());
   const [terc, setTerc] = useState<Record<string, { parcelas: string; primeiro: string }>>({});
   const [salvando, setSalvando] = useState(false);
+  const espelhar = condicaoCompraFromValue(oferta?.["compra_condicao"]).modo === "espelhar";
+  const previaTerceiros = useMemo(() => oferta ? titulosDaOferta(oferta, itens).filter((t) =>
+    t.tipo === "pagar" && t.categoria === "Serviços de terceiros" && !t.descricao.includes("mensal")) : [], [oferta, itens]);
 
   const temProduto = itens.some((i) => txt(i["natureza"]) === "produto");
   const temServico = itens.some((i) => !["produto", "recorrente"].includes(txt(i["natureza"])));
@@ -54,8 +57,12 @@ export function GerarFinanceiroOfertaDialog({ open, onOpenChange, oferta, itens,
     setSeparar(false); setModo("fornecedor"); setCartaoId(""); setParcCartao("1"); setDataCompra(hojeISO()); setSalvando(false);
     const salvo = condicaoCompraFromValue(oferta?.["compra_condicao"]).terceiros ?? {};
     const inicioDe = (f: string) => itens.filter((l) => txt(l["fornecedor_id"]) === f).map((l) => txt(l["dt_inicio_faturamento"]).slice(0, 10)).filter(Boolean).sort()[0];
-    setTerc(Object.fromEntries(fornecedores.map(([f]) => [f, { parcelas: salvo[f]?.parcelas || "1", primeiro: salvo[f]?.primeira || inicioDe(f) || hojeISO() }])));
-  }, [open, fornecedores, oferta, itens]);
+    setTerc(Object.fromEntries(fornecedores.map(([f]) => {
+      const ps = previaTerceiros.filter((t) => t.parceiro_id === f);
+      return [f, { parcelas: ps.length ? String(ps.length) : salvo[f]?.parcelas || "1",
+        primeiro: ps[0]?.vencimento || salvo[f]?.primeira || inicioDe(f) || hojeISO() }];
+    })));
+  }, [open, fornecedores, oferta, itens, previaTerceiros]);
 
   const confirmar = async () => {
     const c = cartoes.find((x) => txt(rowId(x)) === cartaoId);
@@ -68,7 +75,7 @@ export function GerarFinanceiroOfertaDialog({ open, onOpenChange, oferta, itens,
           ? { modo, cartaoId, parcelas: Math.max(1, Math.floor(num(parcCartao)) || 1), dataCompra,
               diaFechamento: num(c!["dia_fechamento"]) || 1, diaVencimento: num(c!["dia_vencimento"]) || 10 }
           : { modo },
-        terceiros: Object.fromEntries(Object.entries(terc).map(([f, v]) => [f, { parcelas: Math.max(1, Math.floor(num(v.parcelas)) || 1), primeiro: v.primeiro }])),
+        ...(!espelhar ? { terceiros: Object.fromEntries(Object.entries(terc).map(([f, v]) => [f, { parcelas: Math.max(1, Math.floor(num(v.parcelas)) || 1), primeiro: v.primeiro }])) } : {}),
       });
       onOpenChange(false);
     } finally { setSalvando(false); }
@@ -127,10 +134,14 @@ export function GerarFinanceiroOfertaDialog({ open, onOpenChange, oferta, itens,
             {fornecedores.map(([f, v]) => (
               <div key={f} className="grid grid-cols-1 items-end gap-2 rounded-md border p-2 sm:grid-cols-3">
                 <div><div className="text-sm font-medium">{nomeParc(f)}</div><div className="text-xs text-muted-foreground">{formatBRL(v)}</div></div>
-                <div><Label>Parcelas</Label><Input type="number" min={1} max={120} value={terc[f]?.parcelas ?? "1"}
+                {espelhar ? <div className="min-w-0 space-y-2 sm:col-span-2">
+                  <p className="text-xs text-muted-foreground">Acompanhar parcelas do cliente — mesmas datas e proporções.</p>
+                  <div className="flex flex-wrap gap-2">{previaTerceiros.filter((t) => t.parceiro_id === f).map((t) =>
+                    <span key={t.parcela_n} className="bg-muted rounded-md px-2 py-1 text-xs tabular-nums">{formatDate(t.vencimento)} · {formatBRL(t.valor)}</span>)}</div>
+                </div> : <><div><Label>Parcelas</Label><Input type="number" min={1} max={120} value={terc[f]?.parcelas ?? "1"}
                   onChange={(e) => setTerc({ ...terc, [f]: { primeiro: terc[f]?.primeiro ?? hojeISO(), parcelas: e.target.value } })} /></div>
                 <div><Label>1º vencimento</Label><Input type="date" value={terc[f]?.primeiro ?? hojeISO()}
-                  onChange={(e) => setTerc({ ...terc, [f]: { parcelas: terc[f]?.parcelas ?? "1", primeiro: e.target.value } })} /></div>
+                  onChange={(e) => setTerc({ ...terc, [f]: { parcelas: terc[f]?.parcelas ?? "1", primeiro: e.target.value } })} /></div></>}
               </div>
             ))}
           </section>

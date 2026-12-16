@@ -1,4 +1,4 @@
-import { calcEntrada, gerarParcelas, num, round2, toISODate, type Parcela } from "@/lib/orcamentos";
+import { calcEntrada, cronogramaCompra, gerarParcelas, num, round2, toISODate, type CondicaoCompra, type Parcela } from "@/lib/orcamentos";
 
 /** Serviço avulso com início de cobrança próprio: sai do parcelamento geral e ganha cronograma separado. */
 export const servicoSeparado = (l: { natureza?: unknown; dt_inicio_faturamento?: unknown }) =>
@@ -131,6 +131,36 @@ export function agruparServicos<T extends { linha: string }>(ps: T[]): Array<{ l
 }
 
 export type CondTerceiro = { parcelas: string; primeira: string };
+
+type LinhaFornecedor = { item_id: string; linha?: string; natureza: string; execucao: string; fornecedor_id: string; custo: number; dt_inicio_faturamento: string };
+
+/** Espelha somente os recebimentos dos itens deste fornecedor, rateando cada custo antes de agrupar por data. */
+export function cronogramaFornecedor(opts: {
+  fornecedor: string; linhas: LinhaFornecedor[]; condicao: CondicaoCompra;
+  gerais: Parcela[]; servicos: Array<Parcela & { sid?: string; linha?: string }>; dataPadrao: string;
+}): Parcela[] {
+  const linhas = opts.linhas.filter((l) => l.execucao === "terceiro" && l.fornecedor_id === opts.fornecedor && l.natureza !== "recorrente");
+  const custo = round2(linhas.reduce((s, l) => s + Math.max(0, num(l.custo)), 0));
+  const inicio = linhas.map((l) => toISODate(l.dt_inicio_faturamento)).filter(Boolean).sort()[0] || "";
+  const cfg = opts.condicao.terceiros?.[opts.fornecedor];
+  if (opts.condicao.modo !== "espelhar") return cronogramaTerceiro(custo,
+    { parcelas: opts.condicao.modo === "avista" ? "1" : cfg?.parcelas || opts.condicao.parcelas,
+      primeira: cfg?.primeira || opts.condicao.primeira }, inicio, opts.gerais[0]?.vencimento || opts.dataPadrao);
+  const separados = opts.linhas.filter(servicoSeparado);
+  const sids = sidsServicos(separados);
+  const porData = new Map<string, number>();
+  for (const l of linhas) {
+    const idx = separados.indexOf(l);
+    const sid = idx >= 0 ? sids[idx] : undefined;
+    const proprias = opts.servicos.filter((p) => (sid && p.sid === sid) || (l.linha && p.linha === l.linha));
+    const cliente = idx >= 0 ? proprias : opts.gerais;
+    for (const p of cronogramaCompra({ custo: l.custo, condicao: opts.condicao, parcelasCliente: cliente,
+      dataPadrao: toISODate(l.dt_inicio_faturamento) || opts.dataPadrao }))
+      porData.set(p.vencimento, round2((porData.get(p.vencimento) ?? 0) + p.valor));
+  }
+  return [...porData.entries()].sort(([a], [b]) => a.localeCompare(b))
+    .map(([vencimento, valor], i) => ({ numero: i + 1, vencimento, valor }));
+}
 
 /** Custo dos serviços avulsos terceirizados por fornecedor, com a data de início mais cedo dos serviços dele. */
 export function terceirosAvulsos(

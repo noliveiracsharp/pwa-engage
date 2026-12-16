@@ -39,7 +39,7 @@ export function OrcamentoCompra({ value, custo, cronograma, readOnly, terceiros 
       <div className="flex flex-wrap items-center gap-2">
         <Truck className="text-muted-foreground h-4 w-4" />
         <h3 className="text-sm font-semibold">Pagamento ao fornecedor</h3>
-        <span className="text-muted-foreground text-xs">(uso interno — custo {formatBRL(custo)})</span>
+        <span className="text-muted-foreground text-xs">(uso interno — custo {formatBRL(custo + terceiros.reduce((s, t) => s + t.custo, 0))})</span>
       </div>
 
       <ToggleGroup
@@ -106,23 +106,25 @@ export function OrcamentoCompra({ value, custo, cronograma, readOnly, terceiros 
             </span>
           ))}
         </div>
-      ) : (
+      ) : terceiros.length === 0 ? (
         <p className="text-muted-foreground text-xs">Sem custo de itens para programar.</p>
-      )}
+      ) : null}
 
       {terceiros.map((t) => {
         const cfg = value.terceiros?.[t.fornecedor];
         const idp = `terc-${t.fornecedor}`;
         return (
           <div key={t.fornecedor} className="bg-muted/30 space-y-3 rounded-md border p-3">
-            <div className="flex flex-wrap items-center gap-2">
-              <h4 className="text-sm font-semibold">{nome(t.fornecedor)}</h4>
+            <div className="min-w-0 space-y-1">
+              <h4 className="break-words text-sm font-semibold">{nome(t.fornecedor)}</h4>
               <span className="text-muted-foreground text-xs">serviço avulso terceirizado — custo {formatBRL(t.custo)}</span>
             </div>
-            <div className="grid gap-3 sm:grid-cols-2">
+            {value.modo === "espelhar" ? (
+              <p className="text-muted-foreground text-xs">Acompanha as datas e a proporção das parcelas do cliente para os serviços deste fornecedor.</p>
+            ) : <div className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-1">
                 <Label htmlFor={`${idp}-n`} className="text-sm">Parcelas</Label>
-                <Input id={`${idp}-n`} type="number" min={1} max={120} value={cfg?.parcelas ?? "1"} disabled={readOnly}
+                <Input id={`${idp}-n`} type="number" min={1} max={120} value={value.modo === "avista" ? "1" : cfg?.parcelas || value.parcelas} disabled={readOnly || value.modo === "avista"}
                   onChange={(e) => setTerc(t.fornecedor, { parcelas: e.target.value })} />
               </div>
               <div className="space-y-1">
@@ -133,7 +135,7 @@ export function OrcamentoCompra({ value, custo, cronograma, readOnly, terceiros 
                   {cfg?.primeira ? "Data definida nesta Oferta." : t.inicio ? `Sugerido pelo início da cobrança do serviço (${formatDate(t.inicio)}).` : "Sem início no serviço: segue a 1ª parcela do cliente."}
                 </p>
               </div>
-            </div>
+            </div>}
             <div className="flex flex-wrap gap-2">
               {t.parcelas.map((p) => (
                 <span key={p.numero} className="bg-muted rounded-md px-2 py-1 text-xs tabular-nums">
