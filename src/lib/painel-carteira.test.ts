@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  demandasPendentes, erroCarteira, estadoServico, FILTRO_VAZIO, filtrarCarteira, lerDemandas, lerPainel, planosDoCliente, resumoCarteira, SEM_CLASSIFICACAO, SEM_PLANO,
+  corPlano, demandasPendentes, erroCarteira, estadoServico, FILTRO_VAZIO, filtrarCarteira, lerDemandas, lerPainel, planosDoCliente, resumoCarteira, SEM_CLASSIFICACAO, SEM_PLANO, textoSobreCor,
 } from "./painel-carteira";
 
 const bruto = {
@@ -61,6 +61,21 @@ describe("Painel da Carteira — regras da tela", () => {
     ]);
     expect(d).toHaveLength(4);
     expect(demandasPendentes(d)).toBe(2);
+  });
+
+  it("cor do plano: aceita só código de cor, e só em plano; texto sempre legível", () => {
+    expect(corPlano("#7c3aed")).toBe("#7C3AED");
+    expect(corPlano("abc")).toBe("#AABBCC");
+    expect(corPlano("vermelho")).toBe("");
+    expect(corPlano("#12345")).toBe("");
+    const c = lerPainel({ colunas: [
+      { item_id: "p", papel: "plano", cor: "#2563eb" }, { item_id: "q", papel: "plano", cor: "url(x)" }, { item_id: "s", papel: "servico", cor: "#2563EB" },
+    ] }).colunas;
+    expect(c.map((k) => k.cor)).toEqual(["#2563EB", "", ""]);
+    expect(textoSobreCor("#7C3AED")).toBe("#FFFFFF");
+    expect(textoSobreCor("#475569")).toBe("#FFFFFF");
+    expect(textoSobreCor("#FDE047")).toBe("#111827");
+    expect(textoSobreCor("#FFFFFF")).toBe("#111827");
   });
 
   it("orienta a instalar o script quando o banco ainda não tem o painel", () => {

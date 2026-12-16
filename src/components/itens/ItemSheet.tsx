@@ -28,7 +28,8 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { FuncoesPlano } from "@/components/itens/FuncoesPlano";
 import { erroPlanoFuncoes, erroPlanoSite, mesmaSelecao, TIPO_RECORRENTE } from "@/lib/plano-funcoes";
-import { erroCarteira } from "@/lib/painel-carteira";
+import { corPlano, erroCarteira } from "@/lib/painel-carteira";
+import { CorPlano } from "@/components/itens/CorPlano";
 
 const NONE = "__none__";
 
@@ -180,7 +181,7 @@ export function ItemSheet({ open, onOpenChange, record, saving, readOnly, duplic
   useEffect(() => { if (open) setSite(siteSalvo ?? { exibir: false, resumo: "" }); }, [open, siteSalvo]);
 
   // Painel da Carteira: o Master escolhe se o serviço aparece e se é plano ou coluna S/N.
-  const [carteira, setCarteira] = useState<{ exibir: boolean; papel: "plano" | "servico" }>({ exibir: false, papel: "servico" });
+  const [carteira, setCarteira] = useState<{ exibir: boolean; papel: "plano" | "servico"; cor: string }>({ exibir: false, papel: "servico", cor: "" });
   const carteiraQuery = useQuery({
     queryKey: ["item-carteira", itemSalvoId],
     enabled: open && isMaster && Boolean(itemSalvoId),
@@ -189,11 +190,11 @@ export function ItemSheet({ open, onOpenChange, record, saving, readOnly, duplic
       const { data, error } = await supabase.rpc("fn_item_carteira" as never, { p_item: itemSalvoId } as never);
       if (error) throw error;
       const r = (data ?? {}) as Record<string, unknown>;
-      return { exibir: r["exibir"] === true, papel: r["papel"] === "plano" ? "plano" as const : "servico" as const };
+      return { exibir: r["exibir"] === true, papel: r["papel"] === "plano" ? "plano" as const : "servico" as const, cor: corPlano(r["cor"]) };
     },
   });
   const carteiraSalva = carteiraQuery.data;
-  useEffect(() => { if (open) setCarteira(carteiraSalva ?? { exibir: false, papel: "servico" }); }, [open, carteiraSalva]);
+  useEffect(() => { if (open) setCarteira(carteiraSalva ?? { exibir: false, papel: "servico", cor: "" }); }, [open, carteiraSalva]);
 
   const { data: unidades = [] } = useTableRows("unidade_medida");
   const { data: centros = [] } = useTableRows("centro_custo");
@@ -338,9 +339,13 @@ export function ItemSheet({ open, onOpenChange, record, saving, readOnly, duplic
         queryClient.invalidateQueries({ queryKey: ["site-planos"] }),
       ]);
     }
-    if (ehPlano && itemSalvoId && carteiraSalva && (carteira.exibir !== carteiraSalva.exibir || (carteira.exibir && carteira.papel !== carteiraSalva.papel))) {
+    // A cor só vai ao banco quando muda, para o cadastro continuar salvando antes de o script da cor ser aplicado.
+    const corMudou = carteira.exibir && carteira.papel === "plano" && Boolean(carteiraSalva) && carteira.cor !== carteiraSalva?.cor;
+    if (ehPlano && itemSalvoId && carteiraSalva && (carteira.exibir !== carteiraSalva.exibir || (carteira.exibir && carteira.papel !== carteiraSalva.papel) || corMudou)) {
       setSalvandoPlano(true);
-      const { error } = await supabase.rpc("fn_item_carteira_salvar" as never, { p_item: itemSalvoId, p_exibir: carteira.exibir, p_papel: carteira.papel } as never);
+      const { error } = await supabase.rpc("fn_item_carteira_salvar" as never, {
+        p_item: itemSalvoId, p_exibir: carteira.exibir, p_papel: carteira.papel, ...(corMudou ? { p_cor: carteira.cor } : {}),
+      } as never);
       setSalvandoPlano(false);
       if (error) { toast.error(erroCarteira(error)); setAba("plano"); return; }
       await Promise.all([
@@ -743,6 +748,10 @@ export function ItemSheet({ open, onOpenChange, record, saving, readOnly, duplic
                             </SelectContent>
                           </Select>
                         </div>
+                      )}
+                      {carteira.exibir && carteira.papel === "plano" && (
+                        <CorPlano value={carteira.cor} nome={v.descricao} disabled={Boolean(readOnly)}
+                          onChange={(cor) => setCarteira((x) => ({ ...x, cor }))} />
                       )}
                     </>
                   )}

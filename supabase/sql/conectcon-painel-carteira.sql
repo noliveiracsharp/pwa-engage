@@ -2,7 +2,8 @@
 -- Rode inteiro no SQL Editor. Pode rodar mais de uma vez. Não altera nem apaga cadastros, Ofertas ou títulos.
 --
 -- O que faz:
---   * itens_carteira: quais serviços recorrentes aparecem no painel (como plano ou como coluna S/N); só o Master marca;
+--   * itens_carteira: quais serviços recorrentes aparecem no painel (como plano ou como coluna S/N) e a cor
+--     de cada plano; só o Master marca;
 --   * fn_carteira_painel: clientes da carteira de quem está logado, com os serviços contratados
 --     (Oferta ganha e não rescindida), contatos e data do último laudo;
 --   * carteira_demandas: pedido de Oferta feito ao clicar num serviço desligado. O revendedor só pede;
@@ -20,6 +21,8 @@ CREATE TABLE IF NOT EXISTS public.itens_carteira (
   created_at timestamptz NOT NULL DEFAULT now(),
   criado_por uuid
 );
+-- Cor do plano no painel (#RRGGBB); vazia = cor padrão da tela.
+ALTER TABLE public.itens_carteira ADD COLUMN IF NOT EXISTS cor text;
 ALTER TABLE public.itens_carteira ENABLE ROW LEVEL SECURITY;
 REVOKE ALL ON public.itens_carteira FROM PUBLIC, anon, authenticated;
 GRANT ALL ON public.itens_carteira TO service_role;
@@ -205,6 +208,7 @@ BEGIN
   v_sou := u.empresa_id = ANY (v_forn);
 
   SELECT coalesce(jsonb_agg(jsonb_build_object('item_id', i.id, 'nome', i.descricao, 'papel', c.papel,
+                                               'cor', CASE WHEN c.papel = 'plano' THEN c.cor END,
                                                'descricao', public._carteira_texto(to_jsonb(i) ->> 'especificacao'))
                             ORDER BY (c.papel = 'plano') DESC, i.descricao), '[]'::jsonb)
     INTO v_cols
@@ -338,25 +342,28 @@ END $$;
 CREATE OR REPLACE FUNCTION public.fn_item_carteira(p_item uuid)
 RETURNS jsonb
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public AS $$
-DECLARE u record; v_emp uuid; v_papel text;
+DECLARE u record; v_emp uuid; v_papel text; v_cor text;
 BEGIN
   SELECT * INTO u FROM public._carteira_usuario();
   IF u.usuario_id IS NULL THEN
     RAISE EXCEPTION 'Entre no sistema para consultar o Painel da Carteira.' USING ERRCODE = '42501';
   END IF;
   SELECT i.empresa_id INTO v_emp FROM public.itens i WHERE i.id = p_item;
-  IF NOT FOUND THEN RETURN jsonb_build_object('exibir', false, 'papel', 'servico'); END IF;
+  IF NOT FOUND THEN RETURN jsonb_build_object('exibir', false, 'papel', 'servico', 'cor', NULL); END IF;
   IF NOT (u.master OR v_emp IS NOT DISTINCT FROM u.empresa_id) THEN
     RAISE EXCEPTION 'Este serviço pertence a outra empresa.' USING ERRCODE = '42501';
   END IF;
-  SELECT c.papel INTO v_papel FROM public.itens_carteira c WHERE c.item_id = p_item;
-  RETURN jsonb_build_object('exibir', v_papel IS NOT NULL, 'papel', coalesce(v_papel, 'servico'));
+  SELECT c.papel, c.cor INTO v_papel, v_cor FROM public.itens_carteira c WHERE c.item_id = p_item;
+  RETURN jsonb_build_object('exibir', v_papel IS NOT NULL, 'papel', coalesce(v_papel, 'servico'),
+                            'cor', CASE WHEN v_papel = 'plano' THEN v_cor END);
 END $$;
 
-CREATE OR REPLACE FUNCTION public.fn_item_carteira_salvar(p_item uuid, p_exibir boolean, p_papel text DEFAULT 'servico')
+-- p_cor: NULL mantém a cor já salva; '' volta à cor padrão; '#RRGGBB' define a cor do plano. Coluna de serviço não tem cor.
+DROP FUNCTION IF EXISTS public.fn_item_carteira_salvar(uuid, boolean, text);
+CREATE OR REPLACE FUNCTION public.fn_item_carteira_salvar(p_item uuid, p_exibir boolean, p_papel text DEFAULT 'servico', p_cor text DEFAULT NULL)
 RETURNS boolean
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
-DECLARE u record; v_tipo text;
+DECLARE u record; v_tipo text; v_papel text := coalesce(p_papel, 'servico'); v_cor text := upper(btrim(p_cor));
 BEGIN
   SELECT * INTO u FROM public._carteira_usuario();
   IF NOT coalesce(u.master, false) THEN
@@ -376,8 +383,16 @@ BEGIN
   IF coalesce(p_papel, 'servico') NOT IN ('plano', 'servico') THEN
     RAISE EXCEPTION 'Escolha se o serviço aparece como plano ou como coluna.' USING ERRCODE = '22023';
   END IF;
-  INSERT INTO public.itens_carteira (item_id, papel, criado_por) VALUES (p_item, coalesce(p_papel, 'servico'), u.usuario_id)
-  ON CONFLICT (item_id) DO UPDATE SET papel = excluded.papel;
+  IF v_papel = 'plano' AND v_cor <> '' AND v_cor !~ '^#[0-9A-F]{6}$' THEN
+    RAISE EXCEPTION 'Cor inválida. Use o formato #RRGGBB, por exemplo #7C3AED.' USING ERRCODE = '22023';
+  END IF;
+  INSERT INTO public.itens_carteira (item_id, papel, cor, criado_por)
+  VALUES (p_item, v_papel, CASE WHEN v_papel = 'plano' THEN nullif(v_cor, '') END, u.usuario_id)
+  ON CONFLICT (item_id) DO UPDATE
+    SET papel = excluded.papel,
+        cor = CASE WHEN excluded.papel <> 'plano' THEN NULL
+                   WHEN v_cor IS NULL THEN public.itens_carteira.cor
+                   ELSE nullif(v_cor, '') END;
   RETURN true;
 END $$;
 
@@ -390,7 +405,7 @@ DO $$ DECLARE f text; BEGIN
   END LOOP;
   FOREACH f IN ARRAY ARRAY[
     'fn_carteira_painel()', 'fn_carteira_demanda_criar(uuid, uuid, text)', 'fn_carteira_demandas()',
-    'fn_carteira_demanda_descartar(uuid, text)', 'fn_item_carteira(uuid)', 'fn_item_carteira_salvar(uuid, boolean, text)'] LOOP
+    'fn_carteira_demanda_descartar(uuid, text)', 'fn_item_carteira(uuid)', 'fn_item_carteira_salvar(uuid, boolean, text, text)'] LOOP
     EXECUTE format('REVOKE ALL ON FUNCTION public.%s FROM PUBLIC, anon', f);
     EXECUTE format('GRANT EXECUTE ON FUNCTION public.%s TO authenticated', f);
   END LOOP;

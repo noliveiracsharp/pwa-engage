@@ -15,7 +15,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
 import {
   demandasPendentes, erroCarteira, estadoServico, FILTRO_VAZIO, filtrarCarteira, lerDemandas, lerPainel, nomeCliente, planosDoCliente,
-  resumoCarteira, ROTULO_SITUACAO, SEM_CLASSIFICACAO, SEM_PLANO, type ClienteCarteira, type ColunaCarteira, type Contato, type DemandaCarteira, type SituacaoDemanda,
+  resumoCarteira, ROTULO_SITUACAO, SEM_CLASSIFICACAO, SEM_PLANO, textoSobreCor, type ClienteCarteira, type ColunaCarteira, type Contato, type DemandaCarteira, type SituacaoDemanda,
 } from "@/lib/painel-carteira";
 
 const dataBR = (iso: string) => (iso ? new Date(`${iso.slice(0, 10)}T12:00:00`).toLocaleDateString("pt-BR") : "—");
@@ -104,13 +104,13 @@ function BotaoServico({ estado, rotulo, onClick, ocupado }: { estado: ReturnType
       aria-label={`${rotulo}: ${texto}`}
       title={`${rotulo}: ${texto}`}
       className={cn(
-        "inline-flex size-8 select-none items-center justify-center rounded-full border text-xs font-bold transition-colors focus-visible:outline-hidden focus-visible:ring-3 focus-visible:ring-ring disabled:opacity-50",
+        "inline-flex size-8 select-none items-center justify-center rounded-md border text-xs font-bold transition-opacity hover:opacity-85 focus-visible:outline-hidden focus-visible:ring-3 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:opacity-50",
         estado === "ativo" && "border-success bg-success text-success-foreground",
-        estado === "pendente" && "border-warning bg-warning/15 text-warning-foreground",
-        estado === "desligado" && "border-border bg-background text-muted-foreground hover:border-primary hover:text-primary",
+        estado === "pendente" && "border-warning bg-warning text-warning-foreground",
+        estado === "desligado" && "border-destructive bg-destructive text-destructive-foreground",
       )}
     >
-      {estado === "ativo" ? <Check className="size-4" /> : estado === "pendente" ? <Clock className="size-4" /> : "N"}
+      {estado === "ativo" ? <Check className="size-4" /> : estado === "pendente" ? <Clock className="size-4" /> : <X className="size-4" />}
     </button>
   );
 }
@@ -400,12 +400,18 @@ function Kpi({ titulo, valor, detalhe, destaque }: { titulo: string; valor: stri
   );
 }
 
+/** Bolinha com a cor escolhida para o plano; some dentro do seletor já pintado com a mesma cor. */
+function PontoCor({ cor }: { cor: string }) {
+  return cor ? <span aria-hidden className="mr-1.5 inline-block size-2.5 shrink-0 rounded-full align-middle" style={{ backgroundColor: cor }} /> : null;
+}
+
 /** Plano ativo numa lista: vem o que está contratado; escolher outro pede a Oferta (o plano só muda quando ela é ganha). */
 function CelulaPlano({ c, planos, colunas, ocupado, onClick }: {
   c: ClienteCarteira; planos: ColunaCarteira[]; colunas: ColunaCarteira[]; ocupado: string; onClick: (c: ClienteCarteira, k: ColunaCarteira) => Promise<void>;
 }) {
   const tem = planosDoCliente(c, colunas);
   const atual = tem[0]?.itemId ?? "";
+  const cor = tem[0]?.cor ?? "";
   const pedidos = planos.filter((k) => estadoServico(c, k.itemId) === "pendente");
   return (
     <div className="min-w-0 space-y-1">
@@ -413,14 +419,19 @@ function CelulaPlano({ c, planos, colunas, ocupado, onClick }: {
         const k = planos.find((x) => x.itemId === v);
         if (k && v !== atual) void onClick(c, k);
       }}>
-        <SelectTrigger aria-label={`Plano de ${nomeCliente(c)}`} className={cn("h-8 w-44 max-w-full text-xs", atual && "border-success text-success")}>
+        <SelectTrigger aria-label={`Plano de ${nomeCliente(c)}`} className={cn("h-8 w-44 max-w-full text-xs", atual && "font-semibold", atual && !cor && "border-success text-success")}
+          style={cor ? { backgroundColor: cor, borderColor: cor, color: textoSobreCor(cor) } : undefined}>
           <SelectValue placeholder="Sem plano" />
         </SelectTrigger>
         <SelectContent>
-          {planos.map((k) => <SelectItem key={k.itemId} value={k.itemId}>{k.nome}</SelectItem>)}
+          {planos.map((k) => <SelectItem key={k.itemId} value={k.itemId}><PontoCor cor={k.cor} />{k.nome}</SelectItem>)}
         </SelectContent>
       </Select>
-      {tem.length > 1 && <p className="text-xs text-muted-foreground">Também: {tem.slice(1).map((k) => k.nome).join(", ")}</p>}
+      {tem.length > 1 && (
+        <p className="flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-muted-foreground">
+          Também:{tem.slice(1).map((k) => <span key={k.itemId} className="inline-flex items-center"><PontoCor cor={k.cor} />{k.nome}</span>)}
+        </p>
+      )}
       {pedidos.length > 0 && (
         <p className="flex items-center gap-1 text-xs text-warning-foreground"><Clock className="size-3 shrink-0" />Oferta solicitada: {pedidos.map((k) => k.nome).join(", ")}</p>
       )}

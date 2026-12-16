@@ -1,8 +1,8 @@
 /** Painel da Carteira: leitura da resposta de fn_carteira_painel e regras puras da tela. */
 
 export type Contato = { nome: string; email: string; celular: string };
-/** descricao: texto de "Descrição padrão na Oferta" do serviço, já sem formatação. */
-export type ColunaCarteira = { itemId: string; nome: string; papel: "plano" | "servico"; descricao: string };
+/** descricao: texto de "Descrição padrão na Oferta" do serviço, já sem formatação. cor: #RRGGBB do plano ("" = padrão). */
+export type ColunaCarteira = { itemId: string; nome: string; papel: "plano" | "servico"; descricao: string; cor: string };
 export type ClienteCarteira = {
   id: string;
   nome: string;
@@ -45,6 +45,33 @@ const txt = (v: unknown) => (v == null ? "" : String(v).trim());
 const obj = (v: unknown): Record<string, unknown> => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, unknown>) : {});
 const lista = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
 
+/** Cores prontas para os planos; qualquer outra entra pelo código #RRGGBB. */
+export const PALETA_PLANO: { nome: string; cor: string }[] = [
+  { nome: "Roxo", cor: "#7C3AED" }, { nome: "Azul", cor: "#2563EB" }, { nome: "Grafite", cor: "#475569" }, { nome: "Verde", cor: "#059669" },
+  { nome: "Âmbar", cor: "#D97706" }, { nome: "Laranja", cor: "#EA580C" }, { nome: "Rosa", cor: "#DB2777" }, { nome: "Ciano", cor: "#0891B2" },
+];
+
+/** Cor do plano normalizada (#RRGGBB maiúsculo, aceita #RGB e sem "#"); "" quando não é uma cor válida. */
+export function corPlano(v: unknown): string {
+  const m = /^#?([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(txt(v));
+  if (!m?.[1]) return "";
+  const h = m[1].length === 3 ? [...m[1]].map((c) => c + c).join("") : m[1];
+  return `#${h.toUpperCase()}`;
+}
+
+/** Texto legível sobre a cor do plano: branco ou escuro, o que der mais contraste. */
+export function textoSobreCor(cor: string): "#FFFFFF" | "#111827" {
+  const c = corPlano(cor);
+  if (!c) return "#111827";
+  const canal = (i: number) => {
+    const v = parseInt(c.slice(i, i + 2), 16) / 255;
+    return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4;
+  };
+  const l = 0.2126 * canal(1) + 0.7152 * canal(3) + 0.0722 * canal(5);
+  // contraste com branco (1.05/(l+0.05)) contra o escuro #111827 (luminância ~0.0105)
+  return 1.05 / (l + 0.05) >= (l + 0.05) / 0.0605 ? "#FFFFFF" : "#111827";
+}
+
 function contato(v: unknown): Contato | null {
   const o = obj(v);
   const c = { nome: txt(o["nome"]), email: txt(o["email"]), celular: txt(o["celular"]) };
@@ -58,7 +85,7 @@ export function lerPainel(dados: unknown): PainelCarteira {
     gestor: d["gestor"] === true,
     colunas: lista(d["colunas"]).map((c) => {
       const o = obj(c);
-      return { itemId: txt(o["item_id"]), nome: txt(o["nome"]), papel: o["papel"] === "plano" ? "plano" as const : "servico" as const, descricao: txt(o["descricao"]) };
+      return { itemId: txt(o["item_id"]), nome: txt(o["nome"]), papel: o["papel"] === "plano" ? "plano" as const : "servico" as const, descricao: txt(o["descricao"]), cor: o["papel"] === "plano" ? corPlano(o["cor"]) : "" };
     }).filter((c) => c.itemId),
     clientes: lista(d["clientes"]).map((c) => {
       const o = obj(c);

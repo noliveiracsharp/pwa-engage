@@ -10,7 +10,7 @@ async function como<T = Record<string, unknown>>(n: number, consulta: string): P
   try { return (await db.query<{ r: T }>(`SELECT (${consulta}) AS r`)).rows[0]!.r; } finally { await db.exec("RESET ROLE;"); }
 }
 type Cliente = { id: string; nome: string; classificacao: string | null; ativos: Record<string, string>; pendentes: string[]; laudo: string | null; contatos: { sindico: { nome: string } | null; gerente: { nome: string } | null }; revendedor: string | null };
-type Painel = { fornecedora: boolean; gestor: boolean; colunas: { item_id: string; nome: string; papel: string; descricao: string | null }[]; clientes: Cliente[] };
+type Painel = { fornecedora: boolean; gestor: boolean; colunas: { item_id: string; nome: string; papel: string; cor: string | null; descricao: string | null }[]; clientes: Cliente[] };
 type Demanda = { id: string; cliente: string; servico: string; situacao: string; pode_resolver: boolean; oferta_numero: string | null; solicitante_empresa: string };
 const painel = (n: number) => como<Painel>(n, "fn_carteira_painel()");
 const demandas = (n: number) => como<Demanda[]>(n, "fn_carteira_demandas()");
@@ -90,8 +90,23 @@ describe("Painel da Carteira", () => {
     await como(100, `fn_item_carteira_salvar('${id(12)}',true,'servico')`);
     await como(100, `fn_item_carteira_salvar('${id(13)}',true,'servico')`);
     await como(100, `fn_item_carteira_salvar('${id(13)}',false,'servico')`);
-    expect(await como(100, `fn_item_carteira('${id(11)}')`)).toEqual({ exibir: true, papel: "plano" });
+    expect(await como(100, `fn_item_carteira('${id(11)}')`)).toEqual({ exibir: true, papel: "plano", cor: null });
     expect((await painel(101)).colunas.map((c) => `${c.papel}:${c.nome}`)).toEqual(["plano:Blindagem Pro", "servico:Smart Access"]);
+  });
+
+  it("só o Master escolhe a cor do plano; cor inválida é recusada e coluna de serviço não tem cor", async () => {
+    await expect(como(101, `fn_item_carteira_salvar('${id(11)}',true,'plano','#7C3AED')`)).rejects.toThrow(/Master/);
+    await expect(como(100, `fn_item_carteira_salvar('${id(11)}',true,'plano','roxo')`)).rejects.toThrow(/Cor inválida/);
+    await como(100, `fn_item_carteira_salvar('${id(11)}',true,'plano','#7c3aed')`);
+    await como(100, `fn_item_carteira_salvar('${id(12)}',true,'servico','#2563EB')`);
+    expect(await como(100, `fn_item_carteira('${id(11)}')`)).toEqual({ exibir: true, papel: "plano", cor: "#7C3AED" });
+    const cores = async () => Object.fromEntries((await painel(201)).colunas.map((c) => [c.nome, c.cor]));
+    expect(await cores()).toEqual({ "Blindagem Pro": "#7C3AED", "Smart Access": null });
+    await como(100, `fn_item_carteira_salvar('${id(11)}',true,'plano')`); // salvar sem informar a cor mantém a escolhida
+    expect((await cores())["Blindagem Pro"]).toBe("#7C3AED");
+    await como(100, `fn_item_carteira_salvar('${id(11)}',true,'plano','')`); // vazio volta à cor padrão
+    expect((await cores())["Blindagem Pro"]).toBeNull();
+    await como(100, `fn_item_carteira_salvar('${id(11)}',true,'plano','#7C3AED')`);
   });
 
   it("a descrição do serviço vem do texto da Oferta, sem formatação; vazia quando não há", async () => {
