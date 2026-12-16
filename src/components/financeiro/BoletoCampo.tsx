@@ -1,4 +1,4 @@
-import { useId, useState } from "react";
+import { useId, useRef, useState } from "react";
 import { FileUp, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -18,6 +18,7 @@ export function BoletoCampo({ value, onChange, disabled, valorConta, vencimentoC
   permitirUsar?: boolean;
 }) {
   const id = useId();
+  const arquivo = useRef<HTMLInputElement>(null);
   const [lendo, setLendo] = useState(false);
   const [aviso, setAviso] = useState<{ erro: boolean; texto: string } | null>(null);
   const [sobre, setSobre] = useState(false);
@@ -57,13 +58,12 @@ export function BoletoCampo({ value, onChange, disabled, valorConta, vencimentoC
           onBlur={() => { if (boleto) onChange(formatarLinhaDigitavel(boleto.linha)); }} />
         {!disabled && (
           <div className="justify-self-start">
-            {/* Campo e rótulo são irmãos ligados por htmlFor: um único clique abre o seletor, sem depender de camada invisível. */}
-            <input id={`${id}-pdf`} type="file" accept="application/pdf,.pdf" aria-label="Ler do PDF" disabled={lendo} className="peer sr-only"
+            <input ref={arquivo} type="file" accept="application/pdf,.pdf" aria-label="Arquivo PDF do boleto" disabled={lendo} hidden
               onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; void lerPdf(f); }} />
-            <label htmlFor={`${id}-pdf`} aria-hidden="true"
-              className={`inline-flex h-9 items-center rounded-md border px-3 text-sm font-medium peer-focus-visible:ring-2 peer-focus-visible:ring-ring ${lendo ? "opacity-60" : "hover:bg-accent hover:text-accent-foreground cursor-pointer"}`}>
+            <Button type="button" variant="outline" disabled={lendo} autoLock={false} className="select-none"
+              onClick={() => arquivo.current?.click()}>
               {lendo ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <FileUp className="mr-1 h-4 w-4" />} {lendo ? "Lendo PDF…" : "Ler do PDF"}
-            </label>
+            </Button>
           </div>
         )}
       </div>
