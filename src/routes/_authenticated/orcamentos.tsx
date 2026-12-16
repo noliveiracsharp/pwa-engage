@@ -2,7 +2,7 @@ import { ehHtml, htmlSeguro } from "@/lib/propostas";
 import { useIdioma } from "@/lib/i18n";
 import { tx } from "@/lib/i18n-termos";
 import { BlindagemErro } from "@/components/layout/BlindagemErro";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { etapasDoKanban, kanbanDoModuloOrcamentos } from "@/lib/orcamento-kanban";
 import { corEtapa } from "@/lib/kanban-cores";
@@ -79,7 +79,11 @@ export const Route = createFileRoute("/_authenticated/orcamentos")({
       { name: "twitter:card", content: "summary" },
     ],
   }),
-  validateSearch: (s: Record<string, unknown>): { abrir?: string } => (typeof s["abrir"] === "string" && s["abrir"] ? { abrir: s["abrir"] } : {}),
+  validateSearch: (s: Record<string, unknown>): { abrir?: string; cliente?: string; item?: string; nome?: string } => {
+    const txt = (k: string) => (typeof s[k] === "string" && s[k] ? String(s[k]) : "");
+    const abrir = txt("abrir"), cliente = txt("cliente"), item = txt("item"), nome = txt("nome");
+    return { ...(abrir ? { abrir } : {}), ...(cliente ? { cliente } : {}), ...(item ? { item } : {}), ...(nome ? { nome } : {}) };
+  },
   component: OrcamentosPage,
 });
 
@@ -156,14 +160,44 @@ function OrcamentosPage() {
       if (achado) { setRecord(achado); return; }
     }
   };
-  const { abrir } = Route.useSearch();
+  const { abrir, cliente: clienteCarteira, item: itemCarteira, nome: nomeCarteira } = Route.useSearch();
   const navOrc = Route.useNavigate();
+  // Cliente vindo do Painel da Carteira: pode ser de um revendedor, fora da lista de clientes da empresa.
+  const [clienteExtra, setClienteExtra] = useState({ id: "", nome: "" });
+  const carteiraAberta = useRef("");
   useEffect(() => {
+    if (abrir === "novo" && clienteCarteira) {
+      const chave = `${clienteCarteira}:${itemCarteira ?? ""}`;
+      if (carteiraAberta.current === chave) return; // já aberta; aguarda a limpeza do endereço
+      // Demanda do Painel da Carteira: abre a Oferta com o cliente e o serviço para revisar; nada é salvo sozinho.
+      const it = itemCarteira ? itens.find((i) => String(rowId(i)) === itemCarteira) : undefined;
+      if (itemCarteira && !it) { if (!itens.length) return; }
+      carteiraAberta.current = chave;
+      setRecord(null);
+      setClienteExtra({ id: clienteCarteira, nome: nomeCarteira ?? "" });
+      setDuplicarDe({
+        record: {
+          id: `carteira-${clienteCarteira}-${itemCarteira ?? ""}`,
+          parceiro_id: clienteCarteira,
+          usuario_id: usuarioId ?? null,
+          origem_lead: "Painel da Carteira",
+          descricao: it ? `Painel da Carteira · ${String(it["descricao"] ?? "")}` : "Painel da Carteira",
+        },
+        linhas: it ? [{
+          item_id: itemCarteira, ordem: 1, quantidade: 1, valor_unitario: it["preco_venda"] ?? 0, preco_custo: it["preco_custo"] ?? 0,
+          imposto_pct: it["imposto"] ?? 0, unidade_medida_id: it["unidade_medida_id"] ?? "", detalhe: it["especificacao"] ?? "",
+        }] : [],
+      });
+      setOpen(true);
+      void navOrc({ search: {}, replace: true });
+      return;
+    }
+    carteiraAberta.current = "";
     if (abrir === "novo") { setRecord(null); setOpen(true); void navOrc({ search: {}, replace: true }); return; }
     if (!abrir || !todos.length) return;
     const achado = todos.find((t) => String(rowId(t)) === abrir);
     if (achado) { setRecord(achado); setOpen(true); void navOrc({ search: {}, replace: true }); }
-  }, [abrir, todos]);
+  }, [abrir, todos, clienteCarteira, itemCarteira, itens]); // eslint-disable-line react-hooks/exhaustive-deps
   const [previewOpen, setPreviewOpen] = useState(false);
   const [preview, setPreview] = useState<Row | null>(null);
   const [propostaOpen, setPropostaOpen] = useState(false);
@@ -219,8 +253,13 @@ function OrcamentosPage() {
 
   const escopo = useMemo(() => todos.filter((r) => mesmaEmpresa(r, empresaId)), [todos, empresaId]);
   const clientes = useMemo(
-    () => parceiros.filter((p) => mesmaEmpresa(p, empresaId) && p["is_cliente"] === true),
-    [parceiros, empresaId],
+    () => {
+      const lista = parceiros.filter((p) => (mesmaEmpresa(p, empresaId) && p["is_cliente"] === true) || (clienteExtra.id !== "" && String(rowId(p)) === clienteExtra.id));
+      // Cliente de revendedor que esta empresa não lista: entra só com o nome, para a Oferta abrir identificada.
+      if (clienteExtra.id && !lista.some((p) => String(rowId(p)) === clienteExtra.id)) lista.push({ id: clienteExtra.id, razao_social: clienteExtra.nome || "Cliente da carteira", is_cliente: true });
+      return lista;
+    },
+    [parceiros, empresaId, clienteExtra],
   );
   const vendedores = useMemo(
     () => usuarios.filter((u) => mesmaEmpresa(u, empresaId)),

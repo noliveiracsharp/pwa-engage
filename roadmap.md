@@ -292,3 +292,11 @@
 - [x] 20 testes passaram (banco de teste) e telas conferidas como analista e gestor em 1280/390/320 px com banco simulado.
 - [ ] Rodar conectcon-perfil-gestor.sql e depois conectcon-perfil-gestor-comissoes-reembolsos.sql no banco próprio — depende do usuário.
 - [ ] Próximos módulos do mapeamento (relatórios comerciais/DRE, Atendimentos, Projetos/Tarefas, Cotações, SDR) — aguarda o usuário priorizar.
+
+## Painel da Carteira (Clientes e Fornecedores)
+- [x] Banco: serviços que viram coluna (só Master), carteira por empresa/revendedor e demandas de Oferta; 9 testes.
+- [x] Tela: aba Painel da Carteira (matriz, classificação, ⓘ, laudo) e fila de demandas; Oferta abre preenchida sem salvar.
+- [x] Chave "Painel da Carteira" no cadastro do serviço recorrente (não conferida no navegador).
+- [x] Conferido em 1280, 390 e 320 px com dados simulados, como revendedor e como fornecedora.
+- [ ] Rodar conectcon-painel-carteira.sql, marcar os serviços e validar com um revendedor real — depende do usuário.
+- [ ] Definir: clique em serviço já contratado (desativação) e prazo de laudo vencido — depende do usuário.

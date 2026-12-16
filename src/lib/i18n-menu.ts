@@ -26,6 +26,7 @@ const MENU: Record<string, [en: string, es: string]> = {
   "/estoque": ["Inventory", "Inventario"],
   "/notas_fiscais": ["Invoices", "Facturas"],
   "/parceiros": ["Partners", "Socios"],
+  "/parceiros/carteira": ["Portfolio Panel", "Panel de Cartera"],
   "/veiculos": ["Vehicles", "Vehículos"],
   "/manutencoes": ["Maintenance", "Mantenimientos"],
   "/laudos": ["Reports & Inspections", "Informes Técnicos"],

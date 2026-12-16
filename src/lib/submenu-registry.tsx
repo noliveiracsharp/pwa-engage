@@ -54,6 +54,7 @@ export const SUBMENU_REGISTRY: Record<string, LazyExoticComponent<ComponentType>
   "/relatorios/envios": fromRoute(() => import("@/routes/_authenticated/relatorios_.envios")),
   "/relatorios/kpis": fromRoute(() => import("@/routes/_authenticated/relatorios_.kpis")),
   "/relatorios/cobertura": fromRoute(() => import("@/routes/_authenticated/relatorios_.cobertura")),
+  "/parceiros/carteira": lazy(() => import("@/components/parceiros/PainelCarteira")),
   "/orcamentos/captacao": lazy(() => import("@/components/layout/AbasConfiguracao").then((m) => ({ default: m.AbaCaptacaoLeads }))),
   "/orcamentos/regua": lazy(() => import("@/components/layout/AbasConfiguracao").then((m) => ({ default: m.AbaReguaOfertas }))),
   "/orcamentos/workflow": lazy(() => import("@/components/layout/AbasConfiguracao").then((m) => ({ default: m.AbaWorkflowOfertas }))),

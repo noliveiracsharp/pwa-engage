@@ -28,6 +28,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
 import { FuncoesPlano } from "@/components/itens/FuncoesPlano";
 import { erroPlanoFuncoes, erroPlanoSite, mesmaSelecao, TIPO_RECORRENTE } from "@/lib/plano-funcoes";
+import { erroCarteira } from "@/lib/painel-carteira";
 
 const NONE = "__none__";
 
@@ -178,6 +179,22 @@ export function ItemSheet({ open, onOpenChange, record, saving, readOnly, duplic
   const siteSalvo = siteQuery.data;
   useEffect(() => { if (open) setSite(siteSalvo ?? { exibir: false, resumo: "" }); }, [open, siteSalvo]);
 
+  // Painel da Carteira: o Master escolhe se o serviço aparece e se é plano ou coluna S/N.
+  const [carteira, setCarteira] = useState<{ exibir: boolean; papel: "plano" | "servico" }>({ exibir: false, papel: "servico" });
+  const carteiraQuery = useQuery({
+    queryKey: ["item-carteira", itemSalvoId],
+    enabled: open && isMaster && Boolean(itemSalvoId),
+    retry: false,
+    queryFn: async () => {
+      const { data, error } = await supabase.rpc("fn_item_carteira" as never, { p_item: itemSalvoId } as never);
+      if (error) throw error;
+      const r = (data ?? {}) as Record<string, unknown>;
+      return { exibir: r["exibir"] === true, papel: r["papel"] === "plano" ? "plano" as const : "servico" as const };
+    },
+  });
+  const carteiraSalva = carteiraQuery.data;
+  useEffect(() => { if (open) setCarteira(carteiraSalva ?? { exibir: false, papel: "servico" }); }, [open, carteiraSalva]);
+
   const { data: unidades = [] } = useTableRows("unidade_medida");
   const { data: centros = [] } = useTableRows("centro_custo");
   const { data: contas = [] } = useTableRows("plano_contas");
@@ -319,6 +336,16 @@ export function ItemSheet({ open, onOpenChange, record, saving, readOnly, duplic
       await Promise.all([
         queryClient.invalidateQueries({ queryKey: ["item-site", itemSalvoId] }),
         queryClient.invalidateQueries({ queryKey: ["site-planos"] }),
+      ]);
+    }
+    if (ehPlano && itemSalvoId && carteiraSalva && (carteira.exibir !== carteiraSalva.exibir || (carteira.exibir && carteira.papel !== carteiraSalva.papel))) {
+      setSalvandoPlano(true);
+      const { error } = await supabase.rpc("fn_item_carteira_salvar" as never, { p_item: itemSalvoId, p_exibir: carteira.exibir, p_papel: carteira.papel } as never);
+      setSalvandoPlano(false);
+      if (error) { toast.error(erroCarteira(error)); setAba("plano"); return; }
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: ["item-carteira", itemSalvoId] }),
+        queryClient.invalidateQueries({ queryKey: ["carteira"] }),
       ]);
     }
     const payload: Row = {
@@ -681,6 +708,40 @@ export function ItemSheet({ open, onOpenChange, record, saving, readOnly, duplic
                           <Input id="site_resumo" maxLength={200} value={site.resumo} disabled={Boolean(readOnly)}
                             placeholder="Ex.: Proteção completa para o seu condomínio"
                             onChange={(e) => setSite((x) => ({ ...x, resumo: e.target.value }))} />
+                        </div>
+                      )}
+                    </>
+                  )}
+                </section>
+              )}
+              {itemSalvoId && (
+                <section aria-label="Painel da Carteira" className="space-y-3 rounded-md border p-3">
+                  <div>
+                    <h3 className="text-sm font-semibold">Painel da Carteira</h3>
+                    <p className="text-muted-foreground text-xs">Em Clientes e Fornecedores, o painel mostra quem tem este serviço contratado.</p>
+                  </div>
+                  {carteiraQuery.isLoading ? (
+                    <p className="text-muted-foreground text-sm">Carregando…</p>
+                  ) : carteiraQuery.isError ? (
+                    <p role="alert" className="text-destructive text-sm">{erroCarteira(carteiraQuery.error)}</p>
+                  ) : (
+                    <>
+                      <div className="flex items-center gap-3">
+                        <Switch id="carteira_exibir" checked={carteira.exibir} disabled={Boolean(readOnly)}
+                          onCheckedChange={(c) => setCarteira((x) => ({ ...x, exibir: c }))} />
+                        <Label htmlFor="carteira_exibir" className="text-sm font-medium">Mostrar no Painel da Carteira</Label>
+                      </div>
+                      {carteira.exibir && (
+                        <div className="space-y-1.5">
+                          <Label htmlFor="carteira_papel" className="block text-sm font-medium">Aparece como</Label>
+                          <Select value={carteira.papel} disabled={Boolean(readOnly)}
+                            onValueChange={(p) => setCarteira((x) => ({ ...x, papel: p === "plano" ? "plano" : "servico" }))}>
+                            <SelectTrigger id="carteira_papel" aria-label="Aparece como"><SelectValue /></SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="servico">Coluna de serviço (S/N)</SelectItem>
+                              <SelectItem value="plano">Plano do cliente</SelectItem>
+                            </SelectContent>
+                          </Select>
                         </div>
                       )}
                     </>
