@@ -285,3 +285,10 @@
 - [x] Trava no banco para lista, Kanban e relatórios; filtro e campo de vendedor adaptados na tela.
 - [ ] Rodar conectcon-perfil-gestor.sql no banco próprio e desligar a chave dos perfis de analista — depende do usuário.
 - [ ] Painel da Carteira de Clientes: fechar onde a tela fica e quais serviços viram coluna — depende do usuário.
+
+## Perfil gestor em Comissões e Reembolsos
+- [x] Comissões: quem não é gestor vê só o próprio extrato, sem pagar, excluir, Recebimentos nem Configuração; trava no banco.
+- [x] Reembolsos: quem não é gestor vê, lança e edita só os próprios; aprovar e reprovar só o gestor; cartões corporativos só os dele.
+- [x] 20 testes passaram (banco de teste) e telas conferidas como analista e gestor em 1280/390/320 px com banco simulado.
+- [ ] Rodar conectcon-perfil-gestor.sql e depois conectcon-perfil-gestor-comissoes-reembolsos.sql no banco próprio — depende do usuário.
+- [ ] Próximos módulos do mapeamento (relatórios comerciais/DRE, Atendimentos, Projetos/Tarefas, Cotações, SDR) — aguarda o usuário priorizar.

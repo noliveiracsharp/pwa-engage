@@ -33,6 +33,7 @@ import { cn } from "@/lib/utils";
 import { perguntar } from "@/components/layout/DialogoGlobal";
 import { SearchSelect } from "@/components/data-table/SearchSelect";
 import { LoteDespesasSheet } from "@/components/reembolsos/LoteDespesasSheet";
+import { useMeuEscopo } from "@/lib/escopo-usuario";
 
 export const Route = createFileRoute("/_authenticated/reembolsos")({
   staticData: { sitemap: false },
@@ -124,7 +125,10 @@ function Despesas({ lanc, cartoes, usuarios, loading, perms }: { lanc: Row[]; ca
   const [f, setF] = useState({ busca: "", status: "todos", modalidade: "todos", mes: mesAtual() });
   const [editar, setEditar] = useState<Row | null | undefined>(undefined);
   const [verComp, setVerComp] = useState<string | null>(null);
-  const gestor = perms.canUpdate;
+  // Gestão vem da chave do Perfil de Acesso; a permissão de alterar sozinha só deixa editar o que é da própria pessoa.
+  const gestor = useMeuEscopo().gestor && perms.canUpdate;
+  /** Cartões que a pessoa pode usar: gestor todos; os demais, os dela, os sem portador e o já usado no registro. */
+  const cartoesPara = (r?: Row | null) => gestor ? cartoes : cartoes.filter((c) => !text(c["portador_id"]) || text(c["portador_id"]) === text(usuarioId) || (!!r && text(rowId(c)) === text(r["cartao_id"])));
 
   const visiveis = useMemo(() => (gestor ? lanc : lanc.filter((l) => text(l["usuario_id"]) === text(usuarioId))), [lanc, gestor, usuarioId]);
   const rows = useMemo(() => visiveis
@@ -273,9 +277,9 @@ function Despesas({ lanc, cartoes, usuarios, loading, perms }: { lanc: Row[]; ca
         }
       />
       {editar !== undefined && (
-        editar && itensReembolso(editar).length ? <LoteDespesasSheet registro={editar} cartoes={cartoes} fornecedores={fornLote.lista} politica={politica}
+        editar && itensReembolso(editar).length ? <LoteDespesasSheet registro={editar} cartoes={cartoesPara(editar)} fornecedores={fornLote.lista} politica={politica}
           readOnly={editar["status"] !== "pendente" || (!gestor && text(editar["usuario_id"]) !== text(usuarioId))}
-          onClose={() => setEditar(undefined)} onSaved={invalidar} /> : <DespesaSheet registro={editar} cartoes={cartoes} lanc={lanc}
+          onClose={() => setEditar(undefined)} onSaved={invalidar} /> : <DespesaSheet registro={editar} cartoes={cartoesPara(editar)} lanc={lanc}
           readOnly={!!editar && (editar["status"] !== "pendente" || (!gestor && text(editar["usuario_id"]) !== text(usuarioId)))}
           onClose={() => setEditar(undefined)} onSaved={invalidar} />
       )}
@@ -313,7 +317,7 @@ function Despesas({ lanc, cartoes, usuarios, loading, perms }: { lanc: Row[]; ca
           </DialogContent>
         </Dialog>
       )}
-      {lote && <LoteDespesasSheet cartoes={cartoes} fornecedores={fornLote.lista} politica={politica} onClose={() => setLote(false)} onSaved={invalidar} />}
+      {lote && <LoteDespesasSheet cartoes={cartoesPara()} fornecedores={fornLote.lista} politica={politica} onClose={() => setLote(false)} onSaved={invalidar} />}
       {politicaAberta && <PoliticaDialog atual={politica} onClose={() => setPoliticaAberta(false)} />}
     </div>
   );
@@ -562,7 +566,10 @@ function Cartoes({ lanc, cartoes, usuarios, perms }: { lanc: Row[]; cartoes: Row
   const [busca, setBusca] = useState("");
   const mes = mesAtual();
   const userById = useMemo(() => new Map(usuarios.map((u) => [text(rowId(u)), u])), [usuarios]);
-  const rows = cartoes.filter((c) => matchesAny([c["descricao"], c["bandeira"], c["final4"], nomeUsuario(userById.get(text(c["portador_id"])))], busca));
+  // Só a gestão cadastra cartões e vê os de toda a equipe; os demais veem o cartão em que são portadores.
+  const { usuarioId } = useAudit();
+  const gestor = useMeuEscopo().gestor;
+  const rows = cartoes.filter((c) => (gestor || text(c["portador_id"]) === text(usuarioId)) && matchesAny([c["descricao"], c["bandeira"], c["final4"], nomeUsuario(userById.get(text(c["portador_id"])))], busca));
   const invalidar = () => qc.invalidateQueries({ queryKey: ["table", "despesas_cartoes"] });
   const excluir = async (c: Row) => {
     const { error } = await supabase.from("despesas_cartoes").delete().eq("id", text(rowId(c)));
@@ -592,10 +599,10 @@ function Cartoes({ lanc, cartoes, usuarios, perms }: { lanc: Row[]; cartoes: Row
     <>
       <DataTable title="Cartões corporativos" columns={columns} rows={rows} loading={false}
         getValue={(r, fs) => r[fs[0] ?? ""]} rowKey={(r, i) => text(rowId(r)) || String(i)}
-        onAdd={perms.canCreate ? () => setEditar(null) : undefined} onEdit={(r) => setEditar(r)} editReadOnly={!perms.canUpdate}
-        onDelete={perms.canDelete ? excluir : undefined}
+        onAdd={gestor && perms.canCreate ? () => setEditar(null) : undefined} onEdit={(r) => setEditar(r)} editReadOnly={!gestor || !perms.canUpdate}
+        onDelete={gestor && perms.canDelete ? excluir : undefined}
         filters={<FilterInput label="Busca" value={busca} onChange={setBusca} placeholder="Cartão, bandeira, portador" />} />
-      {editar !== undefined && <CartaoSheet registro={editar} usuarios={usuarios} readOnly={!!editar && !perms.canUpdate} onClose={() => setEditar(undefined)} onSaved={invalidar} />}
+      {editar !== undefined && <CartaoSheet registro={editar} usuarios={usuarios} readOnly={!gestor || (!!editar && !perms.canUpdate)} onClose={() => setEditar(undefined)} onSaved={invalidar} />}
     </>
   );
 }

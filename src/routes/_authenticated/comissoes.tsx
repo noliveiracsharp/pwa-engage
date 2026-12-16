@@ -26,6 +26,7 @@ import type { Natureza } from "@/lib/orcamentos";
 import { pick, type Row } from "@/lib/row";
 import { confirmar } from "@/components/layout/DialogoGlobal";
 import { SearchSelect } from "@/components/data-table/SearchSelect";
+import { useMeuEscopo } from "@/lib/escopo-usuario";
 
 export const Route = createFileRoute("/_authenticated/comissoes")({
   staticData: { sitemap: false },
@@ -65,23 +66,31 @@ function ComissoesPage() {
 
 /** Tela de comissões; usada como aba do Financeiro com a permissão da seção. */
 export function ComissoesView({ perms }: { perms: { canRead: boolean; canCreate: boolean; canUpdate: boolean; canDelete: boolean } }) {
+  // Quem não é gestor (chave do Perfil de Acesso) vê só o próprio extrato: sem pagar, excluir, recebimentos nem configuração.
+  const escopo = useMeuEscopo();
+  const { usuarioId } = useAudit();
+  const gestor = escopo.gestor;
   return (
     <Tabs defaultValue="extrato" className="space-y-4">
-      <TabsList>
-        <TabsTrigger value="extrato">Extrato</TabsTrigger>
-        <TabsTrigger value="recebimentos">Recebimentos</TabsTrigger>
-        <TabsTrigger value="config">Configuração</TabsTrigger>
-      </TabsList>
-      <TabsContent value="extrato"><Extrato canUpdate={perms.canUpdate} canDelete={perms.canDelete} /></TabsContent>
-      <TabsContent value="recebimentos"><Recebimentos canEdit={perms.canUpdate} /></TabsContent>
-      <TabsContent value="config"><Configuracao canEdit={perms.canUpdate || perms.canCreate} /></TabsContent>
+      {gestor && (
+        <TabsList>
+          <TabsTrigger value="extrato">Extrato</TabsTrigger>
+          <TabsTrigger value="recebimentos">Recebimentos</TabsTrigger>
+          <TabsTrigger value="config">Configuração</TabsTrigger>
+        </TabsList>
+      )}
+      <TabsContent value="extrato"><Extrato canUpdate={gestor && perms.canUpdate} canDelete={gestor && perms.canDelete} soDe={gestor ? null : escopo.usuarioId || text(usuarioId)} /></TabsContent>
+      {gestor && <TabsContent value="recebimentos"><Recebimentos canEdit={perms.canUpdate} /></TabsContent>}
+      {gestor && <TabsContent value="config"><Configuracao canEdit={perms.canUpdate || perms.canCreate} /></TabsContent>}
     </Tabs>
   );
 }
 
-function Extrato({ canUpdate, canDelete }: { canUpdate: boolean; canDelete: boolean }) {
+/** soDe: id do usuário quando ele só pode ver as comissões em que é o beneficiário; null = toda a equipe. */
+function Extrato({ canUpdate, canDelete, soDe }: { canUpdate: boolean; canDelete: boolean; soDe: string | null }) {
   const qc = useQueryClient();
-  const { data: rowsDb = [], isLoading } = useTableRows("orcamento_comissoes");
+  const { data: todas = [], isLoading } = useTableRows("orcamento_comissoes");
+  const rowsDb = useMemo(() => (soDe === null ? todas : todas.filter((r) => text(r["beneficiario_id"]) === soDe)), [todas, soDe]);
   const { data: orcs = [] } = useTableRows("orcamentos");
   const { data: usuarios = [] } = useTableRows("usuarios");
   const [f, setF] = useState({ busca: "", status: "todos", benef: "todos" });
@@ -260,12 +269,14 @@ function Extrato({ canUpdate, canDelete }: { canUpdate: boolean; canDelete: bool
     <>
       <FilterInput label="Buscar" value={f.busca} onChange={(v) => setF({ ...f, busca: v })} placeholder="Oferta, papel ou beneficiário" />
       <FilterSelect label="Status" value={f.status} onChange={(v) => setF({ ...f, status: v })} options={[{ value: "todos", label: "Todos" }, { value: "prevista", label: "Prevista" }, { value: "a_pagar", label: "Paga em parte" }, { value: "paga", label: "Quitada" }]} />
-      <FilterSelect
-        label="Beneficiário"
-        value={f.benef}
-        onChange={(v) => setF({ ...f, benef: v })}
-        options={[{ value: "todos", label: "Todos" }, ...usuarios.map((u) => ({ value: text(rowId(u)), label: text(pick(u, ["nome", "email"])) }))]}
-      />
+      {soDe === null && (
+        <FilterSelect
+          label="Beneficiário"
+          value={f.benef}
+          onChange={(v) => setF({ ...f, benef: v })}
+          options={[{ value: "todos", label: "Todos" }, ...usuarios.map((u) => ({ value: text(rowId(u)), label: text(pick(u, ["nome", "email"])) }))]}
+        />
+      )}
     </>
   );
 
@@ -314,7 +325,7 @@ function Extrato({ canUpdate, canDelete }: { canUpdate: boolean; canDelete: bool
         />
       ) : (
         <div className="space-y-3">
-          <h2 className="text-xl font-semibold">Comissões por beneficiário</h2>
+          <h2 className="text-xl font-semibold">{soDe === null ? "Comissões por beneficiário" : "Minhas comissões"}</h2>
           <div className="grid gap-3 rounded-lg border p-3 sm:grid-cols-3">{filtros}</div>
           {isLoading && <p className="text-muted-foreground text-sm">Carregando…</p>}
           {!isLoading && grupos.length === 0 && <p className="text-muted-foreground text-sm">Nenhuma comissão neste período. Só aparecem comissões de Ofertas em Ativação (cliente fechou).</p>}
