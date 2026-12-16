@@ -4,7 +4,7 @@
 -- O que faz:
 --   * itens_carteira: quais serviços recorrentes aparecem no painel (como plano ou como coluna S/N) e a cor
 --     de cada plano; só o Master marca;
---   * fn_carteira_painel: clientes da carteira de quem está logado, com os serviços contratados
+--   * fn_carteira_painel: clientes da empresa ativa autorizada, com os serviços contratados
 --     (Oferta ganha e não rescindida), contatos e data do último laudo;
 --   * carteira_demandas: pedido de Oferta feito ao clicar num serviço desligado. O revendedor só pede;
 --     quem gera a Oferta é a empresa dona do serviço;
@@ -64,6 +64,26 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
    ORDER BY (u.id::text = auth.uid()::text) DESC
    LIMIT 1;
 $$;
+
+-- Contexto ativo: só Master pode escolher outra empresa; os demais ficam na empresa do login.
+CREATE OR REPLACE FUNCTION public._carteira_contexto(p_empresa_id uuid DEFAULT NULL)
+RETURNS TABLE (usuario_id uuid, empresa_id uuid, master boolean, gestor boolean)
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public AS $$
+DECLARE u record; v_empresa uuid;
+BEGIN
+  SELECT c.usuario_id, c.empresa_id, c.master, c.gestor INTO u FROM public._carteira_usuario() c;
+  IF u.usuario_id IS NULL OR u.empresa_id IS NULL THEN
+    RAISE EXCEPTION 'Entre no sistema para acessar a carteira.' USING ERRCODE = '42501';
+  END IF;
+  v_empresa := coalesce(p_empresa_id, u.empresa_id);
+  IF v_empresa <> u.empresa_id AND NOT coalesce(u.master, false) THEN
+    RAISE EXCEPTION 'Você não pode acessar a carteira desta empresa.' USING ERRCODE = '42501';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM public.empresas e WHERE e.id = v_empresa) THEN
+    RAISE EXCEPTION 'Empresa não encontrada.' USING ERRCODE = '42501';
+  END IF;
+  RETURN QUERY SELECT u.usuario_id, v_empresa, u.master, u.gestor;
+END $$;
 
 -- Clientes da carteira de uma empresa. A fornecedora enxerga também os clientes dos seus revendedores.
 CREATE OR REPLACE FUNCTION public._carteira_clientes(p_empresa uuid, p_fornecedora boolean)
@@ -194,13 +214,14 @@ LANGUAGE sql IMMUTABLE AS $$
            '&nbsp;', ' '), '&amp;', '&'), '[ \t]+', ' ', 'g'), '\s*\n\s*', E'\n', 'g'), E' \n\t'), 1200), '');
 $$;
 
--- Painel: colunas e clientes da carteira de quem está logado.
-CREATE OR REPLACE FUNCTION public.fn_carteira_painel()
+-- Painel: colunas e clientes da empresa ativa autorizada (não da empresa fixa do login).
+DROP FUNCTION IF EXISTS public.fn_carteira_painel();
+CREATE OR REPLACE FUNCTION public.fn_carteira_painel(p_empresa_id uuid DEFAULT NULL)
 RETURNS jsonb
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public AS $$
 DECLARE u record; v_forn uuid[]; v_sou boolean; v_cols jsonb; v_cli jsonb;
 BEGIN
-  SELECT * INTO u FROM public._carteira_usuario();
+  SELECT c.usuario_id, c.empresa_id, c.master, c.gestor INTO u FROM public._carteira_contexto(p_empresa_id) c;
   IF u.usuario_id IS NULL OR u.empresa_id IS NULL THEN
     RAISE EXCEPTION 'Entre no sistema para ver a carteira.' USING ERRCODE = '42501';
   END IF;
@@ -241,12 +262,13 @@ BEGIN
 END $$;
 
 -- Pedido de Oferta: registra a demanda para a empresa dona do serviço. Nunca cria Oferta nem cobrança.
-CREATE OR REPLACE FUNCTION public.fn_carteira_demanda_criar(p_cliente uuid, p_item uuid, p_observacao text DEFAULT NULL)
+DROP FUNCTION IF EXISTS public.fn_carteira_demanda_criar(uuid, uuid, text);
+CREATE OR REPLACE FUNCTION public.fn_carteira_demanda_criar(p_cliente uuid, p_item uuid, p_observacao text DEFAULT NULL, p_empresa_id uuid DEFAULT NULL)
 RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
 DECLARE u record; v_forn uuid; v_id uuid;
 BEGIN
-  SELECT * INTO u FROM public._carteira_usuario();
+  SELECT c.usuario_id, c.empresa_id, c.master, c.gestor INTO u FROM public._carteira_contexto(p_empresa_id) c;
   IF u.usuario_id IS NULL OR u.empresa_id IS NULL THEN
     RAISE EXCEPTION 'Entre no sistema para solicitar um serviço.' USING ERRCODE = '42501';
   END IF;
@@ -272,12 +294,13 @@ END $$;
 
 -- Demandas: o gestor da fornecedora vê todas as que chegaram; os demais veem as que a própria empresa pediu.
 -- A situação é calculada: pendente → em Oferta (existe Oferta posterior com o serviço) → concluída (serviço contratado).
-CREATE OR REPLACE FUNCTION public.fn_carteira_demandas()
+DROP FUNCTION IF EXISTS public.fn_carteira_demandas();
+CREATE OR REPLACE FUNCTION public.fn_carteira_demandas(p_empresa_id uuid DEFAULT NULL)
 RETURNS jsonb
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public AS $$
 DECLARE u record; v_resolve boolean; v_out jsonb;
 BEGIN
-  SELECT * INTO u FROM public._carteira_usuario();
+  SELECT c.usuario_id, c.empresa_id, c.master, c.gestor INTO u FROM public._carteira_contexto(p_empresa_id) c;
   IF u.usuario_id IS NULL OR u.empresa_id IS NULL THEN
     RAISE EXCEPTION 'Entre no sistema para ver as demandas.' USING ERRCODE = '42501';
   END IF;
@@ -317,12 +340,13 @@ BEGIN
 END $$;
 
 -- Descartar uma demanda: só o gestor (ou Master) da empresa dona do serviço, com motivo.
-CREATE OR REPLACE FUNCTION public.fn_carteira_demanda_descartar(p_id uuid, p_motivo text)
+DROP FUNCTION IF EXISTS public.fn_carteira_demanda_descartar(uuid, text);
+CREATE OR REPLACE FUNCTION public.fn_carteira_demanda_descartar(p_id uuid, p_motivo text, p_empresa_id uuid DEFAULT NULL)
 RETURNS boolean
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
 DECLARE u record; v_motivo text := nullif(left(btrim(coalesce(p_motivo, '')), 300), '');
 BEGIN
-  SELECT * INTO u FROM public._carteira_usuario();
+  SELECT c.usuario_id, c.empresa_id, c.master, c.gestor INTO u FROM public._carteira_contexto(p_empresa_id) c;
   IF u.usuario_id IS NULL OR NOT (u.gestor OR u.master) THEN
     RAISE EXCEPTION 'Somente o gestor descarta uma demanda.' USING ERRCODE = '42501';
   END IF;
@@ -344,7 +368,7 @@ RETURNS jsonb
 LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public AS $$
 DECLARE u record; v_emp uuid; v_papel text; v_cor text;
 BEGIN
-  SELECT * INTO u FROM public._carteira_usuario();
+  SELECT c.usuario_id, c.empresa_id, c.master, c.gestor INTO u FROM public._carteira_usuario() c;
   IF u.usuario_id IS NULL THEN
     RAISE EXCEPTION 'Entre no sistema para consultar o Painel da Carteira.' USING ERRCODE = '42501';
   END IF;
@@ -365,7 +389,7 @@ RETURNS boolean
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
 DECLARE u record; v_tipo text; v_papel text := coalesce(p_papel, 'servico'); v_cor text := upper(btrim(p_cor));
 BEGIN
-  SELECT * INTO u FROM public._carteira_usuario();
+  SELECT c.usuario_id, c.empresa_id, c.master, c.gestor INTO u FROM public._carteira_usuario() c;
   IF NOT coalesce(u.master, false) THEN
     RAISE EXCEPTION 'Somente o perfil Master escolhe o que aparece no Painel da Carteira.' USING ERRCODE = '42501';
   END IF;
@@ -398,14 +422,14 @@ END $$;
 
 DO $$ DECLARE f text; BEGIN
   FOREACH f IN ARRAY ARRAY[
-    '_carteira_usuario()', '_carteira_clientes(uuid, boolean)', '_carteira_oferta_ganha(public.orcamentos)',
+    '_carteira_usuario()', '_carteira_contexto(uuid)', '_carteira_clientes(uuid, boolean)', '_carteira_oferta_ganha(public.orcamentos)',
     '_carteira_rescindida(uuid)', '_carteira_ativos(uuid, uuid[])', '_carteira_contatos(uuid)',
     '_carteira_laudo(uuid, uuid[])', '_carteira_classificacao(text)', '_carteira_fornecedores(uuid)', '_carteira_texto(text)'] LOOP
     EXECUTE format('REVOKE ALL ON FUNCTION public.%s FROM PUBLIC, anon, authenticated', f);
   END LOOP;
   FOREACH f IN ARRAY ARRAY[
-    'fn_carteira_painel()', 'fn_carteira_demanda_criar(uuid, uuid, text)', 'fn_carteira_demandas()',
-    'fn_carteira_demanda_descartar(uuid, text)', 'fn_item_carteira(uuid)', 'fn_item_carteira_salvar(uuid, boolean, text, text)'] LOOP
+    'fn_carteira_painel(uuid)', 'fn_carteira_demanda_criar(uuid, uuid, text, uuid)', 'fn_carteira_demandas(uuid)',
+    'fn_carteira_demanda_descartar(uuid, text, uuid)', 'fn_item_carteira(uuid)', 'fn_item_carteira_salvar(uuid, boolean, text, text)'] LOOP
     EXECUTE format('REVOKE ALL ON FUNCTION public.%s FROM PUBLIC, anon', f);
     EXECUTE format('GRANT EXECUTE ON FUNCTION public.%s TO authenticated', f);
   END LOOP;

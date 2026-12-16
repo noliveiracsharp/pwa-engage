@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
+import { useAuth } from "@/hooks/useAuth";
 import { Check, Clock, ExternalLink, FilePlus2, Info, Mail, Phone, RefreshCw, X } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -121,6 +122,15 @@ const COR_SITUACAO: Record<SituacaoDemanda, string> = {
 };
 
 export default function PainelCarteira() {
+  const { empresa, empresaContextoId } = useAuth();
+  const empresaId = String(empresaContextoId ?? empresa?.["id"] ?? "");
+  if (!empresaId || String(empresa?.["id"] ?? "") !== empresaId) {
+    return <p className="text-sm text-muted-foreground">Carregando a empresa…</p>;
+  }
+  return <CarteiraDaEmpresa key={empresaId} empresaId={empresaId} />;
+}
+
+function CarteiraDaEmpresa({ empresaId }: { empresaId: string }) {
   const qc = useQueryClient();
   const navigate = useNavigate();
   const [visao, setVisao] = useState<"carteira" | "demandas">("carteira");
@@ -129,19 +139,19 @@ export default function PainelCarteira() {
   const [ocupado, setOcupado] = useState("");
 
   const painelQ = useQuery({
-    queryKey: ["carteira", "painel"],
+    queryKey: ["carteira", "painel", empresaId],
     retry: false,
     queryFn: async () => {
-      const { data, error } = await rpc("fn_carteira_painel");
+      const { data, error } = await rpc("fn_carteira_painel", { p_empresa_id: empresaId });
       if (error) throw error;
       return lerPainel(data);
     },
   });
   const demandasQ = useQuery({
-    queryKey: ["carteira", "demandas"],
+    queryKey: ["carteira", "demandas", empresaId],
     retry: false,
     queryFn: async () => {
-      const { data, error } = await rpc("fn_carteira_demandas");
+      const { data, error } = await rpc("fn_carteira_demandas", { p_empresa_id: empresaId });
       if (error) throw error;
       return lerDemandas(data);
     },
@@ -160,7 +170,7 @@ export default function PainelCarteira() {
   const resumo = useMemo(() => resumoCarteira(clientes, colunas), [clientes, colunas]);
   const demandasVisiveis = demandas.filter((d) => fSit === "todas" || d.situacao === "pendente" || d.situacao === "em_oferta");
 
-  const recarregar = () => Promise.all([qc.invalidateQueries({ queryKey: ["carteira", "painel"] }), qc.invalidateQueries({ queryKey: ["carteira", "demandas"] })]);
+  const recarregar = () => Promise.all([qc.invalidateQueries({ queryKey: ["carteira", "painel", empresaId] }), qc.invalidateQueries({ queryKey: ["carteira", "demandas", empresaId] })]);
   const abrirOferta = (clienteId: string, itemId: string, nome: string) => navigate({ to: "/orcamentos", search: { abrir: "novo", cliente: clienteId, item: itemId, nome } });
 
   const clicar = async (c: ClienteCarteira, k: ColunaCarteira) => {
@@ -190,13 +200,14 @@ export default function PainelCarteira() {
         title: `Solicitar ${k.nome} para ${quem}?`,
         description: `O pedido vai para a equipe comercial, que gera a Oferta para o cliente.${troca} Nada é contratado nem cobrado agora.`,
         placeholder: "Observação para a equipe comercial (opcional)",
+        required: false,
         multiline: true,
         confirmText: "Solicitar Oferta",
       });
       if (obs === null) return;
     }
     setOcupado(`${c.id}:${k.itemId}`);
-    const { error } = await rpc("fn_carteira_demanda_criar", { p_cliente: c.id, p_item: k.itemId, p_observacao: obs });
+    const { error } = await rpc("fn_carteira_demanda_criar", { p_cliente: c.id, p_item: k.itemId, p_observacao: obs, p_empresa_id: empresaId });
     setOcupado("");
     if (error) { toast.error(erroCarteira(error)); return; }
     await recarregar();
@@ -214,7 +225,7 @@ export default function PainelCarteira() {
       confirmText: "Descartar",
     });
     if (!motivo) return;
-    const { error } = await rpc("fn_carteira_demanda_descartar", { p_id: d.id, p_motivo: motivo });
+    const { error } = await rpc("fn_carteira_demanda_descartar", { p_id: d.id, p_motivo: motivo, p_empresa_id: empresaId });
     if (error) { toast.error(erroCarteira(error)); return; }
     toast.success("Demanda descartada.");
     await recarregar();

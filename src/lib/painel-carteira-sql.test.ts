@@ -196,4 +196,44 @@ describe("Painel da Carteira", () => {
     const m = await db.query<{ n: number }>("SELECT count(*)::int AS n FROM menu m JOIN funcoes f ON f.id = m.funcoes_id WHERE f.path = '/parceiros/carteira' AND m.can_read");
     expect(m.rows[0]!.n).toBe(1);
   });
+  it("Master alterna entre fornecedora e revendedores sem misturar clientes, planos ou serviços", async () => {
+    const p = (empresa: number) => como<Painel>(100, `fn_carteira_painel('${id(empresa)}')`);
+    expect((await p(1)).clientes.map((c) => c.nome)).toEqual(["Facil", "Indústria Sol", "Manhattan", "Ybyrá", "Zipp"]);
+    expect((await p(3)).clientes.map((c) => c.nome)).toEqual(["Manhattan"]);
+    const z = await p(2);
+    expect(z.fornecedora).toBe(false);
+    expect(z.clientes.map((c) => c.nome)).toEqual(["Ybyrá"]);
+    expect(z.clientes[0]!.ativos[id(11)]).toBe("#2026-0001");
+    expect((await p(1)).fornecedora).toBe(true);
+  });
+
+  it("usuário de revendedor não consegue forjar outra empresa nas quatro ações", async () => {
+    for (const fn of [
+      `fn_carteira_painel('${id(1)}')`, `fn_carteira_demandas('${id(1)}')`,
+      `fn_carteira_demanda_criar('${id(21)}','${id(12)}',NULL,'${id(1)}')`,
+      `fn_carteira_demanda_descartar('${id(999)}','x','${id(1)}')`,
+    ]) await expect(como(201, fn)).rejects.toThrow(/não pode acessar/);
+    await expect(como(100, `fn_carteira_painel('${id(999)}')`)).rejects.toThrow(/não encontrada/);
+    await expect(como(999, `fn_carteira_painel('${id(1)}')`)).rejects.toThrow(/Entre no sistema/);
+  });
+
+  it("demandas do Master respeitam a empresa ativa e revendedor nunca resolve", async () => {
+    const z = await como<Demanda[]>(100, `fn_carteira_demandas('${id(2)}')`);
+    expect(z.length).toBeGreaterThan(0);
+    expect(z.every((d) => d.cliente === "Ybyrá" && !d.pode_resolver)).toBe(true);
+    const g = await como<Demanda[]>(100, `fn_carteira_demandas('${id(3)}')`);
+    expect(g.every((d) => d.cliente === "Manhattan" && !d.pode_resolver)).toBe(true);
+    expect((await como<Demanda[]>(100, `fn_carteira_demandas('${id(1)}')`)).some((d) => d.pode_resolver)).toBe(true);
+  });
+
+  it("pedido e descarte do Master usam a empresa ativa e preservam autoria", async () => {
+    const r = await como<{ id: string; nova: boolean }>(100, `fn_carteira_demanda_criar('${id(25)}','${id(11)}','teste','${id(9)}')`);
+    const row = (await db.query<{ solicitante_empresa_id: string; solicitado_por: string }>(`SELECT solicitante_empresa_id, solicitado_por FROM carteira_demandas WHERE id='${r.id}'`)).rows[0]!;
+    expect(row).toEqual({ solicitante_empresa_id: id(9), solicitado_por: id(100) });
+    await expect(como(100, `fn_carteira_demanda_descartar('${r.id}','x','${id(9)}')`)).rejects.toThrow(/não encontrada/);
+    await como(100, `fn_carteira_demanda_descartar('${r.id}','sem interesse','${id(1)}')`);
+    expect((await como<Demanda[]>(100, `fn_carteira_demandas('${id(9)}')`)).find((d) => d.id === r.id)?.situacao).toBe("descartada");
+    await expect(como(100, `fn_carteira_demanda_criar('${id(22)}','${id(11)}',NULL,'${id(2)}')`)).rejects.toThrow(/sua carteira/);
+  });
+
 });

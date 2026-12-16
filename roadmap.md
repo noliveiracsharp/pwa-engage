@@ -302,3 +302,8 @@
 - [x] Conferido em 1280, 390 e 320 px com dados simulados, como revendedor e como fornecedora.
 - [ ] Rodar conectcon-painel-carteira.sql, marcar os serviços e validar com um revendedor real — depende do usuário.
 - [ ] Definir: clique em serviço já contratado (desativação) e prazo de laudo vencido — depende do usuário.
+
+## Painel da Carteira — empresa ativa
+- [x] Isolar painel, demandas e ações pela empresa selecionada, com autorização no banco.
+- [x] 23 testes passaram; troca ConectCon/GK/Zipp, plano preservado e pedido/demandas isolados conferidos em 1280, 390 e 320 px com dados simulados; script entregue para instalação.
+- [ ] Instalar script atualizado e conferir carteiras reais — depende do usuário no banco próprio.
