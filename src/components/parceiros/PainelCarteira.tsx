@@ -15,7 +15,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
 import {
   demandasPendentes, erroCarteira, estadoServico, FILTRO_VAZIO, filtrarCarteira, lerDemandas, lerPainel, nomeCliente, planosDoCliente,
-  resumoCarteira, ROTULO_SITUACAO, SEM_PLANO, type ClienteCarteira, type ColunaCarteira, type Contato, type DemandaCarteira, type SituacaoDemanda,
+  resumoCarteira, ROTULO_SITUACAO, SEM_CLASSIFICACAO, SEM_PLANO, type ClienteCarteira, type ColunaCarteira, type Contato, type DemandaCarteira, type SituacaoDemanda,
 } from "@/lib/painel-carteira";
 
 const dataBR = (iso: string) => (iso ? new Date(`${iso.slice(0, 10)}T12:00:00`).toLocaleDateString("pt-BR") : "—");
@@ -36,15 +36,15 @@ function LinhaContato({ titulo, c }: { titulo: string; c: Contato | null }) {
   );
 }
 
-/** Nome, classificação logo depois e o (i) com endereço, síndico e gerente. */
-function NomeCliente({ c }: { c: ClienteCarteira }) {
+/** Nome e o (i) com endereço, síndico e gerente. No celular a classificação vem logo depois do nome; no computador ela tem coluna própria. */
+function NomeCliente({ c, comClassificacao }: { c: ClienteCarteira; comClassificacao?: boolean }) {
   const local = [c.endereco, [c.cidade, c.uf].filter(Boolean).join(" / ")].filter(Boolean).join(" · ");
   return (
     <div className="flex min-w-0 items-center gap-1.5">
       <div className="min-w-0">
         <p className="truncate font-medium">
           {nomeCliente(c)}
-          {c.classificacao && <span className="font-normal text-muted-foreground"> · {c.classificacao}</span>}
+          {comClassificacao && c.classificacao && <span className="font-normal text-muted-foreground"> · {c.classificacao}</span>}
         </p>
         {c.revendedor && <p className="truncate text-xs text-muted-foreground">Por {c.revendedor}</p>}
       </div>
@@ -68,6 +68,29 @@ function NomeCliente({ c }: { c: ClienteCarteira }) {
         </PopoverContent>
       </Popover>
     </div>
+  );
+}
+
+/** (i) do serviço: mostra a descrição cadastrada em "Descrição padrão na Oferta". */
+function InfoServico({ itens, rotulo }: { itens: ColunaCarteira[]; rotulo: string }) {
+  return (
+    <Popover>
+      <PopoverTrigger asChild>
+        <Button type="button" variant="ghost" size="icon" className="size-6 shrink-0 text-muted-foreground" aria-label={`Descrição de ${rotulo}`}>
+          <Info className="size-3.5" />
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent align="start" className="max-h-[70vh] w-80 max-w-[calc(100vw-2rem)] space-y-3 overflow-y-auto text-left normal-case tracking-normal">
+        {itens.map((k) => (
+          <div key={k.itemId}>
+            <p className="font-semibold text-foreground">{k.nome}</p>
+            <p className={cn("whitespace-pre-line break-words text-sm font-normal", k.descricao ? "text-foreground" : "text-muted-foreground")}>
+              {k.descricao || "Sem descrição cadastrada."}
+            </p>
+          </div>
+        ))}
+      </PopoverContent>
+    </Popover>
   );
 }
 
@@ -154,18 +177,20 @@ export default function PainelCarteira() {
       await avisar({ title: "Oferta já solicitada", description: `O pedido de ${k.nome} para ${quem} está aguardando a Oferta. Acompanhe em Demandas.` });
       return;
     }
+    const atual = k.papel === "plano" ? planosDoCliente(c, colunas).map((x) => x.nome).join(", ") : "";
+    const troca = atual ? ` O plano atual (${atual}) continua valendo até a nova Oferta ser ganha.` : "";
     let obs: string | null = "";
     if (geraOferta) {
       const ok = await confirmar({
         title: "Deseja gerar uma Oferta para este cliente?",
-        description: `${k.nome} para ${quem}. A Oferta abre preenchida para você revisar; nada é contratado nem cobrado automaticamente.`,
+        description: `${k.nome} para ${quem}.${troca} A Oferta abre preenchida para você revisar; nada é contratado nem cobrado automaticamente.`,
         confirmText: "Gerar Oferta",
       });
       if (!ok) return;
     } else {
       obs = await perguntar({
         title: `Solicitar ${k.nome} para ${quem}?`,
-        description: "O pedido vai para a equipe comercial, que gera a Oferta para o cliente. Nada é contratado nem cobrado agora.",
+        description: `O pedido vai para a equipe comercial, que gera a Oferta para o cliente.${troca} Nada é contratado nem cobrado agora.`,
         placeholder: "Observação para a equipe comercial (opcional)",
         multiline: true,
         confirmText: "Solicitar Oferta",
@@ -239,6 +264,7 @@ export default function PainelCarteira() {
                 <SelectTrigger id="cart_class" aria-label="Classificação"><SelectValue /></SelectTrigger>
                 <SelectContent sort={false}>
                   <SelectItem value="todos">Todas</SelectItem>
+                  {clientes.some((c) => !c.classificacao) && <SelectItem value={SEM_CLASSIFICACAO}>Sem classificação</SelectItem>}
                   {classificacoes.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}
                 </SelectContent>
               </Select>
@@ -264,8 +290,9 @@ export default function PainelCarteira() {
               <thead className="bg-muted/50 text-left text-xs uppercase tracking-wide text-muted-foreground">
                 <tr>
                   <th scope="col" className="px-3 py-2">Cliente</th>
-                  {planos.length > 0 && <th scope="col" className="px-3 py-2">Plano</th>}
-                  {servicos.map((k) => <th key={k.itemId} scope="col" className="px-2 py-2 text-center">{k.nome}</th>)}
+                  <th scope="col" className="px-3 py-2">Classificação</th>
+                  {planos.length > 0 && <th scope="col" className="px-3 py-2"><span className="inline-flex items-center gap-0.5">Plano<InfoServico itens={planos} rotulo="planos" /></span></th>}
+                  {servicos.map((k) => <th key={k.itemId} scope="col" className="px-2 py-2 text-center"><span className="inline-flex items-center gap-0.5 whitespace-nowrap">{k.nome}<InfoServico itens={[k]} rotulo={k.nome} /></span></th>)}
                   <th scope="col" className="whitespace-nowrap px-3 py-2">Laudo técnico</th>
                 </tr>
               </thead>
@@ -273,6 +300,7 @@ export default function PainelCarteira() {
                 {linhas.map((c) => (
                   <tr key={c.id}>
                     <td className="max-w-xs px-3 py-2"><NomeCliente c={c} /></td>
+                    <td className="whitespace-nowrap px-3 py-2 text-muted-foreground">{c.classificacao || "—"}</td>
                     {planos.length > 0 && <td className="px-3 py-2"><CelulaPlano c={c} planos={planos} colunas={colunas} ocupado={ocupado} onClick={clicar} /></td>}
                     {servicos.map((k) => (
                       <td key={k.itemId} className="px-2 py-2 text-center">
@@ -282,7 +310,7 @@ export default function PainelCarteira() {
                     <td className="whitespace-nowrap px-3 py-2">{dataBR(c.laudo)}</td>
                   </tr>
                 ))}
-                {linhas.length === 0 && <tr><td colSpan={2 + servicos.length + (planos.length ? 1 : 0)} className="px-3 py-8 text-center text-muted-foreground">Nenhum cliente encontrado.</td></tr>}
+                {linhas.length === 0 && <tr><td colSpan={3 + servicos.length + (planos.length ? 1 : 0)} className="px-3 py-8 text-center text-muted-foreground">Nenhum cliente encontrado.</td></tr>}
               </tbody>
             </table>
           </div>
@@ -291,16 +319,16 @@ export default function PainelCarteira() {
           <ul className="space-y-2 md:hidden">
             {linhas.map((c) => (
               <li key={c.id} className="min-w-0 space-y-3 rounded-lg border p-3">
-                <NomeCliente c={c} />
+                <NomeCliente c={c} comClassificacao />
                 {planos.length > 0 && (
                   <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 text-sm">
-                    <span className="text-muted-foreground">Plano</span>
+                    <span className="inline-flex min-w-0 items-center gap-0.5 text-muted-foreground">Plano<InfoServico itens={planos} rotulo="planos" /></span>
                     <CelulaPlano c={c} planos={planos} colunas={colunas} ocupado={ocupado} onClick={clicar} />
                   </div>
                 )}
                 {servicos.map((k) => (
                   <div key={k.itemId} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-2 text-sm">
-                    <span className="min-w-0 truncate">{k.nome}</span>
+                    <span className="flex min-w-0 items-center gap-0.5"><span className="min-w-0 truncate">{k.nome}</span><InfoServico itens={[k]} rotulo={k.nome} /></span>
                     <BotaoServico estado={estadoServico(c, k.itemId)} rotulo={k.nome} ocupado={ocupado === `${c.id}:${k.itemId}`} onClick={() => void clicar(c, k)} />
                   </div>
                 ))}
@@ -372,25 +400,30 @@ function Kpi({ titulo, valor, detalhe, destaque }: { titulo: string; valor: stri
   );
 }
 
-/** Plano contratado (selo) ou, sem plano, os planos disponíveis para pedir. */
+/** Plano ativo numa lista: vem o que está contratado; escolher outro pede a Oferta (o plano só muda quando ela é ganha). */
 function CelulaPlano({ c, planos, colunas, ocupado, onClick }: {
   c: ClienteCarteira; planos: ColunaCarteira[]; colunas: ColunaCarteira[]; ocupado: string; onClick: (c: ClienteCarteira, k: ColunaCarteira) => Promise<void>;
 }) {
   const tem = planosDoCliente(c, colunas);
-  if (tem.length) return <div className="flex flex-wrap justify-end gap-1 md:justify-start">{tem.map((k) => <Badge key={k.itemId} className="bg-success text-success-foreground">{k.nome}</Badge>)}</div>;
+  const atual = tem[0]?.itemId ?? "";
+  const pedidos = planos.filter((k) => estadoServico(c, k.itemId) === "pendente");
   return (
-    <div className="flex flex-wrap justify-end gap-1 md:justify-start">
-      {planos.map((k) => {
-        const pendente = estadoServico(c, k.itemId) === "pendente";
-        return (
-          <button key={k.itemId} type="button" disabled={ocupado === `${c.id}:${k.itemId}`} onClick={() => void onClick(c, k)}
-            aria-label={`${k.nome}: ${pendente ? "Oferta solicitada" : "não contratado"}`}
-            className={cn("inline-flex select-none items-center gap-1 rounded-full border px-2 py-0.5 text-xs transition-colors focus-visible:outline-hidden focus-visible:ring-3 focus-visible:ring-ring disabled:opacity-50",
-              pendente ? "border-warning bg-warning/15 text-warning-foreground" : "border-dashed text-muted-foreground hover:border-primary hover:text-primary")}>
-            {pendente && <Clock className="size-3" />}{k.nome}
-          </button>
-        );
-      })}
+    <div className="min-w-0 space-y-1">
+      <Select value={atual} disabled={ocupado.startsWith(`${c.id}:`)} onValueChange={(v) => {
+        const k = planos.find((x) => x.itemId === v);
+        if (k && v !== atual) void onClick(c, k);
+      }}>
+        <SelectTrigger aria-label={`Plano de ${nomeCliente(c)}`} className={cn("h-8 w-44 max-w-full text-xs", atual && "border-success text-success")}>
+          <SelectValue placeholder="Sem plano" />
+        </SelectTrigger>
+        <SelectContent>
+          {planos.map((k) => <SelectItem key={k.itemId} value={k.itemId}>{k.nome}</SelectItem>)}
+        </SelectContent>
+      </Select>
+      {tem.length > 1 && <p className="text-xs text-muted-foreground">Também: {tem.slice(1).map((k) => k.nome).join(", ")}</p>}
+      {pedidos.length > 0 && (
+        <p className="flex items-center gap-1 text-xs text-warning-foreground"><Clock className="size-3 shrink-0" />Oferta solicitada: {pedidos.map((k) => k.nome).join(", ")}</p>
+      )}
     </div>
   );
 }

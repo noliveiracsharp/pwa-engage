@@ -10,7 +10,7 @@ async function como<T = Record<string, unknown>>(n: number, consulta: string): P
   try { return (await db.query<{ r: T }>(`SELECT (${consulta}) AS r`)).rows[0]!.r; } finally { await db.exec("RESET ROLE;"); }
 }
 type Cliente = { id: string; nome: string; classificacao: string | null; ativos: Record<string, string>; pendentes: string[]; laudo: string | null; contatos: { sindico: { nome: string } | null; gerente: { nome: string } | null }; revendedor: string | null };
-type Painel = { fornecedora: boolean; gestor: boolean; colunas: { item_id: string; nome: string; papel: string }[]; clientes: Cliente[] };
+type Painel = { fornecedora: boolean; gestor: boolean; colunas: { item_id: string; nome: string; papel: string; descricao: string | null }[]; clientes: Cliente[] };
 type Demanda = { id: string; cliente: string; servico: string; situacao: string; pode_resolver: boolean; oferta_numero: string | null; solicitante_empresa: string };
 const painel = (n: number) => como<Painel>(n, "fn_carteira_painel()");
 const demandas = (n: number) => como<Demanda[]>(n, "fn_carteira_demandas()");
@@ -31,7 +31,7 @@ CREATE TABLE empresas(id uuid PRIMARY KEY, nome text, titulo text, empresa_pai_i
 CREATE TABLE parceiros_classifica(id uuid PRIMARY KEY, descricao text);
 CREATE TABLE perfil(id uuid PRIMARY KEY, descricao text, ordem int4, is_gestor boolean NOT NULL DEFAULT false);
 CREATE TABLE usuarios(id uuid PRIMARY KEY, nome text, email text, empresa_id uuid, perfil_id uuid);
-CREATE TABLE itens(id uuid PRIMARY KEY, empresa_id uuid, tipo text, descricao text, status boolean DEFAULT true);
+CREATE TABLE itens(id uuid PRIMARY KEY, empresa_id uuid, tipo text, descricao text, status boolean DEFAULT true, especificacao text);
 CREATE TABLE kanban_etapas(id uuid PRIMARY KEY, etapa_ganha boolean);
 CREATE TABLE orcamentos(id uuid PRIMARY KEY, empresa_id uuid, parceiro_id uuid, numero text, situacao text, kanban_etapa_id uuid, created_at timestamptz DEFAULT now());
 CREATE TABLE orcamento_itens(id uuid PRIMARY KEY DEFAULT gen_random_uuid(), orcamento_id uuid REFERENCES orcamentos(id), item_id uuid);
@@ -92,6 +92,13 @@ describe("Painel da Carteira", () => {
     await como(100, `fn_item_carteira_salvar('${id(13)}',false,'servico')`);
     expect(await como(100, `fn_item_carteira('${id(11)}')`)).toEqual({ exibir: true, papel: "plano" });
     expect((await painel(101)).colunas.map((c) => `${c.papel}:${c.nome}`)).toEqual(["plano:Blindagem Pro", "servico:Smart Access"]);
+  });
+
+  it("a descrição do serviço vem do texto da Oferta, sem formatação; vazia quando não há", async () => {
+    await db.exec(`UPDATE itens SET especificacao = '<p>Controle de <b>acesso</b> &amp; visitantes</p><p>Sem&nbsp;chaves</p>' WHERE id = '${id(12)}'`);
+    const c = (await painel(201)).colunas;
+    expect(c.find((k) => k.nome === "Smart Access")!.descricao).toBe("Controle de acesso & visitantes\nSem chaves");
+    expect(c.find((k) => k.nome === "Blindagem Pro")!.descricao).toBeNull();
   });
 
   it("a fornecedora vê clientes diretos e os dos revendedores; fornecedor e inativo ficam fora", async () => {

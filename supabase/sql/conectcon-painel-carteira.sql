@@ -182,6 +182,15 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
    WHERE f.empresa_id = p_empresa OR NOT EXISTS (SELECT 1 FROM f x WHERE x.empresa_id = p_empresa);
 $$;
 
+-- Descrição do serviço para o (i) do painel: o texto de "Descrição padrão na Oferta", sem formatação.
+CREATE OR REPLACE FUNCTION public._carteira_texto(p_html text)
+RETURNS text
+LANGUAGE sql IMMUTABLE AS $$
+  SELECT nullif(left(btrim(regexp_replace(regexp_replace(replace(replace(regexp_replace(regexp_replace(
+           coalesce(p_html, ''), '<(br|/p|/li|/div|/h[1-6])[^>]*>', E'\n', 'gi'), '<[^>]*>', ' ', 'g'),
+           '&nbsp;', ' '), '&amp;', '&'), '[ \t]+', ' ', 'g'), '\s*\n\s*', E'\n', 'g'), E' \n\t'), 1200), '');
+$$;
+
 -- Painel: colunas e clientes da carteira de quem está logado.
 CREATE OR REPLACE FUNCTION public.fn_carteira_painel()
 RETURNS jsonb
@@ -195,7 +204,8 @@ BEGIN
   v_forn := public._carteira_fornecedores(u.empresa_id);
   v_sou := u.empresa_id = ANY (v_forn);
 
-  SELECT coalesce(jsonb_agg(jsonb_build_object('item_id', i.id, 'nome', i.descricao, 'papel', c.papel)
+  SELECT coalesce(jsonb_agg(jsonb_build_object('item_id', i.id, 'nome', i.descricao, 'papel', c.papel,
+                                               'descricao', public._carteira_texto(to_jsonb(i) ->> 'especificacao'))
                             ORDER BY (c.papel = 'plano') DESC, i.descricao), '[]'::jsonb)
     INTO v_cols
     FROM public.itens_carteira c JOIN public.itens i ON i.id = c.item_id
@@ -375,7 +385,7 @@ DO $$ DECLARE f text; BEGIN
   FOREACH f IN ARRAY ARRAY[
     '_carteira_usuario()', '_carteira_clientes(uuid, boolean)', '_carteira_oferta_ganha(public.orcamentos)',
     '_carteira_rescindida(uuid)', '_carteira_ativos(uuid, uuid[])', '_carteira_contatos(uuid)',
-    '_carteira_laudo(uuid, uuid[])', '_carteira_classificacao(text)', '_carteira_fornecedores(uuid)'] LOOP
+    '_carteira_laudo(uuid, uuid[])', '_carteira_classificacao(text)', '_carteira_fornecedores(uuid)', '_carteira_texto(text)'] LOOP
     EXECUTE format('REVOKE ALL ON FUNCTION public.%s FROM PUBLIC, anon, authenticated', f);
   END LOOP;
   FOREACH f IN ARRAY ARRAY[

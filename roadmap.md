@@ -297,6 +297,8 @@
 - [x] Banco: serviços que viram coluna (só Master), carteira por empresa/revendedor e demandas de Oferta; 9 testes.
 - [x] Tela: aba Painel da Carteira (matriz, classificação, ⓘ, laudo) e fila de demandas; Oferta abre preenchida sem salvar.
 - [x] Chave "Painel da Carteira" no cadastro do serviço recorrente (não conferida no navegador).
+- [x] Ajustes: classificação em coluna própria com filtro, plano em lista com o ativo selecionado e (i) com a descrição dos serviços.
+- [ ] Rodar de novo conectcon-painel-carteira.sql para as descrições aparecerem — depende do usuário no banco próprio.
 - [x] Conferido em 1280, 390 e 320 px com dados simulados, como revendedor e como fornecedora.
 - [ ] Rodar conectcon-painel-carteira.sql, marcar os serviços e validar com um revendedor real — depende do usuário.
 - [ ] Definir: clique em serviço já contratado (desativação) e prazo de laudo vencido — depende do usuário.

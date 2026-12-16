@@ -1,7 +1,8 @@
 /** Painel da Carteira: leitura da resposta de fn_carteira_painel e regras puras da tela. */
 
 export type Contato = { nome: string; email: string; celular: string };
-export type ColunaCarteira = { itemId: string; nome: string; papel: "plano" | "servico" };
+/** descricao: texto de "Descrição padrão na Oferta" do serviço, já sem formatação. */
+export type ColunaCarteira = { itemId: string; nome: string; papel: "plano" | "servico"; descricao: string };
 export type ClienteCarteira = {
   id: string;
   nome: string;
@@ -57,7 +58,7 @@ export function lerPainel(dados: unknown): PainelCarteira {
     gestor: d["gestor"] === true,
     colunas: lista(d["colunas"]).map((c) => {
       const o = obj(c);
-      return { itemId: txt(o["item_id"]), nome: txt(o["nome"]), papel: o["papel"] === "plano" ? "plano" as const : "servico" as const };
+      return { itemId: txt(o["item_id"]), nome: txt(o["nome"]), papel: o["papel"] === "plano" ? "plano" as const : "servico" as const, descricao: txt(o["descricao"]) };
     }).filter((c) => c.itemId),
     clientes: lista(d["clientes"]).map((c) => {
       const o = obj(c);
@@ -108,6 +109,7 @@ export function planosDoCliente(c: Pick<ClienteCarteira, "ativos">, colunas: Col
 
 export type FiltroCarteira = { busca: string; classificacao: string; plano: string };
 export const SEM_PLANO = "__sem__";
+export const SEM_CLASSIFICACAO = "__sem_class__";
 export const FILTRO_VAZIO: FiltroCarteira = { busca: "", classificacao: "todos", plano: "todos" };
 const semAcento = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
 
@@ -115,7 +117,7 @@ export function filtrarCarteira(clientes: ClienteCarteira[], colunas: ColunaCart
   const q = semAcento(f.busca.trim());
   return clientes.filter((c) => {
     if (q && !semAcento([c.nome, c.fantasia, c.cidade, c.classificacao, c.revendedor, c.sindico?.nome ?? ""].join(" ")).includes(q)) return false;
-    if (f.classificacao !== "todos" && c.classificacao !== f.classificacao) return false;
+    if (f.classificacao === SEM_CLASSIFICACAO ? c.classificacao !== "" : f.classificacao !== "todos" && c.classificacao !== f.classificacao) return false;
     if (f.plano === SEM_PLANO) return planosDoCliente(c, colunas).length === 0;
     return f.plano === "todos" || f.plano in c.ativos;
   });
