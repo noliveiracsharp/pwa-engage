@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { erroValorPix, desfechoEnvio, erroPixEnvio, pixEnvioDe, pixEnvioVivo, podeLiberarPix, statusDoBanco, statusDoBoleto, statusDoRetorno, statusPagamentoBanco } from "./pix-envio";
+import { meioDaForma, erroValorPix, desfechoEnvio, erroPixEnvio, pixEnvioDe, pixEnvioVivo, podeLiberarPix, statusDoBanco, statusDoBoleto, statusDoRetorno, statusPagamentoBanco } from "./pix-envio";
 
 describe("Envio de Pix pelo banco", () => {
+  it("Registrar pagamento envia Pix e boleto; outras formas não disparam o banco", () => {
+    expect(meioDaForma("Pix")).toBe("pix");
+    expect(meioDaForma("Boleto")).toBe("boleto");
+    for (const forma of ["Dinheiro", "Transferência", "Cheque", "Cartão de crédito", ""]) expect(meioDaForma(forma)).toBeNull();
+  });
   it("só PAGO na consulta do banco conta como pago", () => {
     expect(statusDoBanco("PAGO")).toBe("pago");
     for (const s of ["ENVIADO", "DEBITADO", "APROVADO", "CRIADO"]) expect(statusDoBanco(s)).toBe("processando");

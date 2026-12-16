@@ -1,4 +1,4 @@
-import { useId, useRef, useState } from "react";
+import { useId, useState } from "react";
 import { FileUp, Loader2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
@@ -12,12 +12,12 @@ const dataBR = (iso: string) => iso.split("-").reverse().join("/");
 
 /** Linha digitável do boleto na conta a pagar: confere os dígitos ao digitar ou colar, mostra valor e vencimento
  *  do boleto e lê o número direto do PDF. Nunca altera a conta sozinho quando ela já tem valor: oferece o botão. */
-export function BoletoCampo({ value, onChange, disabled, valorConta, vencimentoConta, onUsar, onPdf }: {
+export function BoletoCampo({ value, onChange, disabled, valorConta, vencimentoConta, onUsar, onPdf, permitirUsar = true }: {
   value: string; onChange: (v: string) => void; disabled?: boolean; valorConta: number; vencimentoConta: string;
   onUsar: (b: BoletoLido) => void; onPdf?: (c: ContaLida) => void;
+  permitirUsar?: boolean;
 }) {
   const id = useId();
-  const arquivo = useRef<HTMLInputElement>(null);
   const [lendo, setLendo] = useState(false);
   const lido = lerBoleto(value);
   const boleto = lido && "boleto" in lido ? lido.boleto : null;
@@ -45,12 +45,13 @@ export function BoletoCampo({ value, onChange, disabled, valorConta, vencimentoC
           onChange={(e) => onChange(e.target.value)}
           onBlur={() => { if (boleto) onChange(formatarLinhaDigitavel(boleto.linha)); }} />
         {!disabled && (
-          <Button type="button" variant="outline" className="shrink-0 justify-self-start" disabled={lendo} onClick={() => arquivo.current?.click()}>
-            {lendo ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <FileUp className="mr-1 h-4 w-4" />}Ler do PDF
-          </Button>
+          <label className="relative inline-flex h-9 items-center justify-self-start rounded-md border px-3 text-sm font-medium focus-within:ring-2 focus-within:ring-ring">
+            {lendo ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <FileUp className="mr-1 h-4 w-4" />} {lendo ? "Lendo PDF…" : "Ler do PDF"}
+            <input type="file" accept="application/pdf,.pdf" aria-label="Ler do PDF" disabled={lendo}
+              className="absolute inset-0 h-full w-full cursor-pointer opacity-0"
+              onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void lerPdf(f); }} />
+          </label>
         )}
-        <input ref={arquivo} type="file" accept="application/pdf" className="hidden" tabIndex={-1} aria-hidden="true"
-          onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) void lerPdf(f); }} />
       </div>
       <div id={`${id}-ajuda`} role="status" aria-live="polite" className="text-xs">
         {erro && <p className="text-destructive">{erro}</p>}
@@ -61,7 +62,7 @@ export function BoletoCampo({ value, onChange, disabled, valorConta, vencimentoC
               {boleto.valor ? ` de ${formatBRL(boleto.valor)}` : " sem valor no código"}
               {boleto.vencimento ? `, vencimento em ${dataBR(boleto.vencimento)}` : ""}.
             </p>
-            {!disabled && difere && (
+            {!disabled && permitirUsar && difere && (
               <Button type="button" variant="link" size="sm" className="h-auto p-0 text-xs" onClick={() => onUsar(boleto)}>Usar valor e vencimento do boleto</Button>
             )}
           </div>

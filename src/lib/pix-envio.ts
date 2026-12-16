@@ -1,6 +1,8 @@
 /** Pagamentos pelo banco integrado em Contas a Pagar: Pix na chave do fornecedor e boleto pela linha digitável.
  *  Regras puras, espelhadas na função "banco-cobranca" (versão 5) e em supabase/sql/conectcon-pix-envio.sql. */
 export type MeioPagamentoBanco = "pix" | "boleto";
+/** Só estas formas enviam dinheiro pela integração; as demais continuam na baixa manual. */
+export const meioDaForma = (forma: string): MeioPagamentoBanco | null => forma === "Pix" ? "pix" : forma === "Boleto" ? "boleto" : null;
 export const meioPagamentoBanco = (m: unknown): MeioPagamentoBanco => (m === "boleto" ? "boleto" : "pix");
 export type StatusPixEnvio = "enviando" | "processando" | "aguardando_aprovacao" | "agendado" | "pago" | "falhou" | "incerto";
 

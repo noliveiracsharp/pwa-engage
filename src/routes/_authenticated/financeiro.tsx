@@ -59,7 +59,7 @@ import { useFinanceiroRpc } from "@/lib/financeiro-rpc";
 import { dadosBancariosDe, temPix, type DadosBancarios } from "@/lib/dados-bancarios";
 import { PagarPara, copiarPixFornecedor } from "@/components/financeiro/PagarPara";
 import { PixEnvioDialog } from "@/components/financeiro/PixEnvioDialog";
-import { pixEnvioDe, pixEnvioVivo, statusPagamentoBanco, type MeioPagamentoBanco, type PixEnvio } from "@/lib/pix-envio";
+import { meioDaForma, pixEnvioDe, pixEnvioVivo, statusPagamentoBanco, type MeioPagamentoBanco, type PixEnvio } from "@/lib/pix-envio";
 import { BoletoCampo } from "@/components/financeiro/BoletoCampo";
 import { ERRO_BOLETO, formatarLinhaDigitavel, lerBoleto } from "@/lib/conta-importacao";
 
@@ -799,12 +799,6 @@ function Titulos({ tipo, perms }: { tipo: TipoTitulo; perms: Perms }) {
         {tipo === "pagar" && perms.canUpdate && pixEnviosQ.isSuccess && pixEnvioVivo(pixDoTitulo(t)?.status) && (
           <DropdownMenuItem onClick={() => setPagarPix({ t, meio: pixDoTitulo(t)?.meio ?? "pix" })}><Send className="h-4 w-4" /> {pixDoTitulo(t)?.meio === "boleto" ? "Acompanhar boleto enviado ao banco" : "Acompanhar Pix enviado"}</DropdownMenuItem>
         )}
-        {tipo === "pagar" && perms.canUpdate && pixEnviosQ.isSuccess && !pixEnvioVivo(pixDoTitulo(t)?.status) && aberto && contasPix.length > 0 && temPix(bancarioDe(t["parceiro_id"])) && (
-          <DropdownMenuItem onClick={() => setPagarPix({ t, meio: "pix" })}><Send className="h-4 w-4" /> Pagar com Pix pelo banco</DropdownMenuItem>
-        )}
-        {tipo === "pagar" && perms.canUpdate && pixEnviosQ.isSuccess && !pixEnvioVivo(pixDoTitulo(t)?.status) && aberto && contasPix.length > 0 && text(t["linha_digitavel"]).replace(/\D/g, "").length >= 44 && (
-          <DropdownMenuItem onClick={() => setPagarPix({ t, meio: "boleto" })}><Receipt className="h-4 w-4" /> Pagar boleto pelo banco</DropdownMenuItem>
-        )}
         {perms.canUpdate && aberto && s !== "agendado" && (
           <DropdownMenuItem onClick={() => abrirLote("agendar", [t])}><CalendarClock className="h-4 w-4" /> Agendar pagamento</DropdownMenuItem>
         )}
@@ -1208,7 +1202,8 @@ function Titulos({ tipo, perms }: { tipo: TipoTitulo; perms: Perms }) {
       {notasGerar && <GerarNotasDialog empresaId={text(empresaCob?.["id"])} titulos={notasGerar} nomeParceiro={nomeParc} onClose={() => setNotasGerar(null)} onSaved={invalidar} />}
       {reenviarNota && <ReenviarNotaDialog nota={reenviarNota} empresaId={text(empresaCob?.["id"])} onClose={() => setReenviarNota(null)} />}
       {cobrar && <CobrancaDialog titulo={cobrar} parceiro={parceiroById.get(text(cobrar["parceiro_id"]))} onClose={() => setCobrar(null)} onSaved={invalidar} />}
-      {baixar && <BaixaDialog tipo={tipo} titulo={baixar} onClose={() => setBaixar(null)} onSaved={invalidar} pixEmAndamento={tipo === "pagar" && pixEnvioVivo(pixDoTitulo(baixar)?.status)}
+      {baixar && <BaixaDialog tipo={tipo} titulo={baixar} onClose={() => setBaixar(null)} onSaved={() => { void qc.invalidateQueries({ queryKey: ["pix_envios"] }); void invalidar(); }} pixEmAndamento={tipo === "pagar" && pixEnvioVivo(pixDoTitulo(baixar)?.status)}
+        contasBanco={contasPix} envioBanco={pixDoTitulo(baixar)} bancoCarregado={pixEnviosQ.isSuccess}
         pagarPara={tipo === "pagar" && baixar["parceiro_id"] && bancariosQ.isSuccess ? { nome: nomeParc(baixar["parceiro_id"]), dados: bancarioDe(baixar["parceiro_id"]) } : null} />}
       {pagarPix && <PixEnvioDialog titulo={pagarPix.t} meio={pagarPix.meio} nome={nomeParc(pagarPix.t["parceiro_id"])} dados={bancarioDe(pagarPix.t["parceiro_id"])} contas={contasPix} envio={pixDoTitulo(pagarPix.t)}
         onClose={() => setPagarPix(null)} onChanged={() => { void qc.invalidateQueries({ queryKey: ["pix_envios"] }); void invalidar(); }} />}
@@ -1888,7 +1883,7 @@ function TituloSheet({ tipo, registro, modelo, presetCartao, parceiros, cartoes,
                 nome={(() => { const p = parceiros.find((x) => text(rowId(x)) === v.parceiro_id); return p ? text(p["nome_fantasia"] || p["razao_social"]) : ""; })()} />
             </div>
           )}
-          {tipo === "pagar" && !cartaoModo && !text(registro?.["cartao_id"]) && (
+          {tipo === "pagar" && !registro && !cartaoModo && (
             <div className="sm:col-span-2">
               <BoletoCampo value={v.linha_digitavel} disabled={readOnly} valorConta={round2(num(v.valor))} vencimentoConta={v.vencimento}
                 onChange={(x) => setV((s) => {
@@ -2137,8 +2132,9 @@ function TituloSheet({ tipo, registro, modelo, presetCartao, parceiros, cartoes,
   );
 }
 
-function BaixaDialog({ tipo, titulo, onClose, onSaved, pagarPara, pixEmAndamento }: { tipo: TipoTitulo; titulo: Row; onClose: () => void; onSaved: () => void; pagarPara: { nome: string; dados: DadosBancarios | null } | null; pixEmAndamento?: boolean }) {
-  const [v, setV] = useState({ data: hojeISO(), juros: "", desconto: "", forma: FORMAS_PAGAMENTO[0] ?? "Pix", comprovante: "", pagoAgora: "" });
+function BaixaDialog({ tipo, titulo, onClose, onSaved, pagarPara, pixEmAndamento, contasBanco = [], envioBanco = null, bancoCarregado = false }: { tipo: TipoTitulo; titulo: Row; onClose: () => void; onSaved: () => void; pagarPara: { nome: string; dados: DadosBancarios | null } | null; pixEmAndamento?: boolean; contasBanco?: Row[]; envioBanco?: PixEnvio | null; bancoCarregado?: boolean }) {
+  const [v, setV] = useState({ data: hojeISO(), juros: "", desconto: "", forma: text(titulo["forma_pagamento"]) || "Pix", comprovante: "", pagoAgora: "" });
+  const [usarBanco, setUsarBanco] = useState(true);
   const [enviando, setEnviando] = useState(false);
   const jaPago = num(titulo["valor_pago"]);
   const total = valorBaixa(saldoTitulo(titulo), num(v.juros), num(v.desconto));
@@ -2198,18 +2194,29 @@ function BaixaDialog({ tipo, titulo, onClose, onSaved, pagarPara, pixEmAndamento
     onSaved(); onClose();
   };
 
+  const formaBanco = meioDaForma(v.forma);
+  if (tipo === "pagar" && usarBanco && contasBanco.length > 0 && (formaBanco || pixEmAndamento)) {
+    return <PixEnvioDialog key={v.forma} titulo={titulo} nome={pagarPara?.nome ?? "Fornecedor"} dados={pagarPara?.dados ?? null}
+      contas={contasBanco} envio={envioBanco} meio={formaBanco ?? "pix"} bancoDisponivel={bancoCarregado}
+      onClose={onClose} onChanged={onSaved} onForma={(forma) => setV((s) => ({ ...s, forma }))}
+      onManual={() => setUsarBanco(false)} />;
+  }
+
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent>
+      <DialogContent className="max-h-[90dvh] overflow-y-auto">
         <DialogHeader><DialogTitle>{tipo === "receber" ? "Registrar recebimento" : "Registrar pagamento"}</DialogTitle></DialogHeader>
         <p className="text-muted-foreground text-sm">{text(titulo["descricao"])} — {formatBRL(titulo["valor"])}</p>
         {pixEmAndamento && <p className="bg-warning/15 text-warning rounded-md p-3 text-sm" role="alert">Há um pagamento enviado pelo banco em andamento para esta conta (Pix ou boleto). Registrar o pagamento agora pode pagar o fornecedor em dobro.</p>}
+        {tipo === "pagar" && <p className="rounded-md border p-3 text-sm text-muted-foreground">Registro de pagamento já realizado. Esta opção não envia dinheiro ao banco.</p>}
+        {tipo === "pagar" && contasBanco.length > 0 && <Button type="button" variant="outline" disabled={!bancoCarregado}
+          onClick={() => { setUsarBanco(true); if (!formaBanco) setV((s) => ({ ...s, forma: "Pix" })); }}>Pagar pelo banco</Button>}
         {pagarPara && <PagarPara nome={pagarPara.nome} dados={pagarPara.dados} forma={v.forma} />}
         <div className="grid gap-3 sm:grid-cols-2">
           <div className="space-y-1"><Label>Data</Label><Input type="date" value={v.data} onChange={(e) => setV({ ...v, data: e.target.value })} /></div>
-          <div className="space-y-1"><Label>Forma</Label>
+          <div className="space-y-1"><Label htmlFor="baixa-forma">Forma</Label>
             <Select value={v.forma} onValueChange={(x) => setV({ ...v, forma: x })}>
-              <SelectTrigger><SelectValue /></SelectTrigger>
+              <SelectTrigger id="baixa-forma"><SelectValue /></SelectTrigger>
               <SelectContent>{FORMAS_PAGAMENTO.map((x) => <SelectItem key={x} value={x}>{x}</SelectItem>)}</SelectContent>
             </Select></div>
           <div className="space-y-1"><Label>Juros / multa (R$)</Label><Input inputMode="decimal" value={v.juros} onChange={(e) => setV({ ...v, juros: mascaraMoeda(e.target.value) })} placeholder="0,00" /></div>

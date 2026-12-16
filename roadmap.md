@@ -274,3 +274,8 @@
 - [x] Permitir valor parcial com validação no banco e compatibilidade segura com versões antigas.
 - [x] Ajustar confirmação e acompanhamento; 41 testes passaram, SQL reaplicável, função validada com Deno e telas com banco simulado em 1280/390/320 px.
 - [ ] Instalar SQL atualizado, publicar banco-cobranca v5 e conferir Pix real — depende do usuário no banco próprio.
+
+## Registrar pagamento — entrada única
+- [x] Reunir Pix/boleto em Registrar pagamento, manter baixa manual explícita e leitura do PDF por controle nativo acessível.
+- [x] 42 testes passaram; PDF abre e lê, confirmação/cancelamento, Pix parcial, baixa manual e retomada protegida conferidos com banco simulado em 1280/390/320 px.
+- [ ] Conferir pagamento real após publicação — depende do usuário e da integração Inter instalada.
