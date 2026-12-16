@@ -10,7 +10,6 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetFooter } from "@/components/ui/sheet";
 import { BannersEmailButton, useBannersEmail } from "@/components/layout/BannersEmail";
 import { escolherBanner } from "@/lib/regua-cobranca";
 import { REGUA_OFERTA_PADRAO, reguaOfertaSchema, montarEmailOferta, preencherModelo, type ReguaOferta, type EtapaOferta } from "@/lib/regua-ofertas";
@@ -21,7 +20,8 @@ import { type Row } from "@/lib/row";
 import { tabelaLeitura } from "@/lib/procedures-lista";
 
 const SEMANA = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
-export function ReguaOfertas({ open, onOpenChange, canEdit, situacoes }: { open: boolean; onOpenChange: (v:boolean)=>void; canEdit:boolean; situacoes:string[] }) {
+/** Régua de acompanhamento exibida direto na aba (sem painel sobreposto). */
+export function ReguaOfertas({ canEdit, situacoes }: { canEdit:boolean; situacoes:string[] }) {
   const [cfg,setCfg] = useState<ReguaOferta | null>(null);
   const [empresaId,setEmpresaId] = useState<string>();
   const [erro,setErro] = useState("");
@@ -33,7 +33,6 @@ export function ReguaOfertas({ open, onOpenChange, canEdit, situacoes }: { open:
   const banners = useBannersEmail(empresaId);
   const consultar = useServerFn(verificarNumeroWhatsApp);
   useEffect(() => {
-    if (!open) return;
     let ativo = true;
     void (async () => {
       const { data:emp,error } = await supabase.rpc("acompanhamento_empresa");
@@ -48,7 +47,8 @@ export function ReguaOfertas({ open, onOpenChange, canEdit, situacoes }: { open:
       if (ativo) setHistorico(h.data ?? []);
     })().catch(() => setErro("Não foi possível carregar a régua."));
     return () => { ativo = false; };
-  },[open]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- carrega uma vez ao entrar na aba
+  },[]);
   const alterar = (i:number,p:Partial<EtapaOferta>) => setCfg(c => c ? {...c,etapas:c.etapas.map((e,j)=>j===i?{...e,...p}:e)} : c);
   const salvar = async () => {
     if (!cfg || !empresaId) return;
@@ -88,9 +88,8 @@ export function ReguaOfertas({ open, onOpenChange, canEdit, situacoes }: { open:
     const vars={cliente:"Cliente Exemplo",empresa:String(empresa?.["nome_fantasia"] ?? empresa?.["razao_social"] ?? "Empresa"),numero:"#2026-0001",valor:"R$ 299,90",validade:"30/10/2026",descricao:"Oferta de serviços",link:"#"};
     setPrevia(montarEmailOferta({empresaNome:vars.empresa,logo:String(empresa?.["logo"] ?? empresa?.["logo_url"] ?? ""),cor:String(empresa?.["cor_primaria_claro"] ?? ""),cliente:vars.cliente,dias:0,descricao:vars.descricao,valor:299.90,vencimento:"2026-10-30",link:"#",numero:vars.numero,mensagem:preencherModelo(e.mensagem,vars),documento:String(empresa?.["cnpj_cpf"] ?? ""),endereco:String(empresa?.["endereco"] ?? ""),telefone:String(empresa?.["telefone1"] ?? ""),site:String(empresa?.["site_url"] ?? ""),banner:escolherBanner(banners.data?.rows ?? [],"oferta")}));
   };
-  return <Sheet open={open} onOpenChange={v=>{if(!busy)onOpenChange(v)}}><SheetContent className="flex flex-col gap-0 p-0 sm:max-w-none">
-    <SheetHeader className="border-b p-5"><SheetTitle>Régua de acompanhamento de Ofertas</SheetTitle></SheetHeader>
-    <div className="min-h-0 flex-1 overflow-y-auto p-5 space-y-6">
+  return <div>
+    <div className="space-y-6">
       {erro ? <p className="text-sm text-muted-foreground">{erro}</p> : !cfg ? <Loader2 className="h-5 w-5 animate-spin"/> : <>
         <fieldset disabled={!canEdit || busy} className="space-y-6">
           <div className="flex flex-wrap items-center justify-between gap-3"><div className="flex items-center gap-3"><Switch checked={cfg.ativo} onCheckedChange={ativo=>setCfg({...cfg,ativo})}/><Label>Régua ligada</Label></div><BannersEmailButton empresaId={empresaId} cor={String(empresa?.["cor_primaria_claro"] ?? "")} canEdit={canEdit} /></div>
@@ -107,9 +106,9 @@ export function ReguaOfertas({ open, onOpenChange, canEdit, situacoes }: { open:
           </section>)}
         </fieldset>
         {previa&&<div><Button size="sm" variant="ghost" onClick={()=>setPrevia(null)}>Fechar prévia</Button><iframe title="Prévia do e-mail de Oferta" sandbox="" srcDoc={previa} className="w-full h-[660px] border rounded-md"/></div>}
-        {canEdit&&<div className="space-y-2 border-t pt-4"><Button disabled={busy} variant="outline" onClick={verificarCadastros}><ScanLine className="h-4 w-4 mr-2"/>Verificar telefones dos cadastros</Button>{lote&&<p className="text-sm text-muted-foreground" role="status">{lote}</p>}</div>}
+        {canEdit&&<div className="space-y-2 border-t pt-4"><Button disabled={busy} variant="outline" className="h-auto min-h-9 max-w-full whitespace-normal text-left" onClick={verificarCadastros}><ScanLine className="h-4 w-4 mr-2"/>Verificar telefones dos cadastros</Button>{lote&&<p className="text-sm text-muted-foreground" role="status">{lote}</p>}</div>}
         <section className="border-t pt-4"><h3 className="font-medium mb-2">Últimos envios</h3>{historico.length?<div className="overflow-x-auto"><table className="w-full text-sm"><thead><tr className="text-left"><th className="p-2">Data</th><th className="p-2">Etapa</th><th className="p-2">Canal</th><th className="p-2">Situação</th></tr></thead><tbody>{historico.map(h=><tr key={String(h['id'])} className="border-t"><td className="p-2">{new Date(String(h['criado_em'])).toLocaleString('pt-BR')}</td><td className="p-2">{String(h['etapa_id'])}</td><td className="p-2">{String(h['canal'])}</td><td className="p-2" title={String(h['erro']??'')}>{String(h['status'])}</td></tr>)}</tbody></table></div>:<p className="text-sm text-muted-foreground">Nenhum envio registrado.</p>}</section>
       </>}
-    </div><SheetFooter className="shrink-0 border-t p-4 flex-row flex-wrap gap-2"><Button variant="outline" disabled={busy} onClick={()=>onOpenChange(false)}>Cancelar</Button>{canEdit&&cfg&&<><Button variant="outline" disabled={busy} onClick={executar}><Play className="h-4 w-4 mr-1"/>Executar agora</Button><Button disabled={busy} onClick={salvar}>{busy&&<Loader2 className="h-4 w-4 animate-spin mr-1"/>}Salvar</Button></>}</SheetFooter>
-  </SheetContent></Sheet>;
+    </div>{canEdit&&cfg&&!erro&&<div className="sticky bottom-0 z-10 -mx-5 -mb-5 mt-6 flex flex-wrap justify-end gap-2 rounded-b-lg border-t bg-card p-4"><Button variant="outline" disabled={busy} onClick={executar}><Play className="h-4 w-4 mr-1"/>Executar agora</Button><Button disabled={busy} onClick={salvar}>{busy&&<Loader2 className="h-4 w-4 animate-spin mr-1"/>}Salvar</Button></div>}
+  </div>;
 }

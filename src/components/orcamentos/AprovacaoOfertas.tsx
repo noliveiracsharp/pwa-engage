@@ -7,7 +7,6 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { SearchSelect } from "@/components/data-table/SearchSelect";
 import { perguntar } from "@/components/layout/DialogoGlobal";
 import { supabase } from "@/integrations/supabase/client";
@@ -68,7 +67,8 @@ const nomeUsuario = (u: Row | undefined) => String(pick(u ?? {}, ["nome", "email
 
 const VAZIO: ConfigAprovacaoOferta = { ativo: false, aprovadorPrincipalId: null, aprovadoresAdicionais: [], regra: "principal", valorMinimo: 0, margemMinima: 0, descontoMaximo: 0 };
 
-export function ConfigAprovacaoOfertaDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (o: boolean) => void }) {
+/** Configuração do workflow exibida direto na aba. */
+export function ConfigAprovacaoOferta({ canEdit }: { canEdit: boolean }) {
   const qc = useQueryClient();
   const { empresaId } = useAudit();
   const { data: atual } = useConfigAprovacaoOferta();
@@ -93,7 +93,6 @@ export function ConfigAprovacaoOfertaDialog({ open, onOpenChange }: { open: bool
     await qc.invalidateQueries({ queryKey: ["ofertas-workflow"] });
     toast.success(tx("Workflow de aprovação de ofertas salvo."));
     setCfg(null);
-    onOpenChange(false);
   };
 
   const num = (id: string, label: string, val: number, on: (n: number) => void, dica: string) => (
@@ -105,16 +104,14 @@ export function ConfigAprovacaoOfertaDialog({ open, onOpenChange }: { open: bool
   );
 
   return (
-    <Dialog open={open} onOpenChange={(o) => { if (!o) setCfg(null); onOpenChange(o); }}>
-      <DialogContent className="sm:max-w-lg">
-        <DialogHeader><DialogTitle>{tx("Workflow de aprovação de ofertas")}</DialogTitle></DialogHeader>
-        <div className="space-y-4">
-          <div className="flex items-center justify-between gap-3 rounded-md border border-border p-3">
-            <div>
+    <div>
+        <fieldset disabled={!canEdit || salvando} className="space-y-4">
+          <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 rounded-md border border-border p-3">
+            <div className="min-w-0">
               <p className="text-sm font-medium">{tx("Exigir aprovação de gestor")}</p>
               <p className="text-xs text-muted-foreground">{tx("Ofertas montadas por aprovadores são aprovadas direto.")}</p>
             </div>
-            <Switch checked={v.ativo} onCheckedChange={(c) => set({ ativo: c })} />
+            <Switch aria-label={tx("Exigir aprovação de gestor")} checked={v.ativo} disabled={!canEdit || salvando} onCheckedChange={(c) => set({ ativo: c })} />
           </div>
           {v.ativo && (
             <>
@@ -147,13 +144,14 @@ export function ConfigAprovacaoOfertaDialog({ open, onOpenChange }: { open: bool
               <p className="text-xs text-muted-foreground">{tx("Com os três em 0, toda oferta de vendedor passa por aprovação.")}</p>
             </>
           )}
-        </div>
-        <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)}>{tx("Cancelar")}</Button>
-          <Button onClick={() => void salvar()} disabled={salvando}>{tx("Salvar")}</Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+        </fieldset>
+        {canEdit ? (
+          <div className="sticky bottom-0 z-10 -mx-5 -mb-5 mt-5 flex flex-wrap justify-end gap-2 rounded-b-lg border-t bg-card p-4">
+            <Button variant="outline" onClick={() => setCfg(null)} disabled={salvando || !cfg}>{tx("Cancelar")}</Button>
+            <Button onClick={() => void salvar()} disabled={salvando}>{tx("Salvar")}</Button>
+          </div>
+        ) : <p className="mt-4 text-sm text-muted-foreground">{tx("Somente leitura.")}</p>}
+    </div>
   );
 }
 
