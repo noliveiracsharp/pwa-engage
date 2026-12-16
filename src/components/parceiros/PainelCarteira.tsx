@@ -295,18 +295,18 @@ function CarteiraDaEmpresa({ empresaId }: { empresaId: string }) {
 
           {/* Computador: matriz */}
           <div className="hidden min-w-0 overflow-x-auto rounded-lg border md:block">
-            <table className="w-full table-fixed text-sm" style={{ minWidth: 240 + (planos.length ? 180 : 0) + servicos.length * 92 + 112 }}>
+            <table className="w-full table-fixed text-sm" style={{ minWidth: 260 + (planos.length ? 132 : 0) + servicos.length * 108 + 112 }}>
               <colgroup>
-                <col />
-                {planos.length > 0 && <col style={{ width: 180 }} />}
-                {servicos.map((k) => <col key={k.itemId} style={{ width: 92 }} />)}
+                <col style={{ width: 260 }} />
+                {planos.length > 0 && <col style={{ width: 132 }} />}
+                {servicos.map((k) => <col key={k.itemId} />)}
                 <col style={{ width: 112 }} />
               </colgroup>
               <thead className="bg-muted/50 text-left text-xs uppercase tracking-wide text-muted-foreground">
                 <tr>
                   <th scope="col" className="px-3 py-2">Cliente</th>
                   {planos.length > 0 && <th scope="col" className="px-3 py-2"><span className="inline-flex items-center gap-0.5">Plano<InfoServico itens={planos} rotulo="planos" /></span></th>}
-                  {servicos.map((k) => <th key={k.itemId} scope="col" className="px-2 py-2 text-center"><span className="flex items-center justify-center gap-0.5"><span className="min-w-0 break-words">{k.nome}</span><InfoServico itens={[k]} rotulo={k.nome} /></span></th>)}
+                  {servicos.map((k) => <th key={k.itemId} scope="col" className="px-2 py-2 text-center"><span className="flex items-center justify-center gap-0.5"><span className="min-w-0 whitespace-normal break-normal hyphens-none">{k.nome}</span><InfoServico itens={[k]} rotulo={k.nome} /></span></th>)}
                   <th scope="col" className="px-3 py-2">Laudo técnico</th>
                 </tr>
               </thead>
@@ -432,11 +432,11 @@ function CelulaPlano({ c, planos, colunas, ocupado, onClick }: {
         const k = planos.find((x) => x.itemId === v);
         if (k && v !== atual) void onClick(c, k);
       }}>
-        <SelectTrigger aria-label={`Plano de ${nomeCliente(c)}`} className={cn("h-8 w-44 max-w-full text-xs", atual && "font-semibold", atual && !cor && "border-success text-success")}
+        <SelectTrigger aria-label={`Plano de ${nomeCliente(c)}`} title={tem[0]?.nome || "Sem plano"} className={cn("h-8 w-fit max-w-full gap-1 rounded-full px-2.5 text-xs [&>span]:truncate", atual ? "font-semibold" : "bg-muted/50 text-muted-foreground", atual && !cor && "border-success bg-success/10 text-success")}
           style={cor ? { backgroundColor: cor, borderColor: cor, color: textoSobreCor(cor) } : undefined}>
-          <SelectValue placeholder="Sem plano" />
+          <SelectValue placeholder="Sem plano">{tem[0]?.nome || "Sem plano"}</SelectValue>
         </SelectTrigger>
-        <SelectContent>
+        <SelectContent searchable>
           {planos.map((k) => <SelectItem key={k.itemId} value={k.itemId}><PontoCor cor={k.cor} />{k.nome}</SelectItem>)}
         </SelectContent>
       </Select>

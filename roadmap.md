@@ -307,3 +307,8 @@
 - [x] Isolar painel, demandas e ações pela empresa selecionada, com autorização no banco.
 - [x] 23 testes passaram; troca ConectCon/GK/Zipp, plano preservado e pedido/demandas isolados conferidos em 1280, 390 e 320 px com dados simulados; script entregue para instalação.
 - [ ] Instalar script atualizado e conferir carteiras reais — depende do usuário no banco próprio.
+
+## Painel da Carteira — layout adaptável
+- [x] Limitar largura do cliente, distribuir espaço entre serviços e preservar palavras inteiras nos cabeçalhos.
+- [x] Plano como etiqueta compacta na cor cadastrada, mantendo seleção e regras de contratação.
+- [x] Conferir no navegador em 1920, 1440, 1280, 1024, 820, 768, 390 e 320 px com dados simulados, sem transbordamento da página.
