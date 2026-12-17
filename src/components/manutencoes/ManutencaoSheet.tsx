@@ -7,6 +7,7 @@ import { Switch } from "@/components/ui/switch";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { EnviarPropostaDialog } from "@/components/orcamentos/EnviarPropostaDialog";
 import { OsDocumento } from "./OsDocumento";
+import { registroDaOrdem } from "@/lib/manutencoes-autoria";
 import { imprimirElemento } from "@/lib/propostas";
 import { useAuth } from "@/hooks/useAuth";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
@@ -54,7 +55,7 @@ export function ManutencaoSheet({ open, onOpenChange, record, inicial, onSaved }
   const { data: usuarios = [] } = useTableRows("usuarios");
   const { data: modelos = [] } = useTableRows("manutencao_modelos");
   const { data: ativosEq = [] } = useTableRows("manutencao_ativos");
-  const { empresa } = useAuth();
+  const { empresa, usuario } = useAuth();
   const [avisar, setAvisar] = useState(true);
   const [preview, setPreview] = useState(false);
   const [envio, setEnvio] = useState(false);
@@ -161,7 +162,13 @@ export function ManutencaoSheet({ open, onOpenChange, record, inicial, onSaved }
 
   const nomeCliente = (id: unknown) => text(pick(parceiros.find((p) => text(rowId(p)) === text(id)) ?? {}, ["nome_fantasia", "razao_social"]));
   const foneCliente = (id: unknown) => text(pick(parceiros.find((p) => text(rowId(p)) === text(id)) ?? {}, ["whatsapp", "celular", "telefone", "telefone2"]));
-  const nomeTecnico = (id: unknown) => text(pick(usuarios.find((u) => text(rowId(u)) === text(id)) ?? {}, ["nome", "nome_completo"]));
+  // Técnico = quem executa. Nome do usuário apontado ou, se ele não estiver mais na lista, o nome gravado na ordem.
+  const nomeTecnico = (id: unknown) => text(pick(usuarios.find((u) => text(rowId(u)) === text(id)) ?? {}, ["nome", "nome_completo"]))
+    || (text(id) && text(id) === text(record?.["tecnico_usuario_id"]) ? text(record?.["tecnico_nome"]) : "");
+  const quando = (iso: string) => new Date(iso).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" });
+  const registro = record
+    ? registroDaOrdem(record, quando) || "Quem registrou esta ordem não foi guardado (ordem anterior a este controle)."
+    : `O registro fica em nome de ${text(pick(usuario ?? {}, ["nome", "nome_completo", "email"])) || "quem está conectado"}. Aponte abaixo o técnico que vai executar.`;
   const empresaNome = text(pick(empresa ?? {}, ["titulo", "nome"]));
   const textoPara = (os: Row, evento: "agendada" | "concluida") => {
     const r = resumoChecklist(Array.isArray(os["checklist"]) ? (os["checklist"] as ItemChecklist[]) : []);
@@ -193,6 +200,7 @@ export function ManutencaoSheet({ open, onOpenChange, record, inicial, onSaved }
       <SheetContent className="flex w-full flex-col gap-0 p-0 sm:max-w-4xl">
         <SheetHeader className="border-b p-4">
           <SheetTitle>{record ? `Ordem ${text(record["numero"])}` : "Nova ordem de manutenção"}</SheetTitle>
+          <p className="text-sm text-muted-foreground">{registro}</p>
         </SheetHeader>
         <div className="flex-1 space-y-6 overflow-y-auto p-4">
           <div className="grid gap-4 sm:grid-cols-3">
@@ -209,7 +217,7 @@ export function ManutencaoSheet({ open, onOpenChange, record, inicial, onSaved }
               <SearchSelect value={f.parceiro_id} onChange={(v) => setF({ ...f, parceiro_id: v })} options={clientes} placeholder="Selecione o cliente" /></div>
             <div className="space-y-1.5"><Label>Data/hora prevista</Label>
               <Input type="datetime-local" value={f.data_prevista} onChange={(e) => setF({ ...f, data_prevista: e.target.value })} /></div>
-            <div className="space-y-1.5"><Label>Técnico responsável</Label>
+            <div className="space-y-1.5"><Label>Técnico responsável (quem executa)</Label>
               <Select value={f.tecnico_usuario_id || "_"} onValueChange={(v) => setF({ ...f, tecnico_usuario_id: v === "_" ? "" : v })}><SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent><SelectItem value="_">Não definido</SelectItem>
                   {usuarios.map((u) => <SelectItem key={text(rowId(u))} value={text(rowId(u))}>{text(pick(u, ["nome", "nome_completo", "email"]))}</SelectItem>)}</SelectContent></Select></div>
@@ -346,7 +354,7 @@ export function ManutencaoSheet({ open, onOpenChange, record, inicial, onSaved }
                 </div>
               </DialogHeader>
               <OsDocumento id="os-interna" os={atual} empresa={{ nome: empresaNome, razao_social: pick(empresa ?? {}, ["nome"]), logo: pick(empresa ?? {}, ["logo"]), cnpj: pick(empresa ?? {}, ["cnpj_cpf"]) }}
-                cliente={nomeCliente(f.parceiro_id)} tecnico={nomeTecnico(f.tecnico_usuario_id)} />
+                cliente={nomeCliente(f.parceiro_id)} tecnico={nomeTecnico(f.tecnico_usuario_id)} registro={registroDaOrdem(record, quando)} />
             </DialogContent>
           </Dialog>
           <EnviarPropostaDialog

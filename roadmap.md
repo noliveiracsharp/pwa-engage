@@ -1,5 +1,10 @@
 # Roadmap
 
+## Manutenções — técnico, registro e prestadora no condomínio
+- [x] Técnico que executa apontado em campo próprio e quem registrou guardado pelo banco, em ordens e preventivas (prestadora e condomínio), listas, calendário, relatório e link público.
+- [x] Ordem da prestadora para cliente condomínio aparece em Condomínios → Manutenções como "Realizada por", somente consulta (lista, calendário e relatório).
+- [ ] Rodar conectcon-manutencoes-tecnico-prestadora.sql e conferir com ordens reais após publicar — depende do usuário no banco próprio.
+
 ## Central de contratos no cliente e linha em evidência
 - [x] Aba Contrato e Rescisão em tabela clicável (cartões no celular) com serviços, soma, PDF e situação; detalhe da contratação com itens e atalho para a Oferta.
 - [x] Contrato anterior ao sistema com data de início livre e serviços recorrentes (mensalidade = soma), contando no Painel da Carteira até ser rescindido; PDF do contrato por contratação em pasta privada.

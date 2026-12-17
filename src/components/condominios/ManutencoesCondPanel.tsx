@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import QRCode from "qrcode";
 import { toast } from "sonner";
-import { CheckCircle2, ChevronLeft, ChevronRight, ClipboardList, Pencil, Play, Plus, Printer, QrCode, Search, Trash2, Wrench } from "lucide-react";
+import { Building2, CheckCircle2, ChevronLeft, ChevronRight, ClipboardList, Pencil, Play, Plus, Printer, QrCode, Search, Trash2, Wrench } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -19,9 +19,10 @@ import {
   prazoSla, preventivasAGerar, proximoNumeroOs, resumoChecklist, somarMeses, type ItemChecklist,
 } from "@/lib/manutencoes";
 import { SITUACAO_PLANO, STATUS_PATRIMONIO, canaisAviso, processarAvisosManutencao, mensagemResponsaveis, observacoesComAtraso, osAtrasada, situacaoPlano } from "@/lib/cond-manutencoes";
+import { SCRIPT_AUTORIA, ehDaPrestadora, executorDaOrdem, juntarOrdens, registroDaOrdem, semColuna, sugestoesTecnico, tecnicoDaOrdem } from "@/lib/manutencoes-autoria";
 import type { Row } from "@/lib/row";
 import { cn } from "@/lib/utils";
-import { buscarDiretoria } from "./diretoria-data";
+import { buscarDiretoria, useDiretoria } from "./diretoria-data";
 import { AcaoIcone } from "./AcaoIcone";
 import { CampoData } from "./CampoData";
 import { s, useCondRows } from "./cond-data";
@@ -55,10 +56,29 @@ function CampoLocal({ id, value, onChange, sugestoes, disabled }: { id: string; 
     <datalist id={`${id}-lista`}>{sugestoes.map((x) => <option key={x} value={x} />)}</datalist>
   </>;
 }
+/** Técnico que vai executar: escolha entre os nomes conhecidos ou digite (prestador externo, zelador…). */
+function CampoTecnico({ id, value, onChange, sugestoes, disabled }: { id: string; value: string; onChange: (v: string) => void; sugestoes: string[]; disabled?: boolean }) {
+  return <>
+    <Input id={id} list={`${id}-lista`} value={value} disabled={disabled} maxLength={120} autoComplete="off" onChange={(e) => onChange(e.target.value)} placeholder="Escolha ou digite quem vai executar" />
+    <datalist id={`${id}-lista`}>{sugestoes.map((x) => <option key={x} value={x} />)}</datalist>
+  </>;
+}
+/** Empresa prestadora que realizou a ordem (aberta fora do condomínio). */
+const SeloPrestadora = ({ nome }: { nome: string }) => (
+  <span className="inline-flex max-w-full items-center gap-1 rounded-full border border-primary/40 bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">
+    <Building2 className="size-3 shrink-0" aria-hidden /><span className="truncate">Realizada por {nome || "empresa prestadora"}</span>
+  </span>
+);
 const Pill = ({ m }: { m: { label: string; cls: string } }) => <span className={cn("whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium", m.cls)}>{m.label}</span>;
 const TABELAS = ["manutencao_ativos", "manutencao_planos", "manutencao_os", "manutencao_modelos"];
 
 const diaBr = (iso: unknown) => (iso ? new Date(s(iso)).toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" }) : "");
+
+/** Técnico e registro gravados pelo banco na ordem; vazio enquanto o script de autoria não foi aplicado. */
+async function autoriaDaOs(os: Row): Promise<Row> {
+  const { data, error } = await db.from("manutencao_os").select("tecnico_nome,criado_por_nome,created_at,plano_id").eq("id", os["id"]).maybeSingle();
+  return error || !data ? os : { ...os, ...(data as Row) };
+}
 
 /** Cria (ou reaproveita) a OS preventiva de um plano numa data; nunca duplica plano+dia. */
 async function gerarOsDoPlano(condominioId: string, p: Row, data: string, ativos: Row[], modelos: Row[]): Promise<{ os: Row; nova: boolean }> {
@@ -66,7 +86,7 @@ async function gerarOsDoPlano(condominioId: string, p: Row, data: string, ativos
     .eq("condominio_id", condominioId).eq("plano_id", p["id"]);
   if (e1) throw e1;
   const ja = ((existentes ?? []) as Row[]).find((o) => diaBr(o["data_prevista"]) === data);
-  if (ja) return { os: ja, nova: false };
+  if (ja) return { os: await autoriaDaOs(ja), nova: false };
   const a = ativos.find((x) => s(x["id"]) === s(p["ativo_id"]));
   const m = modelos.find((x) => s(x["id"]) === s(p["modelo_id"]));
   const numero = await proximoNumeroOs(condominioId);
@@ -81,7 +101,7 @@ async function gerarOsDoPlano(condominioId: string, p: Row, data: string, ativos
   if (s(p["proxima_data"]).slice(0, 10) === data) {
     await db.from("manutencao_planos").update({ proxima_data: somarMeses(data, Number(p["frequencia_meses"] ?? 1) || 1) }).eq("id", p["id"]);
   }
-  return { os: os as Row, nova: true };
+  return { os: await autoriaDaOs(os as Row), nova: true };
 }
 
 function useInvalidar() {
@@ -109,6 +129,17 @@ export function ManutencoesCondPanel({ condominioId, nomeCondominio, perms }: { 
   const { data: modelos = [] } = useCondRows("manutencao_modelos", "condominio_id", condominioId);
   const { data: espacos = [] } = useCondRows("cond_espacos", "condominio_id", condominioId);
   const invalidar = useInvalidar();
+  // Ordens que a prestadora abriu para este condomínio (cliente dela): só consulta. Sem o script, lista vazia.
+  const { data: externas = [] } = useQuery({
+    queryKey: ["cond", "manutencao_os", "prestadoras", condominioId], enabled: !!condominioId, retry: false,
+    queryFn: async (): Promise<Row[]> => {
+      const { data, error } = await db.rpc("cond_manutencoes_prestadoras", { p_condominio: condominioId });
+      if (error) { if (/PGRST202|42883/.test(s(error.code))) return []; throw new Error(error.message); }
+      return Array.isArray(data) ? (data as Row[]) : [];
+    },
+  });
+  const { data: diretoria = [] } = useDiretoria(condominioId);
+  const tecnicos = useMemo(() => sugestoesTecnico(os.map((r) => r["tecnico_nome"]), planos.map((r) => r["tecnico_nome"]), externas.map((r) => r["tecnico_nome"]), diretoria.map((r) => r["nome"])), [os, planos, externas, diretoria]);
   const [aba, setAba] = useState("os");
   const configQuery = useConfigManutencoes(condominioId);
   const config = configQuery.data?.valores ?? CONFIG_MANUTENCOES;
@@ -141,7 +172,7 @@ export function ManutencoesCondPanel({ condominioId, nomeCondominio, perms }: { 
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [assinaturaPlanos, condominioId, perms.canCreate, configQuery.data, configQuery.isError]);
 
-  const ctx = { condominioId, nomeCondominio, perms, ativos, planos, os, modelos, espacos, invalidar, config };
+  const ctx = { condominioId, nomeCondominio, perms, ativos, planos, os, externas, tecnicos, modelos, espacos, invalidar, config };
   if (configQuery.isPending) return <p role="status">Carregando configurações de manutenção…</p>;
   if (configQuery.isError) return <div role="alert"><p>Não foi possível consultar as configurações de manutenção. Nenhuma ordem automática foi gerada nesta abertura.</p><Button variant="outline" onClick={() => void configQuery.refetch()}>Tentar novamente</Button></div>;
   return (
@@ -168,7 +199,7 @@ export function ManutencoesCondPanel({ condominioId, nomeCondominio, perms }: { 
   );
 }
 
-type Ctx = { condominioId: string; nomeCondominio: string; perms: Perms; ativos: Row[]; planos: Row[]; os: Row[]; modelos: Row[]; espacos: Row[]; config: ConfigManutencoes; invalidar: () => void };
+type Ctx = { condominioId: string; nomeCondominio: string; perms: Perms; ativos: Row[]; planos: Row[]; os: Row[]; externas: Row[]; tecnicos: string[]; modelos: Row[]; espacos: Row[]; config: ConfigManutencoes; invalidar: () => void };
 
 function Busca({ valor, onChange, ph }: { valor: string; onChange: (v: string) => void; ph: string }) {
   return (
@@ -305,18 +336,19 @@ function BemSheet({ registro, condominioId, espacos, onClose, onSaved }: { regis
 /* ------------------------------- Ordens de serviço ------------------------------- */
 
 function Ordens(c: Ctx) {
-  const { perms, os } = c;
+  const { perms, os, externas } = c;
   const [busca, setBusca] = useState("");
   const [tipo, setTipo] = useState("");
   const [status, setStatus] = useState("");
   const [abrir, setAbrir] = useState<Row | null>(null);
-  const lista = os.filter((r) => (!tipo || r["tipo"] === tipo) && (!status || r["status"] === status)
-    && norm([r["numero"], r["equipamento"], r["local"], r["descricao"]].map(s).join(" ")).includes(norm(busca)))
+  const [externa, setExterna] = useState<Row | null>(null);
+  const lista = juntarOrdens(os, externas).filter((r) => (!tipo || r["tipo"] === tipo) && (!status || r["status"] === status)
+    && norm([r["numero"], r["equipamento"], r["local"], r["descricao"], executorDaOrdem(r)].map(s).join(" ")).includes(norm(busca)))
     .sort((a, b) => s(b["data_prevista"] || b["created_at"]).localeCompare(s(a["data_prevista"] || a["created_at"])));
   return (
     <section className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
-        <Busca valor={busca} onChange={setBusca} ph="OS, bem, local…" />
+        <Busca valor={busca} onChange={setBusca} ph="OS, bem, local, técnico ou empresa…" />
         <SearchSelect value={tipo} onChange={setTipo} placeholder="Todos os tipos" options={alfa(TIPOS)} className="w-44" />
         <SearchSelect value={status} onChange={setStatus} placeholder="Todas as situações" options={alfa(STATUS)} className="w-48" />
         {perms.canCreate && <Button className="ml-auto" onClick={() => setAbrir({ tipo: "corretiva" })}><Plus className="size-4" /> Nova corretiva</Button>}
@@ -325,12 +357,14 @@ function Ordens(c: Ctx) {
         <ul className="grid gap-2">{lista.map((r) => {
           const ck = resumoChecklist((r["checklist"] as ItemChecklist[]) ?? []);
           return (
-            <li key={s(r["id"])}>
-              <button type="button" onClick={() => setAbrir(r)} className="flex w-full flex-wrap items-center gap-3 rounded-lg border bg-card p-3 text-left transition hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+            <li key={s(r["id"])} className="min-w-0">
+              <button type="button" onClick={() => (ehDaPrestadora(r) ? setExterna(r) : setAbrir(r))} className="flex w-full flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border bg-card p-3 text-left transition hover:bg-muted/40 focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring">
                 <Wrench className="size-4 text-muted-foreground" aria-hidden />
                 <span className="font-semibold tabular-nums">{s(r["numero"])}</span>
                 <Pill m={meta(TIPOS, r["tipo"])} /><Pill m={meta(STATUS, r["status"])} />
-                <span className="min-w-0 flex-1 truncate">{s(r["equipamento"]) || s(r["descricao"])}{r["local"] ? ` · ${s(r["local"])}` : ""}</span>
+                <span className="min-w-0 flex-1 basis-40 truncate">{s(r["equipamento"]) || s(r["descricao"])}{r["local"] ? ` · ${s(r["local"])}` : ""}</span>
+                {ehDaPrestadora(r) && <SeloPrestadora nome={s(r["prestadora_nome"])} />}
+                <span className={cn("max-w-full truncate text-xs", tecnicoDaOrdem(r) ? "text-muted-foreground" : "text-warning-foreground dark:text-warning")}>{tecnicoDaOrdem(r) ? `Técnico: ${tecnicoDaOrdem(r)}` : "Técnico não definido"}</span>
                 {ck.total > 0 && <span className="text-xs text-muted-foreground">{ck.respondidos}/{ck.total}{ck.naoConformes ? ` · ${ck.naoConformes} NC` : ""}</span>}
                 <span className="text-xs text-muted-foreground">{dh(r["data_prevista"])}</span>
               </button>
@@ -339,18 +373,65 @@ function Ordens(c: Ctx) {
         })}</ul>
       )}
       {abrir && <OsSheet {...c} registro={abrir} onClose={() => setAbrir(null)} />}
+      {externa && <OsPrestadoraSheet registro={externa} onClose={() => setExterna(null)} />}
     </section>
   );
 }
 
-function OsSheet({ condominioId, nomeCondominio, perms, ativos, espacos, modelos, invalidar, registro: inicial, onClose, config }: Ctx & { registro: Row; onClose: () => void }) {
+/** Ordem aberta pela prestadora: o condomínio consulta, quem altera é a empresa que realizou. */
+function OsPrestadoraSheet({ registro, onClose }: { registro: Row; onClose: () => void }) {
+  const ck = ((registro["checklist"] as ItemChecklist[] | null) ?? []);
+  const r = resumoChecklist(ck);
+  const registroTxt = registroDaOrdem(registro, dh);
+  const dados: [string, string][] = [
+    ["Tipo", meta(TIPOS, registro["tipo"]).label], ["Prioridade", meta(PRIORIDADES, registro["prioridade"]).label],
+    ["Prevista", dh(registro["data_prevista"])], ["Concluída", dh(registro["concluido_em"])],
+    ["Local", s(registro["local"]) || "—"], ["Bem / equipamento", s(registro["equipamento"]) || "—"],
+    ["Técnico responsável", tecnicoDaOrdem(registro) || "Não definido"], ["Registro", registroTxt || "—"],
+  ];
+  return (
+    <Sheet open onOpenChange={(o) => !o && onClose()}>
+      <SheetContent className="z-[90] flex w-full flex-col gap-0 overflow-y-auto p-0 sm:max-w-none lg:w-[60vw]">
+        <SheetHeader className="border-b p-4">
+          <SheetTitle className="flex flex-wrap items-center gap-2">{s(registro["numero"]) || "Ordem de serviço"} <Pill m={meta(STATUS, registro["status"])} /></SheetTitle>
+          <SheetDescription>Manutenção realizada por {s(registro["prestadora_nome"]) || "empresa prestadora"}. Somente consulta: alterações são feitas pela empresa.</SheetDescription>
+        </SheetHeader>
+        <div className="flex flex-1 flex-col gap-4 p-4">
+          <SeloPrestadora nome={s(registro["prestadora_nome"])} />
+          <dl className="grid gap-3 sm:grid-cols-2">{dados.map(([k, v]) => (
+            <div key={k} className="min-w-0 rounded-lg border bg-card p-3"><dt className="text-xs text-muted-foreground">{k}</dt><dd className="break-words text-sm font-medium">{v}</dd></div>
+          ))}</dl>
+          {s(registro["descricao"]) && <div><p className="text-sm font-medium">Descrição do serviço</p><p className="whitespace-pre-wrap break-words text-sm text-muted-foreground">{s(registro["descricao"])}</p></div>}
+          {ck.length > 0 && (
+            <div className="space-y-2">
+              <p className="text-sm font-medium">Checklist · {r.respondidos}/{r.total}{r.naoConformes ? ` · ${r.naoConformes} não conforme(s)` : ""}</p>
+              <ul className="divide-y rounded-lg border">{ck.map((i, idx) => (
+                <li key={idx} className="flex flex-wrap items-center gap-2 p-2 text-sm">
+                  <span className="min-w-0 flex-1 basis-40">{i.texto}</span>
+                  <span className={cn("shrink-0 text-xs font-medium", i.resposta === "NC" ? "text-destructive" : "text-muted-foreground")}>{i.tipo === "numero" ? `${i.valor ?? "—"} ${i.unidade ?? ""}`.trim() : i.resposta === "C" ? "Conforme" : i.resposta === "NC" ? "Não conforme" : i.resposta === "NA" ? "Não se aplica" : "Sem resposta"}</span>
+                </li>
+              ))}</ul>
+            </div>
+          )}
+          {s(registro["observacoes"]) && <div><p className="text-sm font-medium">Observações da execução</p><p className="whitespace-pre-wrap break-words text-sm text-muted-foreground">{s(registro["observacoes"])}</p></div>}
+        </div>
+        <div className="sticky bottom-0 mt-auto flex flex-wrap justify-end gap-2 border-t bg-background p-4">
+          {!!registro["token"] && <Button type="button" variant="outline" onClick={() => window.open(linkOs(registro["token"]), "_blank", "noopener")}><ClipboardList className="size-4" /> Relatório da OS</Button>}
+          <Button type="button" variant="outline" onClick={onClose}>Fechar</Button>
+        </div>
+      </SheetContent>
+    </Sheet>
+  );
+}
+
+function OsSheet({ condominioId, nomeCondominio, perms, ativos, espacos, modelos, tecnicos, invalidar, registro: inicial, onClose, config }: Ctx & { registro: Row; onClose: () => void }) {
   const [registro, setRegistro] = useState(inicial);
   const [avisos, setAvisos] = useState<Awaited<ReturnType<typeof processarAvisosManutencao>> | null>(null);
   const novo = !registro["id"];
   const [v, setV] = useState({
     tipo: s(registro["tipo"]) || "corretiva", prioridade: s(registro["prioridade"]) || "normal", ativo_id: s(registro["ativo_id"]), local: s(registro["local"]),
     modelo_id: s(registro["modelo_id"]), descricao: s(registro["descricao"]), observacoes: s(registro["observacoes"]),
-    data: s(registro["data_prevista"]).slice(0, 10) || hoje(), solicitante: s(registro["solicitante"]),
+    data: s(registro["data_prevista"]).slice(0, 10) || hoje(), solicitante: s(registro["solicitante"]), tecnico: tecnicoDaOrdem(registro),
   });
   const [ck, setCk] = useState<ItemChecklist[]>(((registro["checklist"] as ItemChecklist[]) ?? []).map((i) => ({ ...i })));
   const [salvando, setSalvando] = useState(false);
@@ -370,20 +451,36 @@ function OsSheet({ condominioId, nomeCondominio, perms, ativos, espacos, modelos
       descricao: v.descricao, observacoes: v.observacoes || null, solicitante: v.solicitante || null, checklist: ck,
       data_prevista: new Date(`${v.data}T09:00:00-03:00`).toISOString(), ...extra,
     };
+    const tecnico = v.tecnico.trim() || null;
+    // Técnico não alterado nesta tela não é regravado: preserva o que o banco herdou do plano.
+    const mudouTecnico = (tecnico ?? "") !== tecnicoDaOrdem(registro);
+    const colunas = "id,numero,status,token,tipo,equipamento,descricao,concluido_em";
+    // O técnico é gravado à parte de quem registrou (o banco guarda o autor). Sem o script, salva o restante.
+    const comTecnico = async (fazer: (p: Row) => PromiseLike<{ data: unknown; error: { message?: string; code?: string } | null }>) => {
+      if (!mudouTecnico) { const r0 = await fazer(payload); if (r0.error) throw r0.error; return r0.data as Row; }
+      let r = await fazer({ ...payload, tecnico_nome: tecnico });
+      if (semColuna(r.error, "tecnico_nome")) {
+        r = await fazer(payload);
+        if (!r.error && tecnico) toast.warning(`Ordem salva sem o técnico: rode o script ${SCRIPT_AUTORIA}.`);
+      }
+      if (r.error) throw r.error;
+      return r.data as Row;
+    };
     if (novo) {
       const numero = await proximoNumeroOs(condominioId);
-      const { data, error } = await db.from("manutencao_os").insert({ ...payload, numero, status: "agendada", empresa_id: condominioId, condominio_id: condominioId, prazo_sla: prazoSla(new Date(), v.prioridade).toISOString() }).select("id,numero,status,token,tipo,equipamento,descricao,concluido_em").single();
-      if (error) throw error;
-      return data as Row;
+      return comTecnico((p) => db.from("manutencao_os").insert({ ...p, numero, status: "agendada", empresa_id: condominioId, condominio_id: condominioId, prazo_sla: prazoSla(new Date(), v.prioridade).toISOString() }).select(colunas).single());
     }
     if (extra["status"] === "concluida") {
+      // A conclusão é uma operação única no banco; o técnico alterado nesta tela é salvo antes dela.
+      if (mudouTecnico) {
+        const t = await db.from("manutencao_os").update({ tecnico_nome: tecnico }).eq("id", registro["id"]);
+        if (t.error && !semColuna(t.error, "tecnico_nome")) throw t.error;
+      }
       const { data, error } = await db.rpc("cond_manutencao_concluir", { p_os: registro["id"], p_valores: payload });
       if (error) throw error;
-      return data as Row;
+      return mudouTecnico ? { ...(data as Row), tecnico_nome: tecnico } : (data as Row);
     }
-    const { data, error } = await db.from("manutencao_os").update(payload).eq("id", registro["id"]).select("id,numero,status,token,tipo,equipamento,descricao,concluido_em").single();
-    if (error) throw error;
-    return data as Row;
+    return comTecnico((p) => db.from("manutencao_os").update(p).eq("id", registro["id"]).select(colunas).single());
   };
 
   const salvar = async (e: React.FormEvent) => {
@@ -464,6 +561,8 @@ function OsSheet({ condominioId, nomeCondominio, perms, ativos, espacos, modelos
             <Campo id="o-desc" label="Descrição do problema / serviço" className="sm:col-span-2"><Textarea id="o-desc" rows={3} value={v.descricao} onChange={(e) => setV((o) => ({ ...o, descricao: e.target.value }))} /></Campo>
             <Campo id="o-sol" label="Solicitante"><Input id="o-sol" value={v.solicitante} onChange={(e) => setV((o) => ({ ...o, solicitante: e.target.value }))} placeholder="Ex.: Zelador, portaria" /></Campo>
             <Campo id="o-mod" label="Checklist"><SearchSelect id="o-mod" value={v.modelo_id} onChange={escolherModelo} placeholder="Sem checklist" options={alfa(modelos.map((m) => ({ value: s(m["id"]), label: s(m["nome"]) })))} disabled={!pode} /></Campo>
+            <Campo id="o-tec" label="Técnico responsável (quem executa)" className="sm:col-span-2"><CampoTecnico id="o-tec" value={v.tecnico} onChange={(x) => setV((o) => ({ ...o, tecnico: x }))} sugestoes={tecnicos} disabled={!pode} /></Campo>
+            <p className="text-xs text-muted-foreground sm:col-span-2">{novo ? "Quem registra a ordem fica guardado automaticamente; o técnico é quem vai executar o serviço." : registroDaOrdem(registro, dh) || "Quem registrou esta ordem não foi guardado (ordem anterior a este controle)."}</p>
           </fieldset>
           {ck.length > 0 && (
             <div className="space-y-2 px-4 pb-4">
@@ -529,7 +628,7 @@ function Planos(c: Ctx) {
       {!lista.length ? <Vazio texto="Nenhum plano preventivo. Ex.: limpeza de caixa d'água (semestral), recarga de extintores (anual), SPDA (anual)." /> : (
         <ul className="grid gap-2">{lista.map((p) => (
           <li key={s(p["id"])} className="flex flex-wrap items-center gap-3 rounded-lg border bg-card p-3">
-            <span className="min-w-0 flex-1"><span className="font-medium">{s(p["nome"])}</span><span className="block text-xs text-muted-foreground">{nomeA.get(s(p["ativo_id"])) || "Área comum"} · {meta(FREQUENCIAS, String(p["frequencia_meses"])).label}</span></span>
+            <span className="min-w-0 flex-1"><span className="font-medium">{s(p["nome"])}</span><span className="block text-xs text-muted-foreground">{nomeA.get(s(p["ativo_id"])) || "Área comum"} · {meta(FREQUENCIAS, String(p["frequencia_meses"])).label} · {tecnicoDaOrdem(p) ? `Técnico: ${tecnicoDaOrdem(p)}` : "Técnico não definido"}</span></span>
             <span className="text-sm tabular-nums">Próxima: {dia(p["proxima_data"])}</span>
             {p["ativo"] === false ? <Pill m={{ label: "Pausado", cls: "bg-muted text-muted-foreground" }} /> : <Pill m={SITUACAO_PLANO[situacaoPlano(s(p["proxima_data"]), hoje())]} />}
             {perms.canUpdate && <AcaoIcone titulo="Editar" onClick={() => setEdit(p)}><Pencil className="size-4" /></AcaoIcone>}
@@ -537,16 +636,16 @@ function Planos(c: Ctx) {
           </li>
         ))}</ul>
       )}
-      {edit && <PlanoSheet registro={edit} condominioId={condominioId} ativos={ativos} espacos={espacos} modelos={modelos} config={config} onCorretiva={(dados) => { setEdit(null); setCorretiva(dados); }} onClose={() => setEdit(null)} onSaved={invalidar} />}
+      {edit && <PlanoSheet registro={edit} condominioId={condominioId} tecnicos={c.tecnicos} ativos={ativos} espacos={espacos} modelos={modelos} config={config} onCorretiva={(dados) => { setEdit(null); setCorretiva(dados); }} onClose={() => setEdit(null)} onSaved={invalidar} />}
       {corretiva && <OsSheet {...c} registro={corretiva} onClose={() => setCorretiva(null)} />}
     </section>
   );
 }
 
-function PlanoSheet({ registro, condominioId, ativos, espacos, modelos, config, onCorretiva, onClose, onSaved }: { registro: Row; condominioId: string; ativos: Row[]; espacos: Row[]; modelos: Row[]; config: ConfigManutencoes; onCorretiva: (dados: Row) => void; onClose: () => void; onSaved: () => void }) {
+function PlanoSheet({ registro, condominioId, tecnicos, ativos, espacos, modelos, config, onCorretiva, onClose, onSaved }: { registro: Row; condominioId: string; tecnicos: string[]; ativos: Row[]; espacos: Row[]; modelos: Row[]; config: ConfigManutencoes; onCorretiva: (dados: Row) => void; onClose: () => void; onSaved: () => void }) {
   const [v, setV] = useState({
     nome: s(registro["nome"]), local: s(registro["local"]), ativo_id: s(registro["ativo_id"]), modelo_id: s(registro["modelo_id"]), frequencia_meses: s(registro["frequencia_meses"]) || "1",
-    proxima_data: s(registro["proxima_data"]) || hoje(), hora: s(registro["hora"]) || config.horario, antecedencia_dias: s(registro["antecedencia_dias"]) || String(config.antecedencia_dias), ativo: registro["ativo"] !== false,
+    proxima_data: s(registro["proxima_data"]) || hoje(), hora: s(registro["hora"]) || config.horario, antecedencia_dias: s(registro["antecedencia_dias"]) || String(config.antecedencia_dias), ativo: registro["ativo"] !== false, tecnico: tecnicoDaOrdem(registro),
   });
   const [salvando, setSalvando] = useState(false);
   const locais = useMemo(() => sugestoesLocal(espacos, ativos), [espacos, ativos]);
@@ -555,10 +654,13 @@ function PlanoSheet({ registro, condominioId, ativos, espacos, modelos, config, 
     if (!v.nome.trim()) return void toast.error("Informe o nome do plano.");
     if (!registro["id"] && planoComPoucaAntecedencia(v.proxima_data, hoje(), Number(v.antecedencia_dias)) && !(await confirmar({ title: "Primeira preventiva próxima ou vencida", description: "Este plano é recorrente e a primeira OS será gerada na abertura do módulo. Se é apenas um reparo pontual, cancele e use Criar OS corretiva. Deseja manter o cronograma recorrente?", confirmText: "Continuar como recorrente" }))) return;
     setSalvando(true);
-    const { local, ...resto } = v;
+    const { local, tecnico, ...resto } = v;
     const base = { ...resto, ativo_id: v.ativo_id || null, modelo_id: v.modelo_id || null, frequencia_meses: Number(v.frequencia_meses), antecedencia_dias: Number(v.antecedencia_dias || 0) };
     const gravarPlano = (payload: Row) => registro["id"] ? db.from("manutencao_planos").update(payload).eq("id", registro["id"]) : db.from("manutencao_planos").insert({ ...payload, empresa_id: condominioId, condominio_id: condominioId });
-    let r = await gravarPlano({ ...base, local: local.trim() || null });
+    const comLocal = { ...base, local: local.trim() || null };
+    let r = await gravarPlano({ ...comLocal, tecnico_nome: tecnico.trim() || null });
+    // Sem o script de técnico/registro a coluna não existe: salva o restante.
+    if (semColuna(r.error, "tecnico_nome")) { r = await gravarPlano(comLocal); if (!r.error && tecnico.trim()) toast.warning(`Plano salvo sem o técnico: rode o script ${SCRIPT_AUTORIA}.`); }
     // Sem o script atendeai-condominios-manutencoes-local.sql a coluna "local" não existe: salva o restante.
     if (r.error && /local/i.test(r.error.message ?? "")) { r = await gravarPlano(base); if (!r.error && local.trim()) toast.warning("Plano salvo sem o local: rode o script de locais das manutenções."); }
     setSalvando(false);
@@ -575,6 +677,7 @@ function PlanoSheet({ registro, condominioId, ativos, espacos, modelos, config, 
             <Campo id="p-local" label="Área comum / local (onde)"><CampoLocal id="p-local" value={v.local} onChange={(x) => setV((o) => ({ ...o, local: x }))} sugestoes={locais} /></Campo>
             <Campo id="p-bem" label="Bem / equipamento (opcional)"><SearchSelect id="p-bem" value={v.ativo_id} onChange={(x) => setV((o) => ({ ...o, ativo_id: x, local: o.local || localDoBem(ativos.find((a) => s(a["id"]) === x), espacos) }))} placeholder="Nenhum (ex.: limpeza)" options={alfa(ativos.map((a) => ({ value: s(a["id"]), label: s(a["nome"]) })))} /></Campo>
             <Campo id="p-mod" label="Checklist"><SearchSelect id="p-mod" value={v.modelo_id} onChange={(x) => setV((o) => ({ ...o, modelo_id: x }))} placeholder="Sem checklist" options={alfa(modelos.map((m) => ({ value: s(m["id"]), label: s(m["nome"]) })))} /></Campo>
+            <Campo id="p-tec" label="Técnico responsável (quem executa)"><CampoTecnico id="p-tec" value={v.tecnico} onChange={(x) => setV((o) => ({ ...o, tecnico: x }))} sugestoes={tecnicos} /></Campo>
             <Campo id="p-freq" label="Frequência"><SearchSelect id="p-freq" value={v.frequencia_meses} allowClear={false} onChange={(x) => setV((o) => ({ ...o, frequencia_meses: x }))} options={alfa(FREQUENCIAS)} /></Campo>
             <Campo id="p-prox" label="Próxima data"><CampoData id="p-prox" value={v.proxima_data} onChange={(x) => setV((o) => ({ ...o, proxima_data: x }))} inicio={2020} /></Campo>
             <Campo id="p-hora" label="Horário"><Input id="p-hora" type="time" value={v.hora} onChange={(e) => setV((o) => ({ ...o, hora: e.target.value }))} /></Campo>
@@ -585,7 +688,7 @@ function PlanoSheet({ registro, condominioId, ativos, espacos, modelos, config, 
               <span className="text-sm">Plano ativo</span>
             </div>
           </div>
-          {!registro["id"] && planoComPoucaAntecedencia(v.proxima_data, hoje(), Number(v.antecedencia_dias)) && <div className="mx-4 mb-4 space-y-2 rounded-lg border border-warning/40 bg-warning/10 p-3"><p className="text-sm">A primeira data está próxima ou já passou. Preventiva é um cronograma recorrente; a data próxima não a transforma em corretiva. Para um conserto pontual, crie uma OS corretiva, sem cadastrar este plano.</p><Button type="button" variant="outline" disabled={salvando} onClick={() => onCorretiva({ tipo: "corretiva", descricao: v.nome, local: v.local, ativo_id: v.ativo_id, modelo_id: v.modelo_id, data_prevista: v.proxima_data, checklist: checklistDoModelo(modelos.find(m => s(m["id"]) === v.modelo_id)?.["itens"] ?? []) })}>Criar OS corretiva</Button></div>}
+          {!registro["id"] && planoComPoucaAntecedencia(v.proxima_data, hoje(), Number(v.antecedencia_dias)) && <div className="mx-4 mb-4 space-y-2 rounded-lg border border-warning/40 bg-warning/10 p-3"><p className="text-sm">A primeira data está próxima ou já passou. Preventiva é um cronograma recorrente; a data próxima não a transforma em corretiva. Para um conserto pontual, crie uma OS corretiva, sem cadastrar este plano.</p><Button type="button" variant="outline" disabled={salvando} onClick={() => onCorretiva({ tipo: "corretiva", descricao: v.nome, local: v.local, tecnico_nome: v.tecnico, ativo_id: v.ativo_id, modelo_id: v.modelo_id, data_prevista: v.proxima_data, checklist: checklistDoModelo(modelos.find(m => s(m["id"]) === v.modelo_id)?.["itens"] ?? []) })}>Criar OS corretiva</Button></div>}
           <Rodape onCancel={onClose} salvando={salvando} />
         </form>
       </SheetContent>
@@ -596,8 +699,9 @@ function PlanoSheet({ registro, condominioId, ativos, espacos, modelos, config, 
 /* ------------------------------- Calendário ------------------------------- */
 
 function Calendario(c: Ctx) {
-  const { os, planos, perms, condominioId, ativos, modelos, invalidar } = c;
+  const { os, externas, planos, perms, condominioId, ativos, modelos, invalidar } = c;
   const [gerandoPlano, setGerandoPlano] = useState("");
+  const [externa, setExterna] = useState<Row | null>(null);
   const abrirPrevista = async (p: Row, data: string) => {
     if (!perms.canCreate) return void toast.info(`Preventiva "${s(p["nome"])}" prevista para ${dia(data)}. A ordem de serviço ainda não foi gerada.`);
     const ok = await confirmar({ title: "Gerar ordem de serviço", description: `Gerar agora a OS da preventiva "${s(p["nome"])}" prevista para ${dia(data)}? Ela abre em seguida para você executar e concluir.`, confirmText: "Gerar OS" });
@@ -618,10 +722,10 @@ function Calendario(c: Ctx) {
   const porDia = useMemo(() => {
     const m = new Map<string, { os: Row[]; planos: Row[] }>();
     const add = (k: string) => { if (!m.has(k)) m.set(k, { os: [], planos: [] }); return m.get(k)!; };
-    for (const r of os) if (r["data_prevista"]) add(new Date(s(r["data_prevista"])).toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" })).os.push(r);
+    for (const r of juntarOrdens(os, externas)) if (r["data_prevista"]) add(new Date(s(r["data_prevista"])).toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" })).os.push(r);
     for (const p of planos) if (p["ativo"] !== false && p["proxima_data"]) add(s(p["proxima_data"]).slice(0, 10)).planos.push(p);
     return m;
-  }, [os, planos]);
+  }, [os, externas, planos]);
   const h = hoje();
   return (
     <section className="space-y-3">
@@ -640,7 +744,8 @@ function Calendario(c: Ctx) {
               <div className="mb-1 text-right font-medium">{d}</div>
               <div className="space-y-0.5">
                 {it?.os.map((r) => (
-                  <button key={s(r["id"])} type="button" onClick={() => setAbrir(r)} className={cn("block w-full truncate rounded px-1 text-left", meta(STATUS, r["status"]).cls)} title={`${s(r["numero"])} · ${s(r["equipamento"])}`}>{s(r["equipamento"]) || s(r["numero"])}</button>
+                  <button key={s(r["id"])} type="button" onClick={() => (ehDaPrestadora(r) ? setExterna(r) : setAbrir(r))} className={cn("block w-full truncate rounded px-1 text-left", meta(STATUS, r["status"]).cls, ehDaPrestadora(r) && "ring-1 ring-inset ring-primary/60")}
+                    title={[s(r["numero"]), s(r["equipamento"]), ehDaPrestadora(r) ? `Realizada por ${s(r["prestadora_nome"])}` : "", tecnicoDaOrdem(r) ? `Técnico: ${tecnicoDaOrdem(r)}` : ""].filter(Boolean).join(" · ")}>{ehDaPrestadora(r) && <Building2 className="mr-0.5 inline size-3 align-[-1px]" aria-label="Empresa prestadora" />}{s(r["equipamento"]) || s(r["numero"])}</button>
                 ))}
                 {it?.planos.map((p) => (
                   <button key={s(p["id"])} type="button" disabled={gerandoPlano === s(p["id"])} onClick={() => void abrirPrevista(p, k)}
@@ -652,8 +757,9 @@ function Calendario(c: Ctx) {
           );
         })}
       </div>
-      <p className="text-xs text-muted-foreground">Cores pela situação da ordem. Itens tracejados são preventivas previstas: clique para gerar a ordem e executá-la (em vermelho quando já passou do dia).</p>
+      <p className="text-xs text-muted-foreground">Cores pela situação da ordem. Itens com contorno e ícone de prédio foram realizados por uma empresa prestadora (somente consulta). Itens tracejados são preventivas previstas: clique para gerar a ordem e executá-la (em vermelho quando já passou do dia).</p>
       {abrir && <OsSheet {...c} registro={abrir} onClose={() => setAbrir(null)} />}
+      {externa && <OsPrestadoraSheet registro={externa} onClose={() => setExterna(null)} />}
     </section>
   );
 }
@@ -741,7 +847,7 @@ function ModeloSheet({ registro, condominioId, onClose, onSaved }: { registro: R
 
 /* ------------------------------- Relatório ------------------------------- */
 
-function Relatorio({ condominioId, nomeCondominio, os, planos, ativos }: Ctx) {
+function Relatorio({ condominioId, nomeCondominio, os, externas, planos, ativos }: Ctx) {
   const emp = useEmpresaAtiva();
   const { data: cond } = useQuery({
     queryKey: ["cond", "empresa-doc", condominioId],
@@ -750,7 +856,7 @@ function Relatorio({ condominioId, nomeCondominio, os, planos, ativos }: Ctx) {
   const ini0 = new Date(); ini0.setDate(1);
   const [de, setDe] = useState(ini0.toLocaleDateString("sv-SE"));
   const [ate, setAte] = useState(hoje());
-  const noPeriodo = os.filter((r) => { const d = s(r["data_prevista"] || r["created_at"]).slice(0, 10); return d >= de && d <= ate; })
+  const noPeriodo = juntarOrdens(os, externas).filter((r) => { const d = s(r["data_prevista"] || r["created_at"]).slice(0, 10); return d >= de && d <= ate; })
     .sort((a, b) => s(a["data_prevista"]).localeCompare(s(b["data_prevista"])));
   const prev = noPeriodo.filter((r) => r["tipo"] === "preventiva");
   const prevOk = prev.filter((r) => r["status"] === "concluida").length;
@@ -794,19 +900,20 @@ function Relatorio({ condominioId, nomeCondominio, os, planos, ativos }: Ctx) {
             </div>
             <div className="overflow-x-auto rounded-xl border bg-card">
               <table className="w-full text-sm">
-                <thead className="border-b bg-muted/40 text-left text-xs text-muted-foreground"><tr>{["OS", "Tipo", "Bem / serviço", "Prevista", "Concluída", "Checklist", "Materiais", "Situação"].map((h) => <th key={h} className="px-3 py-2 font-medium">{h}</th>)}</tr></thead>
+                <thead className="border-b bg-muted/40 text-left text-xs text-muted-foreground"><tr>{["OS", "Tipo", "Bem / serviço", "Executor", "Prevista", "Concluída", "Checklist", "Materiais", "Situação"].map((h) => <th key={h} className="px-3 py-2 font-medium">{h}</th>)}</tr></thead>
                 <tbody>{noPeriodo.map((r) => { const ck = resumoChecklist((r["checklist"] as ItemChecklist[]) ?? []); const c = custoOs(s(r["id"])); return (
                   <tr key={s(r["id"])} className="border-b last:border-0 hover:bg-muted/30">
                     <td className="px-3 py-2 font-medium">{s(r["numero"])}</td>
                     <td className="px-3 py-2"><Pill m={meta(TIPOS, r["tipo"])} /></td>
                     <td className="px-3 py-2">{s(r["equipamento"]) || s(r["descricao"])}</td>
+                    <td className="px-3 py-2">{executorDaOrdem(r) || "—"}</td>
                     <td className="px-3 py-2 tabular-nums">{dia(r["data_prevista"])}</td>
                     <td className="px-3 py-2 tabular-nums">{dia(r["concluido_em"])}</td>
                     <td className="px-3 py-2">{ck.total ? <span className={cn(ck.naoConformes && "text-destructive")}>{ck.respondidos}/{ck.total}{ck.naoConformes ? ` · ${ck.naoConformes} NC` : ""}</span> : "—"}</td>
                     <td className="px-3 py-2 tabular-nums">{c ? brl(c) : "—"}</td>
                     <td className="px-3 py-2"><Pill m={meta(STATUS, r["status"])} /></td>
                   </tr>); })}
-                  {!noPeriodo.length && <tr><td colSpan={8} className="p-8 text-center text-muted-foreground"><ClipboardList className="mx-auto mb-2 size-6" aria-hidden />Nenhuma ordem de serviço no período selecionado.</td></tr>}
+                  {!noPeriodo.length && <tr><td colSpan={9} className="p-8 text-center text-muted-foreground"><ClipboardList className="mx-auto mb-2 size-6" aria-hidden />Nenhuma ordem de serviço no período selecionado.</td></tr>}
                 </tbody>
               </table>
             </div>
@@ -832,11 +939,11 @@ function Relatorio({ condominioId, nomeCondominio, os, planos, ativos }: Ctx) {
             <td><span>Materiais usados</span><strong>{brl(custoTotal)}</strong></td>
           </tr></tbody></table>
           <table className="dre-tab">
-            <thead><tr><th>OS</th><th>Tipo</th><th>Bem / serviço</th><th>Prevista</th><th>Concluída</th><th>Checklist</th><th>Materiais</th><th>Situação</th></tr></thead>
+            <thead><tr><th>OS</th><th>Tipo</th><th>Bem / serviço</th><th>Executor</th><th>Prevista</th><th>Concluída</th><th>Checklist</th><th>Materiais</th><th>Situação</th></tr></thead>
             <tbody>{noPeriodo.map((r) => { const ck = resumoChecklist((r["checklist"] as ItemChecklist[]) ?? []); return (
-              <tr key={s(r["id"])}><td>{s(r["numero"])}</td><td>{meta(TIPOS, r["tipo"]).label}</td><td>{s(r["equipamento"]) || s(r["descricao"])}</td><td>{dia(r["data_prevista"])}</td><td>{dia(r["concluido_em"])}</td><td>{ck.total ? `${ck.respondidos}/${ck.total}${ck.naoConformes ? ` · ${ck.naoConformes} NC` : ""}` : "—"}</td><td>{custoOs(s(r["id"])) ? brl(custoOs(s(r["id"]))) : "—"}</td><td>{meta(STATUS, r["status"]).label}</td></tr>
+              <tr key={s(r["id"])}><td>{s(r["numero"])}</td><td>{meta(TIPOS, r["tipo"]).label}</td><td>{s(r["equipamento"]) || s(r["descricao"])}</td><td>{executorDaOrdem(r) || "—"}</td><td>{dia(r["data_prevista"])}</td><td>{dia(r["concluido_em"])}</td><td>{ck.total ? `${ck.respondidos}/${ck.total}${ck.naoConformes ? ` · ${ck.naoConformes} NC` : ""}` : "—"}</td><td>{custoOs(s(r["id"])) ? brl(custoOs(s(r["id"]))) : "—"}</td><td>{meta(STATUS, r["status"]).label}</td></tr>
             ); })}
-            {!noPeriodo.length && <tr><td colSpan={8}>Nenhuma ordem no período.</td></tr>}</tbody>
+            {!noPeriodo.length && <tr><td colSpan={9}>Nenhuma ordem no período.</td></tr>}</tbody>
           </table>
           <footer className="dre-rodape">Registros gerados pelo sistema com data, checklist e fotos de cada ordem. Documento de uso interno.</footer>
         </div>

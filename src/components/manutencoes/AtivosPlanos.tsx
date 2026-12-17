@@ -24,6 +24,7 @@ import {
   FREQUENCIAS, checklistDaVisita, checklistDoModelo, type ItemRoteiro, linkAtivo, prazoSla, preventivasAGerar, proximoNumeroOs, type PlanoPreventiva,
 } from "@/lib/manutencoes";
 import { tabelaLeitura } from "@/lib/procedures-lista";
+import { tecnicoDaOrdem } from "@/lib/manutencoes-autoria";
 
 const fmtData = (v: unknown) => (v ? new Date(`${text(v).slice(0, 10)}T12:00:00`).toLocaleDateString("pt-BR") : "—");
 const useClientes = () => {
@@ -312,6 +313,8 @@ export function Planos({ podeEditar, podeExcluir }: { podeEditar: boolean; podeE
     { key: "ativo", header: "Equipamento", fields: ["ativo_id"], render: (r) => Array.isArray(r["itens"]) && r["itens"].length ? `${r["itens"].length} equipamento(s)` : nomeAtivo.get(text(r["ativo_id"])) || "Geral" },
     { key: "freq", header: "Frequência", fields: ["frequencia_meses"], render: (r) => FREQUENCIAS.find((x) => x.value === text(r["frequencia_meses"]))?.label ?? `A cada ${text(r["frequencia_meses"])} meses` },
     { key: "prox", header: "Próxima", fields: ["proxima_data"], render: (r) => `${fmtData(r["proxima_data"])} ${text(r["hora"])}` },
+    { key: "tec", header: "Técnico", fields: ["tecnico_usuario_id"], render: (r) => tecnicoDaOrdem(r, (id) => text(pick(usuarios.find((u) => text(rowId(u)) === id) ?? {}, ["nome", "nome_completo", "email"]))) || <span className="text-warning-foreground dark:text-warning">Não definido</span> },
+    { key: "reg", header: "Registrado por", fields: ["criado_por_nome"], render: (r) => <div className="max-w-44 truncate">{text(r["criado_por_nome"]) || "—"}</div> },
     { key: "sit", header: "Situação", fields: ["ativo"], render: (r) => r["ativo"] === false ? <span className="text-muted-foreground">Pausado</span> : <span className="text-success">Ativo</span> },
   ];
 
@@ -339,7 +342,7 @@ export function Planos({ podeEditar, podeExcluir }: { podeEditar: boolean; podeE
               <Select value={f.frequencia_meses} onValueChange={(v) => setF({ ...f, frequencia_meses: v })}><SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent>{FREQUENCIAS.map((x) => <SelectItem key={x.value} value={x.value}>{x.label}</SelectItem>)}</SelectContent></Select>
             </Campo>
-            <Campo label="Técnico responsável">
+            <Campo label="Técnico responsável (quem executa)">
               <Select value={f.tecnico_usuario_id || "_"} onValueChange={(v) => setF({ ...f, tecnico_usuario_id: v === "_" ? "" : v })}><SelectTrigger><SelectValue /></SelectTrigger>
                 <SelectContent><SelectItem value="_">Não definido</SelectItem>{usuarios.map((u) => <SelectItem key={text(rowId(u))} value={text(rowId(u))}>{text(pick(u, ["nome", "nome_completo", "email"]))}</SelectItem>)}</SelectContent></Select>
             </Campo>

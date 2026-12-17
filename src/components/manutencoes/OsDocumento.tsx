@@ -10,10 +10,10 @@ const dt = (v: unknown) => (v ? new Date(String(v)).toLocaleString("pt-BR", { da
 const ehImagem = (u: string) => /\.(jpe?g|png|webp|gif)(\?|$)/i.test(u);
 const RESP: Record<string, string> = { C: "Conforme", NC: "Não conforme", NA: "Não se aplica" };
 
-type Props = { id: string; os: Row; empresa: Row | null | undefined; cliente: string; tecnico: string };
+type Props = { id: string; os: Row; empresa: Row | null | undefined; cliente: string; tecnico: string; registro?: string | undefined };
 
 /** Relatório da ordem de serviço: mesmo visual do PDF de laudos/ofertas, usado na tela e no link público. */
-export function OsDocumento({ id, os, empresa, cliente, tecnico }: Props) {
+export function OsDocumento({ id, os, empresa, cliente, tecnico, registro }: Props) {
   const checklist = Array.isArray(os["checklist"]) ? (os["checklist"] as ItemChecklist[]) : [];
   const anexos = Array.isArray(os["anexos"]) ? (os["anexos"] as Anexo[]) : [];
   const r = resumoChecklist(checklist);
@@ -61,9 +61,10 @@ export function OsDocumento({ id, os, empresa, cliente, tecnico }: Props) {
           {txt(os["equipamento"]) && <div>Equipamento: {txt(os["equipamento"])}</div>}
         </div></section>
         <section className="orc-bloco"><h2>Atendimento</h2><div>
-          <strong>{tecnico || "—"}</strong>
+          <div>Técnico responsável: <strong>{tecnico || "Não definido"}</strong></div>
           <div>Prioridade: {meta(PRIORIDADES, os["prioridade"]).label}</div>
           {!!os["iniciado_em"] && <div>Início: {dt(os["iniciado_em"])}</div>}
+          {!!registro && <div>{registro}</div>}
         </div></section>
       </div>
 

@@ -20,6 +20,7 @@ import { rowId, text, useDeleteRecord, useTableRows } from "@/lib/crud";
 import { matchesAny } from "@/lib/input-masks";
 import { pick, type Row } from "@/lib/row";
 import { cn } from "@/lib/utils";
+import { registroDaOrdem, tecnicoDaOrdem } from "@/lib/manutencoes-autoria";
 import { MODELOS_PADRAO, PRIORIDADES, STATUS, TIPOS, meta, resumoChecklist, type ItemChecklist, type ItemModelo } from "@/lib/manutencoes";
 
 export const Route = createFileRoute("/_authenticated/manutencoes")({
@@ -49,16 +50,20 @@ function ManutencoesPage() {
   const remove = useDeleteRecord("manutencao_os");
   const [aberto, setAberto] = useState(false);
   const [record, setRecord] = useState<Row | null>(null);
-  const [f, setF] = useState({ busca: "", tipo: "todos", status: "todos" });
+  const [f, setF] = useState({ busca: "", tipo: "todos", status: "todos", tecnico: "todos" });
 
   const nomeP = useMemo(() => new Map(parceiros.map((p) => [text(rowId(p)), text(pick(p, ["nome_fantasia", "razao_social"]))])), [parceiros]);
   const nomeU = useMemo(() => new Map(usuarios.map((u) => [text(rowId(u)), text(pick(u, ["nome", "nome_completo", "email"]))])), [usuarios]);
+  // Técnico = quem executa (apontado na ordem); quem registrou fica em coluna própria.
+  const tecnico = useMemo(() => (r: Row) => tecnicoDaOrdem(r, (id) => nomeU.get(id)), [nomeU]);
+  const tecnicos = useMemo(() => [...new Set(os.map(tecnico).filter(Boolean))].sort((a, b) => a.localeCompare(b, "pt-BR")), [os, tecnico]);
   const rows = useMemo(
     () => os
-      .filter((r) => matchesAny([r["numero"], nomeP.get(text(r["parceiro_id"])), r["equipamento"], r["descricao"]], f.busca)
-        && (f.tipo === "todos" || r["tipo"] === f.tipo) && (f.status === "todos" || r["status"] === f.status))
+      .filter((r) => matchesAny([r["numero"], nomeP.get(text(r["parceiro_id"])), r["equipamento"], r["descricao"], tecnico(r), r["criado_por_nome"]], f.busca)
+        && (f.tipo === "todos" || r["tipo"] === f.tipo) && (f.status === "todos" || r["status"] === f.status)
+        && (f.tecnico === "todos" || (f.tecnico === "_sem" ? !tecnico(r) : tecnico(r) === f.tecnico)))
       .sort((a, b) => text(b["created_at"]).localeCompare(text(a["created_at"]))),
-    [os, f, nomeP],
+    [os, f, nomeP, tecnico],
   );
   const abrir = (r: Row | null) => { setRecord(r); setAberto(true); };
   const qc = useQueryClient();
@@ -84,7 +89,8 @@ function ManutencoesPage() {
       const atrasada = r["prazo_sla"] && r["status"] !== "concluida" && new Date(text(r["prazo_sla"])) < new Date();
       return <span className={cn(!!atrasada && "font-semibold text-destructive")}>{meta(PRIORIDADES, r["prioridade"]).label}{atrasada ? " · SLA vencido" : ""}</span>;
     } },
-    { key: "tec", header: "Técnico", fields: ["tecnico_usuario_id"], render: (r) => nomeU.get(text(r["tecnico_usuario_id"])) || "—" },
+    { key: "tec", header: "Técnico", fields: ["tecnico_usuario_id"], render: (r) => tecnico(r) || <span className="text-warning-foreground dark:text-warning">Não definido</span> },
+    { key: "reg", header: "Registrado por", fields: ["criado_por_nome"], render: (r) => <div className="max-w-44 truncate">{text(r["criado_por_nome"]) || (r["plano_id"] ? "Plano preventivo" : "—")}</div> },
     { key: "check", header: "Checklist", fields: ["checklist"], render: (r) => {
       const s = resumoChecklist(Array.isArray(r["checklist"]) ? (r["checklist"] as ItemChecklist[]) : []);
       return s.total ? <span className="tabular-nums">{s.pct}%{s.naoConformes ? <span className="text-destructive"> · {s.naoConformes} NC</span> : null}</span> : "—";
@@ -104,13 +110,14 @@ function ManutencoesPage() {
             onEdit={perms.canUpdate ? (r) => abrir(r) : undefined}
             onDelete={perms.canDelete ? (r) => remove.mutate(r) : undefined}
             filters={<>
-              <FilterInput label="Busca" value={f.busca} onChange={(v) => setF({ ...f, busca: v })} placeholder="OS, cliente, equipamento…" />
+              <FilterInput label="Busca" value={f.busca} onChange={(v) => setF({ ...f, busca: v })} placeholder="OS, cliente, equipamento, técnico…" />
               <FilterSelect label="Tipo" value={f.tipo} onChange={(v) => setF({ ...f, tipo: v })} options={[{ value: "todos", label: "Todos" }, ...TIPOS]} />
               <FilterSelect label="Situação" value={f.status} onChange={(v) => setF({ ...f, status: v })} options={[{ value: "todos", label: "Todas" }, ...STATUS]} />
+              <FilterSelect label="Técnico" value={f.tecnico} onChange={(v) => setF({ ...f, tecnico: v })} options={[{ value: "todos", label: "Todos" }, { value: "_sem", label: "Sem técnico definido" }, ...tecnicos.map((n) => ({ value: n, label: n }))]} />
             </>}
           />
         </TabsContent>
-        <TabsContent value="calendario"><Calendario os={os} nomeP={nomeP} onOpen={abrir} /></TabsContent>
+        <TabsContent value="calendario"><Calendario os={os} nomeP={nomeP} tecnico={tecnico} onOpen={abrir} /></TabsContent>
         <TabsContent value="equipamentos"><Ativos podeEditar={perms.canCreate || perms.canUpdate} podeExcluir={perms.canDelete} /></TabsContent>
         <TabsContent value="planos"><Planos podeEditar={perms.canCreate || perms.canUpdate} podeExcluir={perms.canDelete} /></TabsContent>
         <TabsContent value="modelos"><Modelos podeEditar={perms.canCreate || perms.canUpdate} /></TabsContent>
@@ -120,7 +127,7 @@ function ManutencoesPage() {
   );
 }
 
-function Calendario({ os, nomeP, onOpen }: { os: Row[]; nomeP: Map<string, string>; onOpen: (r: Row) => void }) {
+function Calendario({ os, nomeP, tecnico, onOpen }: { os: Row[]; nomeP: Map<string, string>; tecnico: (r: Row) => string; onOpen: (r: Row) => void }) {
   const [mes, setMes] = useState(() => { const d = new Date(); return new Date(d.getFullYear(), d.getMonth(), 1); });
   const inicio = new Date(mes); inicio.setDate(1 - mes.getDay());
   const dias = Array.from({ length: 42 }, (_, i) => new Date(inicio.getFullYear(), inicio.getMonth(), inicio.getDate() + i));
@@ -147,6 +154,7 @@ function Calendario({ os, nomeP, onOpen }: { os: Row[]; nomeP: Map<string, strin
             <div className={cn("text-right", d.toDateString() === hoje && "font-bold text-primary")}>{d.getDate()}</div>
             {(porDia.get(d.toDateString()) ?? []).map((r) => (
               <button key={text(rowId(r))} type="button" onClick={() => onOpen(r)}
+                title={[text(r["numero"]), nomeP.get(text(r["parceiro_id"])), tecnico(r) ? `Técnico: ${tecnico(r)}` : "Técnico não definido", registroDaOrdem(r)].filter(Boolean).join(" · ")}
                 className={cn("block w-full truncate rounded px-1 py-0.5 text-left", meta(TIPOS, r["tipo"]).cls)}>
                 {new Date(text(r["data_prevista"])).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })} {nomeP.get(text(r["parceiro_id"])) || text(r["numero"])}
               </button>

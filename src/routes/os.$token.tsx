@@ -6,6 +6,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { supabase } from "@/integrations/supabase/client";
 import { OsDocumento } from "@/components/manutencoes/OsDocumento";
+import { registroDaOrdem } from "@/lib/manutencoes-autoria";
 import { imprimirElemento } from "@/lib/propostas";
 import { formatCpfCnpj } from "@/lib/input-masks";
 import type { Row } from "@/lib/row";
@@ -109,7 +110,8 @@ function OsPublica() {
         </div>
       </div>
       <main className="mx-auto max-w-[900px] space-y-6 px-3 py-6 md:py-10">
-        <OsDocumento id="os-publica" os={os} empresa={dados.empresa} cliente={String(dados.cliente?.["nome"] ?? "")} tecnico={String(dados.tecnico?.["nome"] ?? "")} />
+        <OsDocumento id="os-publica" os={os} empresa={dados.empresa} cliente={String(dados.cliente?.["nome"] ?? "")} tecnico={String(dados.tecnico?.["nome"] ?? "")}
+          registro={registroDaOrdem(os, (iso) => new Date(iso).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" }))} />
         <section id="assinar" className="rounded-xl border bg-card p-5 print:hidden">
           {assinado ? (
             <div className="flex items-center gap-2 text-success"><CheckCircle2 className="h-5 w-5" /> Relatório assinado por {String(os["assinado_nome"])}. Obrigado!</div>
