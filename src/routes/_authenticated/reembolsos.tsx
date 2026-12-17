@@ -6,6 +6,7 @@ import { CalendarClock, Check, Settings, CreditCard, Loader2, Paperclip, ScanTex
 import { toast } from "sonner";
 import { DataTable, type Column } from "@/components/data-table/DataTable";
 import { FilterInput, FilterSelect } from "@/components/data-table/FilterField";
+import { MesNavegavel } from "@/components/financeiro/PeriodoNavegavel";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -272,7 +273,7 @@ function Despesas({ lanc, cartoes, usuarios, loading, perms }: { lanc: Row[]; ca
               options={[{ value: "todos", label: "Todas" }, ...(Object.keys(STATUS_DESPESA) as StatusDespesa[]).map((s) => ({ value: s, label: STATUS_DESPESA[s].label }))]} />
             <FilterSelect label="Pagamento" value={f.modalidade} onChange={(v) => setF((s) => ({ ...s, modalidade: v }))}
               options={[{ value: "todos", label: "Todos" }, { value: "reembolso", label: "Reembolso" }, { value: "cartao", label: "Cartão corporativo" }]} />
-            <div className="space-y-1"><Label className="text-xs">Mês</Label><Input type="month" value={f.mes} onChange={(e) => setF((s) => ({ ...s, mes: e.target.value }))} /></div>
+            <MesNavegavel value={f.mes} onChange={(mes) => setF((s) => ({ ...s, mes }))} />
           </>
         }
       />

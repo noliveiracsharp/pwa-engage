@@ -1,5 +1,11 @@
 # Roadmap
 
+## Navegação mensal e alinhamento dos filtros
+- [x] Acrescentar setas no filtro de mês de Reembolsos, preservando o mês selecionado e os demais filtros.
+- [x] Retirar espaço vazio após a seta direita no seletor compartilhado de período.
+- [x] 22 testes passaram; controles reais isolados em sete larguras (320 a 1920 px), nos dois temas: navegação entre anos, seleção de mês, busca preservada, períodos existentes e sem espaço excedente. Compilação OK.
+- [ ] Conferir nas telas com os dados reais após publicação — depende da sessão do usuário no banco próprio.
+
 ## Carteira — demandas e avisos comerciais
 - [x] Corrigir nomenclatura e separar criação de demanda da Oferta; badge conta demandas pendentes e em Oferta, inclusive do revendedor.
 - [x] Configurar destinatários e canais por fornecedora, enfileirar somente novas demandas e integrar cobranca-regua v22 com reserva única e sem reenvio incerto.

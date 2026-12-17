@@ -1,5 +1,5 @@
-import { useRef, useState } from "react";
-import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
+import { useId, useRef, useState } from "react";
+import { CalendarDays, ChevronDown, ChevronLeft, ChevronRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -34,12 +34,12 @@ export function PeriodoNavegavel({ label = "Vencimento", value, onChange, mesesC
       <Label className="text-xs">{label}</Label>
       <Popover open={aberto} onOpenChange={setAberto}>
         <PopoverAnchor asChild>
-          <div className="bg-background flex items-center rounded-md border">
-            <Button type="button" variant="ghost" size="icon" className="h-9 w-9 rounded-r-none" disabled={semSetas}
+          <div className="bg-background flex w-fit max-w-full items-center rounded-md border border-border">
+            <Button type="button" variant="ghost" size="icon" className="h-9 w-9 shrink-0 rounded-r-none" disabled={semSetas}
               aria-label="Período anterior" onClick={() => onChange(navegarPeriodo(value, -1, { mesesCompletos }))}><ChevronLeft className="h-4 w-4" /></Button>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <Button type="button" variant="ghost" className="h-auto min-h-9 min-w-0 sm:min-w-44 rounded-none border-x font-medium" title="Clique aqui para selecionar outro período">
+                <Button type="button" variant="ghost" className="h-auto min-h-9 min-w-0 sm:min-w-44 rounded-none border-x border-border px-2 sm:px-3 font-medium" title="Clique aqui para selecionar outro período">
                   <span className="whitespace-normal">{rotuloPeriodo(value)}</span><ChevronDown className="ml-1 h-4 w-4 opacity-60" />
                 </Button>
               </DropdownMenuTrigger>
@@ -52,7 +52,7 @@ export function PeriodoNavegavel({ label = "Vencimento", value, onChange, mesesC
                 ))}
               </DropdownMenuContent>
             </DropdownMenu>
-            <Button type="button" variant="ghost" size="icon" className="h-9 w-9 rounded-l-none" disabled={semSetas}
+            <Button type="button" variant="ghost" size="icon" className="h-9 w-9 shrink-0 rounded-l-none" disabled={semSetas}
               aria-label="Próximo período" onClick={() => onChange(navegarPeriodo(value, 1, { mesesCompletos }))}><ChevronRight className="h-4 w-4" /></Button>
           </div>
         </PopoverAnchor>
@@ -80,6 +80,37 @@ export function PeriodoNavegavel({ label = "Vencimento", value, onChange, mesesC
           </form>
         </PopoverContent>
       </Popover>
+    </div>
+  );
+}
+
+/** Seletor exclusivamente mensal: preserva o filtro yyyy-mm e vazio = todos. */
+export function MesNavegavel({ value, onChange }: { value: string; onChange: (mes: string) => void }) {
+  const id = useId();
+  const [aberto, setAberto] = useState(false);
+  const periodo = periodoPreset("mes", value ? `${value}-01` : undefined);
+  const mover = (dir: 1 | -1) => onChange(navegarPeriodo(periodo, dir).de.slice(0, 7));
+  return (
+    <div data-fixo="1" className="min-w-0 max-w-full space-y-1">
+      <Label className="text-xs" htmlFor={id}>Mês</Label>
+      <div className="bg-background flex w-fit max-w-full items-center rounded-md border border-border">
+        <Button type="button" variant="ghost" size="icon" autoLock={false} className="h-9 w-9 shrink-0 rounded-r-none"
+          aria-label="Mês anterior" onClick={() => mover(-1)}><ChevronLeft /></Button>
+        <Popover open={aberto} onOpenChange={setAberto}>
+          <PopoverAnchor asChild>
+            <Button id={id} type="button" variant="ghost" className="h-auto min-h-9 min-w-0 rounded-none border-x border-border px-2 sm:px-3"
+              aria-label="Selecionar mês" aria-expanded={aberto} onClick={() => setAberto((v) => !v)}>
+              <span className="whitespace-normal">{value ? rotuloPeriodo(periodo) : "Todos os meses"}</span><CalendarDays />
+            </Button>
+          </PopoverAnchor>
+          <PopoverContent align="start" className="w-60 max-w-[calc(100vw-2rem)] space-y-2">
+            <Label htmlFor={`${id}-campo`}>Escolher mês</Label>
+            <Input id={`${id}-campo`} type="month" value={value} onChange={(e) => { onChange(e.target.value); setAberto(false); }} />
+          </PopoverContent>
+        </Popover>
+        <Button type="button" variant="ghost" size="icon" autoLock={false} className="h-9 w-9 shrink-0 rounded-l-none"
+          aria-label="Próximo mês" onClick={() => mover(1)}><ChevronRight /></Button>
+      </div>
     </div>
   );
 }

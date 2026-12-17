@@ -42,6 +42,13 @@ describe("periodo de vencimento", () => {
     expect(navegarPeriodo(periodoPreset("mes", "2028-01-10"), 1)).toMatchObject({ ate: "2028-02-29" });
     expect(rotuloPeriodo(p)).toBe("Outubro de 2026");
   });
+  it("navegação mensal atravessa dezembro/janeiro sem perder o mês selecionado", () => {
+    const dezembro = periodoPreset("mes", "2026-12-01");
+    const janeiro = navegarPeriodo(dezembro, 1);
+    expect(janeiro).toEqual({ preset: "mes", de: "2027-01-01", ate: "2027-01-31" });
+    expect(navegarPeriodo(janeiro, -1)).toEqual(dezembro);
+    expect(navegarPeriodo(dezembro, -1)).toEqual({ preset: "mes", de: "2026-11-01", ate: "2026-11-30" });
+  });
   it("semana vai de segunda a domingo", () => {
     const p = periodoPreset("semana", "2026-10-18");
     expect(p).toMatchObject({ de: "2026-10-12", ate: "2026-10-18" });
