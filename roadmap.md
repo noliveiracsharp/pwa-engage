@@ -1,5 +1,11 @@
 # Roadmap
 
+## Carteira — demandas e avisos comerciais
+- [x] Corrigir nomenclatura e separar criação de demanda da Oferta; badge conta demandas pendentes e em Oferta, inclusive do revendedor.
+- [x] Configurar destinatários e canais por fornecedora, enfileirar somente novas demandas e integrar cobranca-regua v22 com reserva única e sem reenvio incerto.
+- [x] 33 testes passaram (SQL reaplicável, isolamento, canais, duplicidade e motor simulado); controles reais isolados em 1920/1280/1024/820/768/390/320 px, claro/escuro, sem transbordamento. SQL e motor entregues para instalação.
+- [ ] Ativar no banco próprio e conferir recebimento real — depende de instalação e publicação pelo usuário.
+
 ## Painéis de indicadores no celular
 - [x] Faixa deslizante com cartões coloridos (modelo da tela de Ofertas) aplicada: Dashboard inicial, Painel da Carteira, Painel de Condomínios, Obras, Dashboard de Atendimentos, Auditoria de cobrança, Board, Cobertura, DRE Gerencial e DRE de Ofertas.
 - [x] Componente conferido isolado em 1920/1280/1024/820/768/390/320 px, temas claro e escuro, sem transbordamento.

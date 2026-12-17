@@ -170,8 +170,8 @@ export function resumoCarteira(clientes: ClienteCarteira[], colunas: ColunaCarte
   };
 }
 
-/** Demandas que ainda esperam a Oferta de quem pode resolvê-las. */
-export const demandasPendentes = (d: DemandaCarteira[]) => d.filter((x) => x.situacao === "pendente" && x.podeResolver).length;
+/** Todas as demandas visíveis em aberto, inclusive as enviadas pelo revendedor. */
+export const demandasPendentes = (d: DemandaCarteira[]) => d.filter((x) => x.situacao === "pendente" || x.situacao === "em_oferta").length;
 
 /** Mensagem para o usuário; script ainda não instalado tem orientação própria. */
 export function erroCarteira(e: unknown): string {

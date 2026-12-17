@@ -29,3 +29,6 @@ As cópias de Files abaixo ficaram em `archive/files/`, sem substituir as do pro
 O arquivo `external/cobranca-regua-original.ts` é a cópia histórica da antiga pasta de Files, não uma indicação de versão atual. Os arquivos sem sufixo de versão também foram preservados conforme suas fontes, sem presumir que sejam a versão a publicar.
 ## Atualização para Pix parcial
 Rode novamente `sql/conectcon-pix-envio.sql` e publique `external/banco-cobranca-v5.ts` na função `banco-cobranca`. A nova reserva tem nome próprio, valida o valor contra o saldo salvo e não retorna ao Pix integral se faltar instalação. Pagamento de boleto não muda.
+
+## Avisos comerciais da Carteira
+Rode `sql/conectcon-carteira-avisos.sql` após o script base do Painel da Carteira. Atualize a função `cobranca-regua` com `external/cobranca-regua-v22.ts` (base v21 do projeto, preservando o ajuste de IBGE). Habilite pg_net e pg_cron para despacho e recuperação. Depois de publicar o app, na empresa fornecedora abra Painel da Carteira → Avisos de demandas, selecione os gestores e ligue os canais desejados. Somente novas demandas geram avisos; canais começam desligados. “Aceito pelo serviço” não comprova entrega; envio incerto nunca é repetido automaticamente.

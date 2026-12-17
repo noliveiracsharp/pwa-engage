@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -11,7 +11,8 @@ import { Label } from "@/components/ui/label";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { AcaoIcone } from "@/components/condominios/AcaoIcone";
-import { avisar, confirmar, perguntar } from "@/components/layout/DialogoGlobal";
+import { CarteiraAvisosConfig } from "./CarteiraAvisosConfig";
+import { avisar, perguntar } from "@/components/layout/DialogoGlobal";
 import { supabase } from "@/integrations/supabase/client";
 import { cn } from "@/lib/utils";
 import { CartaoIndicador, FaixaIndicadores, COR_SITUACAO as COR_INDICADOR, corIndicador } from "@/components/layout/FaixaIndicadores";
@@ -95,7 +96,7 @@ function InfoServico({ itens, rotulo }: { itens: ColunaCarteira[]; rotulo: strin
 }
 
 function BotaoServico({ estado, rotulo, onClick, ocupado }: { estado: ReturnType<typeof estadoServico>; rotulo: string; onClick: () => void; ocupado: boolean }) {
-  const texto = estado === "ativo" ? "contratado" : estado === "pendente" ? "Oferta solicitada" : "não contratado";
+  const texto = estado === "ativo" ? "contratado" : estado === "pendente" ? "Demanda registrada" : "não contratado";
   return (
     <button
       type="button"
@@ -135,6 +136,7 @@ function CarteiraDaEmpresa({ empresaId }: { empresaId: string }) {
   const qc = useQueryClient();
   const navigate = useNavigate();
   const [visao, setVisao] = useState<"carteira" | "demandas">("carteira");
+  useEffect(() => { if (new URLSearchParams(window.location.search).get("visao") === "demandas") setVisao("demandas"); }, []);
   const [f, setF] = useState(FILTRO_VAZIO);
   const [fSit, setFSit] = useState<"abertas" | "todas">("abertas");
   const [ocupado, setOcupado] = useState("");
@@ -163,7 +165,6 @@ function CarteiraDaEmpresa({ empresaId }: { empresaId: string }) {
   const demandas = demandasQ.data ?? [];
   const planos = colunas.filter((k) => k.papel === "plano");
   const servicos = colunas.filter((k) => k.papel === "servico");
-  const geraOferta = Boolean(painel?.fornecedora && painel.gestor);
   const aguardando = demandasPendentes(demandas);
 
   const classificacoes = useMemo(() => [...new Set(clientes.map((c) => c.classificacao).filter(Boolean))].sort((a, b) => a.localeCompare(b, "pt-BR")), [clientes]);
@@ -181,39 +182,24 @@ function CarteiraDaEmpresa({ empresaId }: { empresaId: string }) {
       await avisar({ title: `${k.nome} contratado`, description: `${quem} tem este serviço${c.ativos[k.itemId] ? ` pela Oferta ${c.ativos[k.itemId]}` : ""}.` });
       return;
     }
-    if (estado === "pendente") {
-      if (geraOferta) { setVisao("demandas"); return; }
-      await avisar({ title: "Oferta já solicitada", description: `O pedido de ${k.nome} para ${quem} está aguardando a Oferta. Acompanhe em Demandas.` });
-      return;
-    }
+    if (estado === "pendente") { setVisao("demandas"); return; }
     const atual = k.papel === "plano" ? planosDoCliente(c, colunas).map((x) => x.nome).join(", ") : "";
     const troca = atual ? ` O plano atual (${atual}) continua valendo até a nova Oferta ser ganha.` : "";
-    let obs: string | null = "";
-    if (geraOferta) {
-      const ok = await confirmar({
-        title: "Deseja gerar uma Oferta para este cliente?",
-        description: `${k.nome} para ${quem}.${troca} A Oferta abre preenchida para você revisar; nada é contratado nem cobrado automaticamente.`,
-        confirmText: "Gerar Oferta",
-      });
-      if (!ok) return;
-    } else {
-      obs = await perguntar({
-        title: `Solicitar ${k.nome} para ${quem}?`,
-        description: `O pedido vai para a equipe comercial, que gera a Oferta para o cliente.${troca} Nada é contratado nem cobrado agora.`,
-        placeholder: "Observação para a equipe comercial (opcional)",
-        required: false,
-        multiline: true,
-        confirmText: "Solicitar Oferta",
-      });
-      if (obs === null) return;
-    }
+    const obs = await perguntar({
+      title: "Deseja gerar uma Demanda para este cliente?",
+      description: `${k.nome} para ${quem}. A demanda será registrada na aba Demandas para a equipe comercial.${troca} Nada é contratado nem cobrado agora.`,
+      placeholder: "Observação para a equipe comercial (opcional)",
+      required: false,
+      multiline: true,
+      confirmText: "Gerar Demanda",
+    });
+    if (obs === null) return;
     setOcupado(`${c.id}:${k.itemId}`);
     const { error } = await rpc("fn_carteira_demanda_criar", { p_cliente: c.id, p_item: k.itemId, p_observacao: obs, p_empresa_id: empresaId });
     setOcupado("");
     if (error) { toast.error(erroCarteira(error)); return; }
     await recarregar();
-    if (geraOferta) { void abrirOferta(c.id, k.itemId, quem); return; }
-    toast.success("Pedido enviado.", { description: "A equipe comercial vai gerar a Oferta. Acompanhe em Demandas." });
+    toast.success("Demanda gerada com sucesso.", { description: "Acompanhe na aba Demandas. Os avisos seguem a configuração da empresa fornecedora." });
   };
 
   const descartar = async (d: DemandaCarteira) => {
@@ -242,10 +228,10 @@ function CarteiraDaEmpresa({ empresaId }: { empresaId: string }) {
           <Button role="tab" aria-selected={visao === "carteira"} variant={visao === "carteira" ? "secondary" : "ghost"} size="sm" onClick={() => setVisao("carteira")}>Carteira</Button>
           <Button role="tab" aria-selected={visao === "demandas"} variant={visao === "demandas" ? "secondary" : "ghost"} size="sm" onClick={() => setVisao("demandas")}>
             Demandas
-            {aguardando > 0 && <Badge className="ml-1.5 bg-warning text-warning-foreground" aria-label={`${aguardando} aguardando Oferta`}>{aguardando}</Badge>}
+            {aguardando > 0 && <Badge className="ml-1.5 bg-warning text-warning-foreground" aria-label={`${aguardando} demandas abertas`}>{aguardando}</Badge>}
           </Button>
         </div>
-        <Button variant="outline" size="sm" onClick={() => void recarregar()}><RefreshCw className="mr-1 size-4" />Atualizar</Button>
+        <div className="flex flex-wrap gap-2">{painel?.fornecedora && painel.gestor && <CarteiraAvisosConfig empresaId={empresaId} />}<Button variant="outline" size="sm" onClick={() => void recarregar()}><RefreshCw className="mr-1 size-4" />Atualizar</Button></div>
       </div>
 
       {visao === "carteira" && (
@@ -254,7 +240,7 @@ function CarteiraDaEmpresa({ empresaId }: { empresaId: string }) {
             <Kpi titulo="Clientes" valor={String(resumo.clientes)} cor={corIndicador(0)} />
             {planos.length > 0 && <Kpi cor={corIndicador(1)} titulo="Com plano" valor={String(resumo.comPlano)} detalhe={resumo.clientes ? `${Math.round((resumo.comPlano / resumo.clientes) * 100)}%` : ""} />}
             {resumo.porColuna.filter((k) => k.papel === "servico").map((k, i) => <Kpi key={k.itemId} cor={corIndicador(i + 2)} titulo={k.nome} valor={String(k.ativos)} detalhe={`${k.pct}%`} />)}
-            <Kpi titulo="Ofertas solicitadas" valor={String(resumo.pedidos)} cor={COR_INDICADOR.amarelo} destaque={resumo.pedidos > 0} />
+            <Kpi titulo="Demandas abertas" valor={String(aguardando)} cor={COR_INDICADOR.amarelo} destaque={aguardando > 0} />
           </FaixaIndicadores>
 
           {colunas.length === 0 && (
@@ -362,7 +348,7 @@ function CarteiraDaEmpresa({ empresaId }: { empresaId: string }) {
           <div className="flex flex-wrap items-end justify-between gap-2">
             <p className="min-w-0 text-sm text-muted-foreground">
               {painel?.fornecedora
-                ? "Pedidos de Oferta feitos no painel. Gere a Oferta para o cliente a partir de cada pedido."
+                ? "Demandas registradas no painel. Gere a Oferta para o cliente a partir de cada demanda."
                 : "Pedidos que a sua empresa enviou. A equipe comercial gera a Oferta para o cliente."}
             </p>
             <div className="inline-flex rounded-md border p-0.5">
@@ -389,7 +375,7 @@ function CarteiraDaEmpresa({ empresaId }: { empresaId: string }) {
                     </Badge>
                   </div>
                   {d.podeResolver && (
-                    <div className="flex shrink-0 items-center">
+                    <div className="flex shrink-0 flex-col items-center sm:flex-row">
                       {d.situacao === "pendente" && <AcaoIcone titulo="Gerar Oferta" destaque onClick={() => void abrirOferta(d.clienteId, d.itemId, d.cliente)}><FilePlus2 className="size-4" /></AcaoIcone>}
                       {d.ofertaId && d.situacao !== "descartada" && <AcaoIcone titulo="Abrir Oferta" onClick={() => void navigate({ to: "/orcamentos", search: { abrir: d.ofertaId } })}><ExternalLink className="size-4" /></AcaoIcone>}
                       {(d.situacao === "pendente" || d.situacao === "em_oferta") && <AcaoIcone titulo="Descartar" destrutivo onClick={() => void descartar(d)}><X className="size-4" /></AcaoIcone>}
@@ -442,7 +428,7 @@ function CelulaPlano({ c, planos, colunas, ocupado, onClick }: {
         </p>
       )}
       {pedidos.length > 0 && (
-        <p className="flex items-center gap-1 text-xs text-warning-foreground"><Clock className="size-3 shrink-0" />Oferta solicitada: {pedidos.map((k) => k.nome).join(", ")}</p>
+        <p className="flex items-center gap-1 text-xs text-warning-foreground"><Clock className="size-3 shrink-0" />Demanda registrada: {pedidos.map((k) => k.nome).join(", ")}</p>
       )}
     </div>
   );

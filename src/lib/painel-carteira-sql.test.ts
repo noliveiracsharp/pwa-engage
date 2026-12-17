@@ -80,6 +80,12 @@ describe("Painel da Carteira", () => {
     const sql = await readFile(new URL("../../supabase/sql/conectcon-painel-carteira.sql", import.meta.url), "utf8");
     await db.exec(sql);
     await db.exec(sql); // rodar de novo não quebra nem duplica
+    await db.exec(`CREATE SCHEMA net; CREATE TABLE test_http(id serial PRIMARY KEY, body jsonb);
+      CREATE FUNCTION net.http_post(url text,body jsonb DEFAULT '{}',params jsonb DEFAULT '{}',headers jsonb DEFAULT '{}',timeout_milliseconds integer DEFAULT 5000)
+      RETURNS bigint LANGUAGE plpgsql AS $$ DECLARE v bigint; BEGIN INSERT INTO test_http(body) VALUES(body) RETURNING id INTO v; RETURN v; END $$;`);
+    const avisos = await readFile(new URL("../../supabase/sql/conectcon-carteira-avisos.sql", import.meta.url), "utf8");
+    await db.exec(avisos);
+    await db.exec(avisos);
   }, 30000);
   afterAll(() => db.close());
 
@@ -234,6 +240,47 @@ describe("Painel da Carteira", () => {
     await como(100, `fn_carteira_demanda_descartar('${r.id}','sem interesse','${id(1)}')`);
     expect((await como<Demanda[]>(100, `fn_carteira_demandas('${id(9)}')`)).find((d) => d.id === r.id)?.situacao).toBe("descartada");
     await expect(como(100, `fn_carteira_demanda_criar('${id(22)}','${id(11)}',NULL,'${id(2)}')`)).rejects.toThrow(/sua carteira/);
+  });
+
+  it("avisos começam desligados e só gestor da empresa pode configurar", async () => {
+    expect(await como(101, `fn_carteira_avisos_config('${id(1)}')`)).toMatchObject({ whatsapp: false, email: false, todos: true });
+    await expect(como(102, `fn_carteira_avisos_salvar('${id(1)}',true,true,true,'{}')`)).rejects.toThrow(/Somente gestores/);
+    await expect(como(301, `fn_carteira_avisos_config('${id(1)}')`)).rejects.toThrow(/não pode acessar/);
+    await expect(como(101, `fn_carteira_avisos_salvar('${id(1)}',true,true,false,ARRAY['${id(301)}']::uuid[])`)).rejects.toThrow(/desta empresa/);
+    await expect(como(101, `fn_carteira_avisos_salvar('${id(1)}',true,false,false,'{}')`)).rejects.toThrow(/ao menos um/);
+  });
+  it("nova demanda notifica somente gestores comerciais da fornecedora; duplicada não reenvia", async () => {
+    await db.exec(`INSERT INTO funcoes(id,descricao,path) VALUES('${id(61)}','Ofertas','/orcamentos');
+      INSERT INTO menu(perfil_id,funcoes_id,can_read) VALUES('${id(91)}','${id(61)}',true);`);
+    await como(101, `fn_carteira_avisos_salvar('${id(1)}',true,true,false,ARRAY['${id(101)}']::uuid[])`);
+    // Novo serviço marcado e cliente sem contrato desse serviço.
+    await como(100, `fn_item_carteira_salvar('${id(13)}',true,'servico')`);
+    const r = await pedir(201,20,13);
+    expect(r.nova).toBe(true);
+    expect((await db.query<{ n: number }>(`SELECT count(*)::int n FROM test_http`)).rows[0]!.n).toBe(2);
+    const linhas = (await db.query<{ usuario_id: string; empresa_id: string; canal: string; token: string }>(`SELECT usuario_id,empresa_id,canal,token FROM carteira_avisos WHERE demanda_id='${r.id}' ORDER BY canal`)).rows;
+    expect(linhas.map((x) => [x.usuario_id,x.empresa_id,x.canal])).toEqual([[id(101),id(1),'email'],[id(101),id(1),'whatsapp']]);
+    expect((await pedir(201,20,13)).nova).toBe(false);
+    expect((await db.query<{ n: number }>(`SELECT count(*)::int n FROM carteira_avisos WHERE demanda_id='${r.id}'`)).rows[0]!.n).toBe(2);
+    await expect(como(100, `carteira_aviso_reservar('${linhas[0]!.token}')`)).rejects.toThrow(/permission denied/);
+    const ctx = (await db.query<{ c: { empresa_id: string; cliente: string; canal: string } }>(`SELECT carteira_aviso_reservar('${linhas[0]!.token}') c`)).rows[0]!.c;
+    expect(ctx).toMatchObject({ empresa_id: id(1), cliente:'Ybyrá',canal:'email' });
+    expect((await db.query<{ c: unknown }>(`SELECT carteira_aviso_reservar('${linhas[0]!.token}') c`)).rows[0]!.c).toBeNull();
+    await db.exec(`SELECT carteira_aviso_finalizar('${linhas[0]!.token}','incerto','sem confirmação',NULL)`);
+    await db.exec(`SELECT carteira_avisos_despachar()`);
+    expect((await db.query<{ status: string }>(`SELECT status FROM carteira_avisos WHERE token='${linhas[0]!.token}'`)).rows[0]!.status).toBe('incerto');
+    // Desligar um canal antes da reserva cancela só esse canal.
+    await como(101, `fn_carteira_avisos_salvar('${id(1)}',false,true,false,ARRAY['${id(101)}']::uuid[])`);
+    expect((await db.query<{ c: unknown }>(`SELECT carteira_aviso_reservar('${linhas[1]!.token}') c`)).rows[0]!.c).toBeNull();
+    expect((await db.query<{ status: string }>(`SELECT status FROM carteira_avisos WHERE token='${linhas[1]!.token}'`)).rows[0]!.status).toBe('cancelado');
+  });
+  it("canal independente e todos gestores não incluem analista ou gestor de outra empresa", async () => {
+    await como(101, `fn_carteira_avisos_salvar('${id(1)}',false,true,true,'{}')`);
+    const r = await pedir(301,21,13);
+    const rows = (await db.query<{ usuario_id: string; canal: string }>(`SELECT usuario_id,canal FROM carteira_avisos WHERE demanda_id='${r.id}' ORDER BY usuario_id`)).rows;
+    expect(rows).toEqual([{usuario_id:id(100),canal:'email'},{usuario_id:id(101),canal:'email'}]);
+    await expect(como(101,'SELECT count(*) FROM carteira_avisos')).rejects.toThrow(/permission denied/);
+    await expect(como(101,'SELECT count(*) FROM carteira_avisos_config')).rejects.toThrow(/permission denied/);
   });
 
 });

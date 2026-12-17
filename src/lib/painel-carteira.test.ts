@@ -54,13 +54,14 @@ describe("Painel da Carteira — regras da tela", () => {
     expect(resumoCarteira([], p.colunas).porColuna[0]!.pct).toBe(0);
   });
 
-  it("só demanda pendente que eu posso resolver entra no aviso", () => {
+  it("badge conta demandas abertas, inclusive do revendedor e em Oferta", () => {
     const d = lerDemandas([
       { id: "1", situacao: "pendente", pode_resolver: true }, { id: "2", situacao: "pendente", pode_resolver: false },
       { id: "3", situacao: "em_oferta", pode_resolver: true }, { id: "4", situacao: "???", pode_resolver: true }, { situacao: "pendente" },
     ]);
     expect(d).toHaveLength(4);
-    expect(demandasPendentes(d)).toBe(2);
+    expect(demandasPendentes(d)).toBe(4);
+    expect(demandasPendentes(lerDemandas([{ id: "5", situacao: "concluida" }, { id: "6", situacao: "descartada" }]))).toBe(0);
   });
 
   it("cor do plano: aceita só código de cor, e só em plano; texto sempre legível", () => {
