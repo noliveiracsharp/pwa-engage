@@ -113,4 +113,15 @@ describe("Central de contratos — SQL reaplicável", () => {
     await db.exec(`INSERT INTO parceiros VALUES ('${id(5)}','${emp}')`);
     await expect(db.query("SELECT fn_contrato_arquivo_salvar($1,'legado',$2,'c.pdf',10,$3)", [id(5), `${emp}/${id(5)}/legado-1.pdf`, emp])).rejects.toThrow(/Salve o contrato/);
   });
+  it("não usa o número de uma Oferta e preserva as condições antigas gravadas para ela", async () => {
+    await expect(salvar([{ item_id: id(11), valor: 5 }], { numero: "2026-0021", inicio: "2023-01-01" })).rejects.toThrow(/já é de uma Oferta/);
+    // Fluxo antigo: condições da Oferta guardadas no cadastro único do cliente, com o número dela.
+    await db.exec(`DELETE FROM clientes_contratos_itens; DELETE FROM clientes_contratos;
+      INSERT INTO clientes_contratos(empresa_id,cliente_id,numero,inicio,vigencia_meses,taxa_ativacao,aviso_dias,mensalidade) VALUES ('${emp}','${cli}','#2026-0021','2026-11-05',24,3000,90,2497)`);
+    const doSistema = async () => (await contratacoes()).find((c) => c.oferta_id === oferta)!;
+    expect(await doSistema()).toMatchObject({ vigencia_meses: 24, taxa_ativacao: 3000, aviso_dias: 90 });
+    await salvar([{ item_id: id(12), valor: 700 }], { numero: "CT-2019", inicio: "2019-06-01", aviso_dias: 30 });
+    expect(await doSistema()).toMatchObject({ vigencia_meses: 24, taxa_ativacao: 3000, aviso_dias: 90, mensalidade: 2497 });
+    expect((await contratacoes()).find((c) => !c.oferta_id)).toMatchObject({ numero: "CT-2019", inicio: "2019-06-01", mensalidade: 700, aviso_dias: 30 });
+  });
 });

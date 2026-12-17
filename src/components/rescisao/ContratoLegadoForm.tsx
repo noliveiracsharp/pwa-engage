@@ -31,7 +31,9 @@ export function ContratoLegadoForm({ contrato, central, clienteId, readOnly, onS
   const [f, setF] = useState(ini);
   const [linhas, setLinhas] = useState<LinhaLegado[]>(linhasIni);
   const [erro, setErro] = useState("");
-  useEffect(() => { setF(ini()); setLinhas(linhasIni()); setErro(""); }, [contrato, central]); // eslint-disable-line react-hooks/exhaustive-deps
+  // Só recarrega o formulário quando os dados salvos mudam; uma nova leitura igual (ex.: após anexar o PDF) preserva o que foi digitado.
+  const salvo = JSON.stringify([contrato?.numero, contrato?.inicio, contrato?.vigencia_meses, contrato?.taxa_ativacao, contrato?.aviso_dias, central.itens["legado"] ?? []]);
+  useEffect(() => { setF(ini()); setLinhas(linhasIni()); setErro(""); }, [salvo]); // eslint-disable-line react-hooks/exhaustive-deps
   const up = (k: keyof typeof f, v: string) => setF({ ...f, [k]: v });
   const total = somaLegado(linhas);
   // Mensalidade gravada antes dos serviços existirem: avisa que ela passa a ser a soma.

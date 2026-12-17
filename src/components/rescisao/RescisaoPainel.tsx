@@ -101,7 +101,8 @@ export function RescisaoPainel({ clienteId, cliente, readOnly }: { clienteId: st
     <div className="space-y-6">
       <ContratacoesCliente contratacoes={contratacoes} selecionado={novoLegado ? "" : keyAtual} selecionar={(k) => { setNovoLegado(false); setSelecionado(k); }} permitirEmAnalise detalhar central={central} />
       {centralQ.isError && <p role="status" className="rounded-lg border border-warning bg-warning/15 p-3 text-sm text-warning-foreground dark:text-warning">Para ver os serviços de cada contrato, anexar o PDF e cadastrar os serviços dos contratos anteriores, rode o script {SCRIPT_CENTRAL} no banco.</p>}
-      {!temLegado && !novoLegado && !readOnly && (
+      {/* Sem a central instalada, o cadastro antigo grava por cima das condições de um contrato de Oferta: só aparece sem contrato recorrente. */}
+      {!temLegado && !novoLegado && !readOnly && (central || !contratacoes.some((c) => c.apto)) && (
         <Button type="button" variant="outline" size="sm" className="w-full sm:w-auto" onClick={() => setNovoLegado(true)}>
           <Plus className="mr-2 h-4 w-4" aria-hidden /> Cadastrar contrato anterior ao sistema
         </Button>
