@@ -117,7 +117,7 @@ function BotaoServico({ estado, rotulo, onClick, ocupado }: { estado: ReturnType
 }
 
 const COR_SITUACAO: Record<SituacaoDemanda, string> = {
-  pendente: "border-warning bg-warning/15 text-warning-foreground",
+  pendente: "border-warning bg-warning/15 text-warning-foreground dark:text-warning",
   em_oferta: "border-primary/40 bg-primary/10 text-primary",
   concluida: "border-success bg-success/15 text-success",
   descartada: "border-border bg-muted text-muted-foreground",
@@ -428,7 +428,7 @@ function CelulaPlano({ c, planos, colunas, ocupado, onClick }: {
         </p>
       )}
       {pedidos.length > 0 && (
-        <p className="flex items-center gap-1 text-xs text-warning-foreground"><Clock className="size-3 shrink-0" />Demanda registrada: {pedidos.map((k) => k.nome).join(", ")}</p>
+        <p className="flex items-center gap-1 text-xs text-warning-foreground dark:text-warning"><Clock className="size-3 shrink-0" />Demanda registrada: {pedidos.map((k) => k.nome).join(", ")}</p>
       )}
     </div>
   );

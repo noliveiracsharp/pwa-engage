@@ -52,7 +52,7 @@ function Formulario({ empresaId, fechar }: { empresaId: string; fechar: () => vo
   return <>
     <div className="min-h-0 flex-1 space-y-5 overflow-y-auto py-4">
       {q.data?.despacho_disponivel === false && <p role="alert" className="text-sm text-destructive">O envio automático precisa da extensão pg_net no seu banco. Ative-a antes de ligar os avisos.</p>}
-      {q.data?.recuperacao_disponivel === false && <p role="alert" className="text-sm text-warning-foreground">Ative pg_cron no banco para recuperar chamadas pendentes do motor; envios sem confirmação não serão repetidos.</p>}
+      {q.data?.recuperacao_disponivel === false && <p role="alert" className="text-sm text-warning-foreground dark:text-warning">Ative pg_cron no banco para recuperar chamadas pendentes do motor; envios sem confirmação não serão repetidos.</p>}
       <p className="text-sm text-muted-foreground">Os canais começam desligados. A configuração vale para novas demandas, sem reenviar as antigas. O e-mail usa o remetente comercial já configurado em Empresas → E-mail.</p>
       {([['whatsapp', 'Enviar por WhatsApp'], ['email', 'Enviar por e-mail'], ['todos', 'Todos os gestores comerciais']] as const).map(([key, label]) => <div key={key} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3"><Label htmlFor={`carteira_${key}`}>{label}</Label><Switch id={`carteira_${key}`} checked={c[key]} disabled={salvando} onCheckedChange={(v) => setDraft({ ...c, [key]: v })} /></div>)}
       <p className="text-xs text-muted-foreground">Somente gestores ativos desta empresa com acesso às Ofertas, incluindo Master. Cada canal é independente; a demanda permanece salva mesmo se um aviso falhar.</p>
