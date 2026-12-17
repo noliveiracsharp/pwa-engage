@@ -32,3 +32,6 @@ Rode novamente `sql/conectcon-pix-envio.sql` e publique `external/banco-cobranca
 
 ## Avisos comerciais da Carteira
 Rode `sql/conectcon-carteira-avisos.sql` após o script base do Painel da Carteira. Atualize a função `cobranca-regua` com `external/cobranca-regua-v22.ts` (base v21 do projeto, preservando o ajuste de IBGE). Habilite pg_net e pg_cron para despacho e recuperação. Depois de publicar o app, na empresa fornecedora abra Painel da Carteira → Avisos de demandas, selecione os gestores e ligue os canais desejados. Somente novas demandas geram avisos; canais começam desligados. “Aceito pelo serviço” não comprova entrega; envio incerto nunca é repetido automaticamente.
+
+## Reembolsos — datas de pagamento na lista
+Rode `sql/conectcon-reembolsos-pagamentos.sql` após `atendeai-reembolsos-consolidado.sql` (e, se usado, o script do perfil gestor). Ele só cria a consulta `fn_reembolsos_pagamentos`: quem lançou o reembolso passa a ver vencimento, situação e favorecido das próprias contas mesmo sem acesso ao Financeiro; gestor vê a empresa e o Master a empresa escolhida no topo. Sem o script, a tela usa a leitura já existente de Contas a Pagar.

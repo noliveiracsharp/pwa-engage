@@ -17,8 +17,10 @@ import { useTheme } from "@/components/theme-provider";
 import { supabase } from "@/integrations/supabase/client";
 import { pick } from "@/lib/row";
 import { useTableRows, rowId } from "@/lib/crud";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { ArrowLeftRight, Building2 } from "lucide-react";
+import { ArrowLeftRight } from "lucide-react";
+import { toast } from "sonner";
+import { EmpresaContextoSeletor, rotuloEmpresaPadrao } from "@/components/layout/EmpresaContextoSeletor";
+import { alternarEmpresaPadrao } from "@/lib/empresa-padrao";
 import { lerAmbiente, useAmbientes } from "@/hooks/useAmbientes";
 import { emModoUnidade, rotuloCargo } from "@/lib/ambientes";
 import { useEffect, useRef, useState } from "react";
@@ -36,9 +38,16 @@ import { SemaforoConexao } from "@/components/layout/Conexao";
 import { confirmarSaida } from "./confirmar-saida";
 
 export function AppHeader({ onToggleSidebar }: { onToggleSidebar: () => void }) {
-  const { usuario, empresa, user, isMaster, empresaContextoId, setEmpresaContexto } = useAuth();
+  const { usuario, empresa, user, isMaster, empresaContextoId, setEmpresaContexto, empresaPadraoId, setEmpresaPadrao } = useAuth();
   const { data: empresas = [] } = useTableRows("empresas", isMaster);
   const ativas = empresas.filter((e) => e["status"] !== false && e["ativo"] !== false);
+  const opcoesEmpresa = ativas.map((e) => ({ id: String(rowId(e)), nome: pick<string>(e, ["nome_fantasia", "nome", "razao_social"], "Empresa") ?? "Empresa" }));
+  const empresaAtualId = empresaContextoId ?? String(empresa ? rowId(empresa) ?? "" : "");
+  const alternarPadrao = (id: string) => {
+    const novo = alternarEmpresaPadrao(empresaPadraoId, id);
+    setEmpresaPadrao(novo);
+    toast.success(novo ? "Empresa padrão definida. O sistema abrirá nela ao entrar." : "Empresa padrão removida.");
+  };
   const { theme, toggleTheme } = useTheme();
   const { t, setIdioma: aplicarIdioma } = useIdioma();
   const idiomaPerfil = pick<string>(usuario, ["idioma"]);
@@ -110,25 +119,16 @@ export function AppHeader({ onToggleSidebar }: { onToggleSidebar: () => void }) 
       <div className="flex shrink-0 items-center gap-1">
         <BuscaFuncoes />
         {isMaster && !modoUnidade && (
-          <Select
-            value={empresaContextoId ?? String(empresa ? rowId(empresa) ?? "" : "")}
-            onValueChange={(v) => {
+          <EmpresaContextoSeletor
+            empresas={opcoesEmpresa}
+            valor={empresaAtualId}
+            padrao={empresaPadraoId}
+            onChange={(v) => {
               setEmpresaContexto(v);
               queryClient.invalidateQueries();
             }}
-          >
-            <SelectTrigger className="h-9 w-10 px-2 sm:mr-1 sm:w-[240px] sm:px-3 [&>span]:hidden sm:[&>span]:inline [&>svg:last-child]:hidden sm:[&>svg:last-child]:block" aria-label="Contexto da Empresa" title="Contexto da Empresa">
-              <Building2 className="mr-1 h-4 w-4 shrink-0 text-muted-foreground" />
-              <SelectValue placeholder="Contexto da Empresa" />
-            </SelectTrigger>
-            <SelectContent>
-              {ativas.map((e) => (
-                <SelectItem key={String(rowId(e))} value={String(rowId(e))}>
-                  {pick<string>(e, ["nome_fantasia", "nome", "razao_social"], "Empresa")}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+            onPadrao={alternarPadrao}
+          />
         )}
         <Button
           variant="ghost"
@@ -185,6 +185,12 @@ export function AppHeader({ onToggleSidebar }: { onToggleSidebar: () => void }) 
             {(ambientes?.length ?? 0) > 1 && (
               <DropdownMenuItem onSelect={() => navigate({ to: "/acesso" })}>
                 <ArrowLeftRight className="mr-2 h-4 w-4" /> Trocar acesso
+              </DropdownMenuItem>
+            )}
+            {isMaster && !modoUnidade && empresaAtualId && (
+              <DropdownMenuItem className="lg:hidden" onSelect={() => alternarPadrao(empresaAtualId)}>
+                <Star className={cn("mr-2 h-4 w-4 shrink-0", empresaPadraoId === empresaAtualId && "fill-warning text-warning")} />
+                <span className="min-w-0">{rotuloEmpresaPadrao(empresaAtualId, empresaPadraoId, opcoesEmpresa.find((e) => e.id === empresaPadraoId)?.nome)}</span>
               </DropdownMenuItem>
             )}
             <DropdownMenuItem className="sm:hidden" onSelect={() => window.dispatchEvent(new Event("abrir-ajuda"))}>

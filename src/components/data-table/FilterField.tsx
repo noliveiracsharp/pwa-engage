@@ -69,7 +69,7 @@ export function FilterBar({ children, className }: { children: ReactNode; classN
       <div ref={grade} className={cn(className, !aberto && "[&>*:not([data-busca]):not([data-fixo])]:hidden")}>
         {children}
         {temAvancado && (
-          <div data-fixo="1" className="flex items-end gap-2">
+          <div data-fixo="1" className="flex min-w-0 flex-wrap items-end gap-2">
             <Button type="button" variant={aberto ? "secondary" : "outline"} onClick={() => setAberto((v) => !v)} aria-expanded={aberto}>
               <SlidersHorizontal className="mr-2 h-4 w-4" /> {aberto ? "Menos filtros" : "Mais filtros"}{avancados.length ? ` (${avancados.length})` : ""}
               <ChevronDown className={cn("ml-1 h-3.5 w-3.5 transition-transform", aberto && "rotate-180")} />

@@ -1,5 +1,11 @@
 # Roadmap
 
+## Reembolsos — datas de pagamento e empresa padrão
+- [x] Lista mostra data real ou prevista de pagamento, parcelas, solicitante, favorecido e quem aprovou; filtro de mês por data da despesa ou de pagamento, com total do mês.
+- [x] Estrela de empresa padrão no topo (menu do usuário em celular/tablet); o próximo acesso abre nela.
+- [x] Testes das regras e da consulta protegida (quem vê o quê); componentes reais conferidos em 1920/1280/1024/820/768/390/320 px, claro/escuro, com dados simulados. Script SQL entregue em Arquivos (opcional: sem ele a tela usa a leitura existente).
+- [ ] Rodar conectcon-reembolsos-pagamentos.sql e conferir com reembolsos reais após publicar — depende do usuário no banco próprio.
+
 ## Navegação mensal e alinhamento dos filtros
 - [x] Acrescentar setas no filtro de mês de Reembolsos, preservando o mês selecionado e os demais filtros.
 - [x] Retirar espaço vazio após a seta direita no seletor compartilhado de período.

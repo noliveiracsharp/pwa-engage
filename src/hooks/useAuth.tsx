@@ -1,14 +1,15 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { Session, User } from "@supabase/supabase-js";
 import { supabase } from "@/integrations/supabase/client";
 import { pick, type Row } from "@/lib/row";
 import { preservarRecuperacao, RECUPERACAO_KEY } from "@/lib/recuperacao-senha";
 import { tabelaLeitura } from "@/lib/procedures-lista";
+import { chaveEmpresaPadrao, empresaAoSair } from "@/lib/empresa-padrao";
 
 const CTX_KEY = "atendeai.empresaContexto";
 /** Mude este valor a cada atualização publicada: força novo login de todos. */
-const APP_RELEASE = "2026-12-17-navegacao-mes-12";
+const APP_RELEASE = "2026-12-17-reembolsos-pagamento-empresa-padrao-13";
 const RELEASE_KEY = "atendeai.release";
 
 type AuthContextValue = {
@@ -23,6 +24,9 @@ type AuthContextValue = {
   isMaster: boolean;
   empresaContextoId: string | null;
   setEmpresaContexto: (id: string | null) => void;
+  /** Empresa em que o Master começa ao entrar (estrela do topo), guardada neste navegador. */
+  empresaPadraoId: string | null;
+  setEmpresaPadrao: (id: string | null) => void;
   loading: boolean;
   signOut: () => Promise<void>;
   refreshUsuario: () => void;
@@ -38,6 +42,8 @@ const AuthContext = createContext<AuthContextValue>({
   isMaster: false,
   empresaContextoId: null,
   setEmpresaContexto: () => {},
+  empresaPadraoId: null,
+  setEmpresaPadrao: () => {},
   loading: true,
   signOut: async () => {},
   refreshUsuario: () => {},
@@ -76,6 +82,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   const [isMaster, setIsMaster] = useState(false);
   const [ctxId, setCtxId] = useState<string | null>(null);
   const [ctxEmpresa, setCtxEmpresa] = useState<Row | null>(null);
+  const [padraoId, setPadraoId] = useState<string | null>(null);
+  const ultimoUid = useRef<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [version, setVersion] = useState(0);
 
@@ -96,6 +104,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       eventoSessao = true;
       if (!ativo) return;
       setSession(nextSession);
+      if (nextSession?.user) ultimoUid.current = nextSession.user.id;
+      // Ao sair, o próximo acesso começa na empresa padrão do usuário (se ele marcou uma).
+      if (_event === "SIGNED_OUT" && ultimoUid.current) {
+        const padrao = localStorage.getItem(chaveEmpresaPadrao(ultimoUid.current));
+        const proxima = empresaAoSair(padrao, localStorage.getItem(CTX_KEY));
+        if (padrao && proxima) { localStorage.setItem(CTX_KEY, proxima); setCtxId(proxima); }
+      }
       if (_event === "SIGNED_IN" || _event === "SIGNED_OUT" || _event === "USER_UPDATED") {
         void import("@/lib/access").then((m) => m.clearAccessCache());
       }
@@ -111,12 +126,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     supabase.auth.getSession().then(({ data }) => {
       if (!ativo) return;
       if (!eventoSessao) setSession(data.session);
+      if (data.session?.user) ultimoUid.current = data.session.user.id;
       setLoading(false);
     });
     return () => { ativo = false; sub.subscription.unsubscribe(); };
   }, [queryClient]);
 
   const userId = session?.user?.id;
+  useEffect(() => { setPadraoId(userId ? localStorage.getItem(chaveEmpresaPadrao(userId)) : null); }, [userId]);
   useEffect(() => {
     const user = session?.user;
     if (!user) return;
@@ -180,6 +197,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     else localStorage.removeItem(CTX_KEY);
   }, []);
 
+  const setEmpresaPadrao = useCallback((id: string | null) => {
+    if (!userId) return;
+    setPadraoId(id);
+    if (id) localStorage.setItem(chaveEmpresaPadrao(userId), id);
+    else localStorage.removeItem(chaveEmpresaPadrao(userId));
+  }, [userId]);
+
   const value = useMemo<AuthContextValue>(
     () => ({
       session,
@@ -191,13 +215,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       isMaster,
       empresaContextoId: isMaster ? ctxId : null,
       setEmpresaContexto,
+      empresaPadraoId: isMaster ? padraoId : null,
+      setEmpresaPadrao,
       refreshUsuario: () => setVersion((v) => v + 1),
       loading,
       signOut: async () => {
         await supabase.auth.signOut();
       },
     }),
-    [session, usuario, empresaOriginal, isMaster, ctxEmpresa, ctxId, setEmpresaContexto, loading],
+    [session, usuario, empresaOriginal, isMaster, ctxEmpresa, ctxId, setEmpresaContexto, padraoId, setEmpresaPadrao, loading],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

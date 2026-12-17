@@ -1,6 +1,6 @@
 import { useMemo, useRef, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { CalendarClock, Check, Settings, CreditCard, Loader2, Paperclip, ScanText, X } from "lucide-react";
 import { toast } from "sonner";
@@ -28,13 +28,15 @@ import { comprimirImagem } from "@/lib/image-compress";
 import { erroFinanceiro } from "@/lib/financeiro-db";
 import { hojeISO } from "@/lib/financeiro";
 import { lerComprovante } from "@/lib/reembolsos.functions";
-import { itensReembolso, valorAReembolsar, CATEGORIAS_DESPESA, STATUS_DESPESA, diasPagamento, fornecedorPorDocumento, parcelasReembolso, disponivelCartao, proximaDataPagamento, resumoDespesas, usoCartaoMes, type StatusDespesa } from "@/lib/reembolsos";
+import { itensReembolso, pagamentosReembolso, parcelasDoMes, reembolsoNoMes, titulosPorReembolso, valorAReembolsar, CATEGORIAS_DESPESA, STATUS_DESPESA, diasPagamento, fornecedorPorDocumento, parcelasReembolso, disponivelCartao, proximaDataPagamento, resumoDespesas, usoCartaoMes, type StatusDespesa } from "@/lib/reembolsos";
 import type { Row } from "@/lib/row";
 import { cn } from "@/lib/utils";
 import { perguntar } from "@/components/layout/DialogoGlobal";
 import { SearchSelect } from "@/components/data-table/SearchSelect";
 import { LoteDespesasSheet } from "@/components/reembolsos/LoteDespesasSheet";
 import { useMeuEscopo } from "@/lib/escopo-usuario";
+import { PagamentoCelula, ResumoPagamentosMes } from "@/components/reembolsos/PagamentoReembolso";
+import { lerProcedure, tabelaLeitura } from "@/lib/procedures-lista";
 
 export const Route = createFileRoute("/_authenticated/reembolsos")({
   staticData: { sitemap: false },
@@ -98,6 +100,30 @@ function useFornecedores(atual?: string) {
 }
 const erroColunaNova = (e: { message?: string } | null) => !!e && /fornecedor_id|parcelas/i.test(e.message ?? "") && /column|schema cache/i.test(e.message ?? "");
 
+/** Contas a pagar dos reembolsos (vencimento, situação, favorecido). Falha de leitura nunca bloqueia a lista. */
+function useTitulosReembolso() {
+  const { empresaId } = useAudit();
+  const emp = text(empresaId);
+  return useQuery({
+    queryKey: ["reembolsos", "pagamentos", emp],
+    enabled: !!emp,
+    queryFn: async (): Promise<Row[]> => {
+      try {
+        const viaProcedure = await lerProcedure<Row>("fn_reembolsos_pagamentos", { p_empresa_id: emp });
+        if (viaProcedure) return viaProcedure;
+      } catch { /* sem o script novo ou sem acesso: segue pela leitura já existente, sob as mesmas regras do banco */ }
+      const { data, error } = await tabelaLeitura("financeiro_titulos").eq("empresa_id", emp).eq("origem_tipo", "reembolso");
+      if (error) throw new Error(error.message);
+      return (data ?? []) as Row[];
+    },
+  });
+}
+const rotuloMes = (mes: string) => {
+  const [a, m] = mes.split("-").map(Number);
+  const t = new Date(a ?? 0, (m ?? 1) - 1, 1).toLocaleDateString("pt-BR", { month: "long", year: "numeric" });
+  return t.charAt(0).toUpperCase() + t.slice(1);
+};
+
 const textoDias = (dias: number[]) => dias.length ? `dia${dias.length > 1 ? "s" : ""} ${dias.join(", ").replace(/, (\d+)$/, " e $1")}` : "";
 
 function ReembolsosPage() {
@@ -123,7 +149,7 @@ function Despesas({ lanc, cartoes, usuarios, loading, perms }: { lanc: Row[]; ca
   const { usuarioId, empresaId } = useAudit();
   const userById = useMemo(() => new Map(usuarios.map((u) => [text(rowId(u)), u])), [usuarios]);
   const cartaoById = useMemo(() => new Map(cartoes.map((c) => [text(rowId(c)), c])), [cartoes]);
-  const [f, setF] = useState({ busca: "", status: "todos", modalidade: "todos", mes: mesAtual() });
+  const [f, setF] = useState({ busca: "", status: "todos", modalidade: "todos", mes: mesAtual(), base: "despesa" });
   const [editar, setEditar] = useState<Row | null | undefined>(undefined);
   const [verComp, setVerComp] = useState<string | null>(null);
   // Gestão vem da chave do Perfil de Acesso; a permissão de alterar sozinha só deixa editar o que é da própria pessoa.
@@ -132,19 +158,40 @@ function Despesas({ lanc, cartoes, usuarios, loading, perms }: { lanc: Row[]; ca
   const cartoesPara = (r?: Row | null) => gestor ? cartoes : cartoes.filter((c) => !text(c["portador_id"]) || text(c["portador_id"]) === text(usuarioId) || (!!r && text(rowId(c)) === text(r["cartao_id"])));
 
   const visiveis = useMemo(() => (gestor ? lanc : lanc.filter((l) => text(l["usuario_id"]) === text(usuarioId))), [lanc, gestor, usuarioId]);
-  const rows = useMemo(() => visiveis
-    .filter((l) => matchesAny([l["estabelecimento"], l["observacao"], nomeUsuario(userById.get(text(l["usuario_id"]))), CATEGORIAS_DESPESA[text(l["categoria"])], ...itensReembolso(l).flatMap((i) => [i["estabelecimento"], i["observacao"], CATEGORIAS_DESPESA[text(i["categoria"])]])], f.busca)
-      && (f.status === "todos" || l["status"] === f.status)
-      && (f.modalidade === "todos" || l["modalidade"] === f.modalidade)
-      && (!f.mes || text(l["data"]).slice(0, 7) === f.mes))
-    .sort((a, b) => text(b["data"]).localeCompare(text(a["data"]))), [visiveis, f, userById]);
+  const politica = usePolitica();
+  const fornLote = useFornecedores();
+  const { data: titulos = [] } = useTitulosReembolso();
+  const porPagamento = f.base === "pagamento" && !!f.mes;
+  // Datas de pagamento de cada reembolso: reais (Contas a Pagar) ou previstas pela política enquanto pendente.
+  const porOrigem = useMemo(() => titulosPorReembolso(titulos), [titulos]);
+  const pagamentos = useMemo(() => {
+    const hoje = hojeISO();
+    return new Map(visiveis.map((l) => [text(rowId(l)), pagamentosReembolso(l, porOrigem.get(text(rowId(l))) ?? [], { dias: politica.dias, corte: politica.corte }, hoje)]));
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visiveis, porOrigem, politica.dias.join(","), politica.corte]);
+  const parcelasDe = (l: Row) => pagamentos.get(text(rowId(l))) ?? [];
+  const solicitanteDe = (l: Row) => nomeUsuario(userById.get(text(l["usuario_id"])));
+  /** Quem recebe: o fornecedor da conta a pagar; sem ele, o próprio colaborador. Cartão corporativo não tem favorecido. */
+  const favorecidoDe = (l: Row) => parcelasDe(l)[0]?.favorecido
+    || fornLote.nome(porOrigem.get(text(rowId(l)))?.[0]?.["parceiro_id"]) || fornLote.nome(l["fornecedor_id"])
+    || (valorAReembolsar(l) > 0 ? solicitanteDe(l) : "");
+  const rows = useMemo(() => {
+    const ordem = (l: Row) => (porPagamento ? parcelasDoMes(parcelasDe(l), f.mes)[0]?.vencimento ?? "" : "");
+    return visiveis
+      .filter((l) => matchesAny([l["estabelecimento"], l["observacao"], solicitanteDe(l), favorecidoDe(l), CATEGORIAS_DESPESA[text(l["categoria"])], ...itensReembolso(l).flatMap((i) => [i["estabelecimento"], i["observacao"], CATEGORIAS_DESPESA[text(i["categoria"])]])], f.busca)
+        && (f.status === "todos" || l["status"] === f.status)
+        && (f.modalidade === "todos" || l["modalidade"] === f.modalidade)
+        && reembolsoNoMes(l, parcelasDe(l), f.mes, f.base === "pagamento" ? "pagamento" : "despesa"))
+      .sort((a, b) => ordem(a).localeCompare(ordem(b)) || text(b["data"]).localeCompare(text(a["data"])));
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [visiveis, f, userById, pagamentos, fornLote.opcoes.length, porPagamento]);
   const resumo = resumoDespesas(rows);
   const invalidar = () => {
     qc.invalidateQueries({ queryKey: ["table", "despesas_lancamentos"] });
     qc.invalidateQueries({ queryKey: ["table", "financeiro_titulos"] });
+    qc.invalidateQueries({ queryKey: ["reembolsos", "pagamentos"] });
   };
 
-  const politica = usePolitica();
   const [aprovando, setAprovando] = useState<{ l: Row; venc: string; forn: string } | null>(null);
   const forn = useFornecedores(aprovando?.forn);
   const [politicaAberta, setPoliticaAberta] = useState(false);
@@ -163,7 +210,6 @@ function Despesas({ lanc, cartoes, usuarios, loading, perms }: { lanc: Row[]; ca
     if (error) return void toast.error(/function|schema cache/i.test(error.message) ? "Instale o script atendeai-reembolsos-consolidado.sql antes de unir." : erroFinanceiro(error));
     setSelecionados(new Set()); invalidar(); toast.success("Itens reunidos em um único reembolso.");
   };
-  const fornLote = useFornecedores();
   const pedirAprovacao = (l: Row) => {
     if (l["modalidade"] !== "reembolso") return void aprovar(l, hojeISO(), "");
     setAprovando({ l, venc: proximaDataPagamento(hojeISO(), politica.dias, politica.corte), forn: text(l["fornecedor_id"]) });
@@ -197,20 +243,30 @@ function Despesas({ lanc, cartoes, usuarios, loading, perms }: { lanc: Row[]; ca
     { key: "desc", header: "Despesa", fields: ["estabelecimento"], render: (l) => (
       <div className="min-w-0">
         <p className="truncate font-medium">{text(l["estabelecimento"]) || "—"}</p>
-        <p className="text-muted-foreground text-xs">{itensReembolso(l).length ? `${itensReembolso(l).length} itens (${[...new Set(itensReembolso(l).map((i) => CATEGORIAS_DESPESA[text(i["categoria"])] || "Outros"))].join(", ")})` : CATEGORIAS_DESPESA[text(l["categoria"])] ?? "Outros"} • {nomeUsuario(userById.get(text(l["usuario_id"]))) || "—"}</p>
+        <p className="text-muted-foreground text-xs">{itensReembolso(l).length ? `${itensReembolso(l).length} itens (${[...new Set(itensReembolso(l).map((i) => CATEGORIAS_DESPESA[text(i["categoria"])] || "Outros"))].join(", ")})` : CATEGORIAS_DESPESA[text(l["categoria"])] ?? "Outros"}</p>
+        <p className="text-muted-foreground flex flex-wrap gap-x-3 text-xs">
+          <span>Solicitante: <span className="text-foreground">{solicitanteDe(l) || "—"}</span></span>
+          {favorecidoDe(l) ? <span>Favorecido: <span className="text-foreground">{favorecidoDe(l)}</span></span> : null}
+        </p>
       </div>
     ) },
-    { key: "mod", header: "Pagamento", fields: [], render: (l) => l["modalidade"] === "cartao"
+    { key: "mod", header: "Forma", fields: [], render: (l) => l["modalidade"] === "cartao"
       ? <span className="inline-flex items-center gap-1 text-sm"><CreditCard className="h-3.5 w-3.5" />{text(cartaoById.get(text(l["cartao_id"]))?.["descricao"]) || "Cartão"}</span>
       : <span className="text-sm">Reembolso</span> },
     { key: "valor", header: "Valor", fields: ["valor"], render: (l) => <span className="font-semibold tabular-nums">{formatBRL(l["valor"])}{num(l["parcelas"]) > 1 && <span className="text-muted-foreground block text-xs font-normal">em {Math.round(num(l["parcelas"]))}x</span>}</span> },
+    { key: "pag", header: "Pagamento", fields: [], render: (l) => (
+      <PagamentoCelula parcelas={parcelasDe(l)} mes={porPagamento ? f.mes : undefined} descricao={text(l["estabelecimento"]) || "reembolso"}
+        vazio={l["status"] === "reprovado" ? "—" : valorAReembolsar(l) <= 0 ? "Cartão corporativo" : l["status"] === "pendente" ? "Definido na aprovação" : "Ver no Contas a Pagar"} />
+    ) },
     { key: "st", header: "Situação", fields: [], render: (l) => {
       const s = (text(l["status"]) || "pendente") as StatusDespesa;
+      const analisadoPor = s === "pendente" ? "" : nomeUsuario(userById.get(text(l["aprovado_por"])));
       return (
         <div>
           <span className={cn("rounded px-2 py-0.5 text-xs font-medium", STATUS_DESPESA[s].badge)}>{STATUS_DESPESA[s].label}</span>
           {s === "reprovado" && l["motivo"] ? <p className="text-muted-foreground mt-1 max-w-48 truncate text-xs">{text(l["motivo"])}</p> : null}
           {l["titulo_id"] ? <p className="text-muted-foreground mt-1 text-xs">No Contas a Pagar</p> : null}
+          {s !== "pendente" && (analisadoPor || l["aprovado_em"]) ? <p className="text-muted-foreground mt-1 max-w-48 text-xs">{analisadoPor ? `Por ${analisadoPor}` : ""}{l["aprovado_em"] ? `${analisadoPor ? " em " : "Em "}${formatDate(l["aprovado_em"])}` : ""}</p> : null}
         </div>
       );
     } },
@@ -253,6 +309,7 @@ function Despesas({ lanc, cartoes, usuarios, loading, perms }: { lanc: Row[]; ca
           <Button size="sm" variant="outline" disabled={politica.carregando || politica.falhou} onClick={() => setPoliticaAberta(true)}><Settings className="mr-2 h-4 w-4" />Configurações</Button>
         </div>
       )}
+      {porPagamento && <ResumoPagamentosMes rotuloMes={rotuloMes(f.mes)} parcelas={rows.flatMap((l) => parcelasDoMes(parcelasDe(l), f.mes))} />}
       <DataTable
         title="Despesas e prestação de contas"
         columns={columns}
@@ -271,8 +328,10 @@ function Despesas({ lanc, cartoes, usuarios, loading, perms }: { lanc: Row[]; ca
             <FilterInput label="Busca" value={f.busca} onChange={(v) => setF((s) => ({ ...s, busca: v }))} placeholder="Estabelecimento, colaborador, categoria" />
             <FilterSelect label="Situação" value={f.status} onChange={(v) => setF((s) => ({ ...s, status: v }))}
               options={[{ value: "todos", label: "Todas" }, ...(Object.keys(STATUS_DESPESA) as StatusDespesa[]).map((s) => ({ value: s, label: STATUS_DESPESA[s].label }))]} />
-            <FilterSelect label="Pagamento" value={f.modalidade} onChange={(v) => setF((s) => ({ ...s, modalidade: v }))}
+            <FilterSelect label="Forma de pagamento" value={f.modalidade} onChange={(v) => setF((s) => ({ ...s, modalidade: v }))}
               options={[{ value: "todos", label: "Todos" }, { value: "reembolso", label: "Reembolso" }, { value: "cartao", label: "Cartão corporativo" }]} />
+            <FilterSelect label="Mês considera" value={f.base} onChange={(v) => setF((s) => ({ ...s, base: v }))}
+              options={[{ value: "despesa", label: "Data da despesa" }, { value: "pagamento", label: "Data de pagamento" }]} />
             <MesNavegavel value={f.mes} onChange={(mes) => setF((s) => ({ ...s, mes }))} />
           </>
         }

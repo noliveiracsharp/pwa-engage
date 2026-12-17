@@ -143,3 +143,58 @@ export function valorAReembolsar(registro: Row): number {
   return itens.length ? totalReembolso(itens.filter((i) => i["modalidade"] !== "cartao"))
     : registro["modalidade"] === "cartao" ? 0 : r2(n(registro["valor"]));
 }
+
+export type SituacaoPagamento = "previsto" | "aberto" | "atrasado" | "parcial" | "pago";
+/** Uma parcela do que o colaborador recebe: do Contas a Pagar quando aprovado, estimada enquanto pendente. */
+export type ParcelaPagamento = { n: number; total: number; vencimento: string; valor: number; situacao: SituacaoPagamento; pagoEm: string; favorecido: string };
+
+const dia = (v: unknown) => String(v ?? "").slice(0, 10);
+
+/** Contas a pagar de reembolso agrupadas pelo reembolso de origem, sem as canceladas, em ordem de parcela. */
+export function titulosPorReembolso(titulos: Row[]): Map<string, Row[]> {
+  const out = new Map<string, Row[]>();
+  for (const t of titulos) {
+    const id = String(t["origem_id"] ?? "");
+    if (!id || String(t["status"] ?? "aberto") === "cancelado") continue;
+    out.set(id, [...(out.get(id) ?? []), t]);
+  }
+  for (const lista of out.values()) lista.sort((a, b) => n(a["parcela_n"]) - n(b["parcela_n"]) || dia(a["vencimento"]).localeCompare(dia(b["vencimento"])));
+  return out;
+}
+
+/**
+ * Quando o reembolso é pago. Aprovado: as datas reais do Contas a Pagar. Pendente: previsão pela
+ * política da empresa (a mesma sugerida ao aprovador). Reprovado, cartão corporativo ou sem data: vazio.
+ */
+export function pagamentosReembolso(registro: Row, titulos: Row[], politica: { dias: number[]; corte: number }, hoje: string): ParcelaPagamento[] {
+  const status = String(registro["status"] ?? "pendente");
+  if (status === "reprovado") return [];
+  if (titulos.length) {
+    return titulos.map((t, i) => {
+      const venc = dia(t["vencimento"]);
+      const st = String(t["status"] ?? "aberto");
+      const situacao: SituacaoPagamento = st === "pago" ? "pago" : n(t["valor_pago"]) > 0 ? "parcial" : venc && venc < hoje ? "atrasado" : "aberto";
+      return { n: Math.round(n(t["parcela_n"])) || i + 1, total: titulos.length, vencimento: venc, valor: r2(n(t["valor"])), situacao, pagoEm: dia(t["pago_em"]), favorecido: String(t["favorecido"] ?? "") };
+    });
+  }
+  const valor = valorAReembolsar(registro);
+  if (status !== "pendente" || valor <= 0 || !politica.dias.length) return [];
+  return parcelasReembolso(valor, n(registro["parcelas"]) || 1, proximaDataPagamento(hoje, politica.dias, politica.corte))
+    .map((p) => ({ ...p, situacao: "previsto" as const, pagoEm: "", favorecido: "" }));
+}
+
+/** Parcelas com vencimento no mês AAAA-MM. */
+export function parcelasDoMes(parcelas: ParcelaPagamento[], mes: string): ParcelaPagamento[] {
+  return parcelas.filter((p) => p.vencimento.slice(0, 7) === mes);
+}
+
+/** Parcela em destaque na lista: a próxima ainda não paga; tudo pago, a última. */
+export function proximaParcela(parcelas: ParcelaPagamento[]): ParcelaPagamento | undefined {
+  return parcelas.find((p) => p.situacao !== "pago") ?? parcelas[parcelas.length - 1];
+}
+
+/** Filtro de mês: pela data da despesa (padrão) ou pelo mês em que alguma parcela é paga. Mês vazio mostra tudo. */
+export function reembolsoNoMes(registro: Row, parcelas: ParcelaPagamento[], mes: string, base: "despesa" | "pagamento"): boolean {
+  if (!mes) return true;
+  return base === "pagamento" ? parcelasDoMes(parcelas, mes).length > 0 : dia(registro["data"]).slice(0, 7) === mes;
+}

@@ -5,3 +5,4 @@
 - Km attachments reuse private reimbursement uploads without OCR; receipt OCR must never overwrite the calculated km amount.
 
 - Approval uses fn_reembolso_aprovar (INVOKER, permission check + RLS + row lock + transaction), preventing repeat approvals from duplicating payables. Explicit fn_reembolso_unir only merges selected pending records of the same company/user/schedule, preserving items and attachments.
+- Payment dates in the list come from fn_reembolsos_pagamentos (DEFINER, own-or-manager scope) with tabelaLeitura fallback; pure rules in pagamentosReembolso (src/lib/reembolsos.ts) — a read failure never blocks the list, and the expense stays anchored to its own date.
