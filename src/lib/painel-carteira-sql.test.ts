@@ -283,4 +283,22 @@ describe("Painel da Carteira", () => {
     await expect(como(101,'SELECT count(*) FROM carteira_avisos_config')).rejects.toThrow(/permission denied/);
   });
 
+  it("contrato anterior ao sistema liga os serviços na carteira e deixa de valer quando é rescindido", async () => {
+    await db.exec(`BEGIN;
+      ALTER TABLE contratos_rescisoes ADD COLUMN empresa_id uuid, ADD COLUMN cliente_id uuid;
+      CREATE TABLE clientes_contratos(empresa_id uuid, cliente_id uuid, numero text, mensalidade numeric);
+      CREATE TABLE clientes_contratos_itens(empresa_id uuid, cliente_id uuid, item_id uuid, valor numeric);
+      DELETE FROM itens_carteira; INSERT INTO itens_carteira(item_id, papel) VALUES ('${id(11)}','plano'),('${id(12)}','servico');
+      INSERT INTO clientes_contratos VALUES ('${id(1)}','${id(21)}','CT-2019',900),('${id(9)}','${id(22)}','CT-OUTRA',100);
+      INSERT INTO clientes_contratos_itens VALUES ('${id(1)}','${id(21)}','${id(11)}',600),('${id(1)}','${id(21)}','${id(12)}',300),
+        ('${id(1)}','${id(21)}','${id(13)}',50),('${id(9)}','${id(22)}','${id(12)}',100);`);
+    try {
+      const ativos = async (cliente: number) => (await painel(101)).clientes.find((c) => c.id === id(cliente))!.ativos;
+      // Serviço fora do painel (13) e contrato de outra empresa (cliente 22) não contam.
+      expect(await ativos(21)).toEqual({ [id(11)]: "CT-2019", [id(12)]: "CT-2019" });
+      expect(Object.keys(await ativos(22))).not.toContain(id(12));
+      await db.exec(`INSERT INTO contratos_rescisoes(empresa_id,cliente_id,oferta_id,status) VALUES ('${id(1)}','${id(21)}',NULL,'efetivado')`);
+      expect(await ativos(21)).toEqual({});
+    } finally { await db.exec("ROLLBACK"); }
+  });
 });

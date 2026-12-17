@@ -21,6 +21,7 @@ import { Toaster } from "@/components/ui/sonner";
 import { VisualizadorGlobal } from "@/components/media/VisualizadorGlobal";
 import { NovaVersaoAviso } from "@/components/layout/NovaVersaoAviso";
 import { DialogoGlobal } from "@/components/layout/DialogoGlobal";
+import { DestaqueLinhas } from "@/components/layout/DestaqueLinhas";
 
 function NotFoundComponent() {
   return (
@@ -153,6 +154,7 @@ function RootComponent() {
           <VisualizadorGlobal />
           <NovaVersaoAviso />
           <DialogoGlobal />
+          <DestaqueLinhas />
           <VisualizadorArquivoHost />
           <PwaInstallPrompt />
         </AuthProvider>

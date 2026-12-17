@@ -130,11 +130,33 @@ BEGIN
 EXCEPTION WHEN undefined_column THEN RETURN false;
 END $$;
 
--- Serviços do painel que o cliente tem contratados, com o número da Oferta que os trouxe.
+-- Serviços do painel que o cliente tem contratados: Ofertas ganhas e, quando instalado
+-- (conectcon-contratos-central.sql), os serviços do contrato anterior ao sistema ainda não rescindido.
 CREATE OR REPLACE FUNCTION public._carteira_ativos(p_cliente uuid, p_fornecedores uuid[])
 RETURNS TABLE (item_id uuid, numero text)
-LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
-  SELECT oi.item_id, max(o.numero)
+LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public AS $$
+#variable_conflict use_column
+BEGIN
+  IF to_regclass('public.clientes_contratos_itens') IS NOT NULL THEN
+    BEGIN
+      RETURN QUERY EXECUTE
+        'SELECT ci.item_id, coalesce(nullif(c.numero, ''''), ''Contrato anterior'')::text
+           FROM public.clientes_contratos_itens ci
+           JOIN public.clientes_contratos c ON c.empresa_id = ci.empresa_id AND c.cliente_id = ci.cliente_id
+           JOIN public.itens_carteira k ON k.item_id = ci.item_id
+          WHERE ci.cliente_id = $1 AND ci.empresa_id = ANY ($2)
+            AND NOT EXISTS (SELECT 1 FROM public.orcamentos o JOIN public.orcamento_itens oi ON oi.orcamento_id = o.id
+                             WHERE o.parceiro_id = $1 AND o.empresa_id = ANY ($2) AND oi.item_id = ci.item_id
+                               AND public._carteira_oferta_ganha(o) AND NOT public._carteira_rescindida(o.id))
+            AND NOT EXISTS (SELECT 1 FROM public.contratos_rescisoes r
+                             WHERE r.empresa_id = ci.empresa_id AND r.cliente_id = ci.cliente_id
+                               AND r.oferta_id IS NULL AND r.status = ''efetivado'')'
+        USING p_cliente, p_fornecedores;
+    EXCEPTION WHEN undefined_table OR undefined_column THEN NULL;
+    END;
+  END IF;
+  RETURN QUERY
+  SELECT oi.item_id, max(o.numero)::text
     FROM public.orcamentos o
     JOIN public.orcamento_itens oi ON oi.orcamento_id = o.id
     JOIN public.itens_carteira c ON c.item_id = oi.item_id
@@ -143,7 +165,7 @@ LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS $$
      AND public._carteira_oferta_ganha(o)
      AND NOT public._carteira_rescindida(o.id)
    GROUP BY oi.item_id;
-$$;
+END $$;
 
 -- Síndico e gerente do condomínio (quando a vertical de condomínios está instalada).
 CREATE OR REPLACE FUNCTION public._carteira_contatos(p_cliente uuid)

@@ -35,3 +35,6 @@ Rode `sql/conectcon-carteira-avisos.sql` após o script base do Painel da Cartei
 
 ## Reembolsos — datas de pagamento na lista
 Rode `sql/conectcon-reembolsos-pagamentos.sql` após `atendeai-reembolsos-consolidado.sql` (e, se usado, o script do perfil gestor). Ele só cria a consulta `fn_reembolsos_pagamentos`: quem lançou o reembolso passa a ver vencimento, situação e favorecido das próprias contas mesmo sem acesso ao Financeiro; gestor vê a empresa e o Master a empresa escolhida no topo. Sem o script, a tela usa a leitura já existente de Contas a Pagar.
+
+## Central de contratos do cliente
+Rode `sql/conectcon-contratos-central.sql` depois dos scripts de rescisão (`conectcon-rescisao-contratual.sql` e `conectcon-rescisao-contratacoes.sql`). Ele cria os serviços do contrato anterior ao sistema, o PDF por contratação (pasta privada `contratos-clientes`, só PDF, até 20 MB) e faz o Painel da Carteira contar esses serviços como contratados até a rescisão. Não gera nem altera cobranças. Sem o script, a aba Contrato e Rescisão continua funcionando como antes e avisa que os serviços e o PDF dependem dele.

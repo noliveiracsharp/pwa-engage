@@ -1,5 +1,13 @@
 # Roadmap
 
+## Central de contratos no cliente e linha em evidência
+- [x] Aba Contrato e Rescisão em tabela clicável (cartões no celular) com serviços, soma, PDF e situação; detalhe da contratação com itens e atalho para a Oferta.
+- [x] Contrato anterior ao sistema com data de início livre e serviços recorrentes (mensalidade = soma), contando no Painel da Carteira até ser rescindido; PDF do contrato por contratação em pasta privada.
+- [x] Linha clicada ou marcada no check em evidência em todas as tabelas.
+- [x] Testes das regras, do acesso por empresa e da Carteira; telas reais conferidas com respostas simuladas em 1920/1280/1024/820/768/390/320 px, claro/escuro. Script entregue em Arquivos.
+- [ ] Rodar conectcon-contratos-central.sql, cadastrar os contratos antigos e conferir a Carteira com dados reais — depende do usuário no banco próprio.
+- [ ] Abrir o documento do contrato gerado pela Oferta direto dentro do cliente (hoje há o atalho "Abrir a Oferta" e o PDF anexado) — aguarda o usuário dizer se o atalho basta.
+
 ## Reembolsos — datas de pagamento e empresa padrão
 - [x] Lista mostra data real ou prevista de pagamento, parcelas, solicitante, favorecido e quem aprovou; filtro de mês por data da despesa ou de pagamento, com total do mês.
 - [x] Estrela de empresa padrão no topo (menu do usuário em celular/tablet); o próximo acesso abre nela.

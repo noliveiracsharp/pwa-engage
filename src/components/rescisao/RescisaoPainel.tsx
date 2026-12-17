@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { AlertTriangle, Copy, FileX2, Link2, Loader2, Save } from "lucide-react";
+import { AlertTriangle, Copy, FileX2, Link2, Loader2, Plus, Save } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { Badge } from "@/components/ui/badge";
@@ -16,6 +16,9 @@ import { CampoData } from "@/components/condominios/CampoData";
 import { confirmar } from "@/components/layout/DialogoGlobal";
 import { DiagnosticoForm, ResumoCustos } from "@/components/rescisao/DiagnosticoForm";
 import { ContratacoesCliente, chaveContrato } from "./ContratacoesCliente";
+import { ContratoDetalhe } from "./ContratoDetalhe";
+import { ContratoLegadoForm } from "./ContratoLegadoForm";
+import { SCRIPT_CENTRAL, type CentralContratos } from "@/lib/contratos-central";
 import { useAudit } from "@/lib/audit";
 import { formatBRL, formatDate } from "@/lib/orcamentos";
 import {
@@ -47,13 +50,32 @@ export function RescisaoPainel({ clienteId, cliente, readOnly }: { clienteId: st
       return (data ?? { contrato: {}, titulos: [], rescisoes: [] }) as Painel;
     },
   });
-  const recarregar = () => qc.invalidateQueries({ queryKey: key });
+  // Itens, PDF e catálogo: leitura à parte, para a aba continuar abrindo em bases sem o script da central.
+  const keyCentral = ["contratos_central", clienteId, empresaId];
+  const centralQ = useQuery({
+    queryKey: keyCentral,
+    enabled: !!clienteId,
+    retry: false,
+    queryFn: async () => {
+      const { data, error } = await rpc("fn_contratos_central", { p_cliente_id: clienteId, p_empresa_id: empresaId ?? null });
+      if (error) throw new Error(error.message);
+      return data as CentralContratos;
+    },
+  });
+  const central = centralQ.data ?? null;
+  const recarregar = () => { void qc.invalidateQueries({ queryKey: key }); void qc.invalidateQueries({ queryKey: keyCentral }); };
   const [registrar, setRegistrar] = useState(false);
   const [selecionado, setSelecionado] = useState("");
+  const [novoLegado, setNovoLegado] = useState(false);
   const contratacoes = data?.contratacoes ?? [];
   const elegiveis = contratacoes.filter((c) => c.apto && !c.rescindido);
-  const contrato = elegiveis.find((c) => chaveContrato(c) === selecionado) ?? (elegiveis.length === 1 ? elegiveis[0] : undefined);
+  // Linha em evidência: a escolhida; sem escolha, o único contrato recorrente ativo ou a primeira contratação.
+  const atual = contratacoes.find((c) => chaveContrato(c) === selecionado) ?? (elegiveis.length === 1 ? elegiveis[0] : contratacoes[0]);
+  const keyAtual = atual ? chaveContrato(atual) : "";
+  // A rescisão só vale para contrato recorrente ativo.
+  const contrato = atual && atual.apto && !atual.rescindido ? atual : undefined;
   const keyContrato = contrato ? chaveContrato(contrato) : "";
+  const temLegado = contratacoes.some((c) => !c.oferta_id);
 
   const link = useMutation({
     mutationFn: async () => {
@@ -77,12 +99,24 @@ export function RescisaoPainel({ clienteId, cliente, readOnly }: { clienteId: st
 
   return (
     <div className="space-y-6">
-      <ContratacoesCliente contratacoes={contratacoes} selecionado={keyContrato} selecionar={setSelecionado} permitirEmAnalise />
-      {contrato && <ContratoForm key={keyContrato} contrato={contrato} clienteId={clienteId} empresaId={empresaId} readOnly={readOnly} onSalvo={recarregar} />}
-      {!contratacoes.some((c) => c.apto) && <details className="rounded-lg border border-border p-3"><summary className="cursor-pointer text-sm font-medium">Cadastrar contrato recorrente anterior ao sistema</summary>
-        <p className="my-2 text-xs text-muted-foreground">Use somente para contrato mensal sem Oferta de origem. Não cadastre vendas de produtos ou serviços pontuais aqui.</p>
-        <ContratoForm contrato={p.contrato} clienteId={clienteId} empresaId={empresaId} readOnly={readOnly} onSalvo={recarregar} />
-      </details>}
+      <ContratacoesCliente contratacoes={contratacoes} selecionado={novoLegado ? "" : keyAtual} selecionar={(k) => { setNovoLegado(false); setSelecionado(k); }} permitirEmAnalise detalhar central={central} />
+      {centralQ.isError && <p role="status" className="rounded-lg border border-warning bg-warning/15 p-3 text-sm text-warning-foreground dark:text-warning">Para ver os serviços de cada contrato, anexar o PDF e cadastrar os serviços dos contratos anteriores, rode o script {SCRIPT_CENTRAL} no banco.</p>}
+      {!temLegado && !novoLegado && !readOnly && (
+        <Button type="button" variant="outline" size="sm" className="w-full sm:w-auto" onClick={() => setNovoLegado(true)}>
+          <Plus className="mr-2 h-4 w-4" aria-hidden /> Cadastrar contrato anterior ao sistema
+        </Button>
+      )}
+      {novoLegado && (central
+        ? <ContratoLegadoForm contrato={null} central={central} clienteId={clienteId} readOnly={readOnly} onCancelar={() => setNovoLegado(false)} onSalvo={() => { setNovoLegado(false); setSelecionado("legado"); recarregar(); }} />
+        : <section className="space-y-3 rounded-lg border border-border p-3">
+            <p className="text-xs text-muted-foreground">Use somente para contrato mensal sem Oferta de origem. Não cadastre vendas de produtos ou serviços pontuais aqui.</p>
+            <ContratoForm contrato={{ aviso_dias: 30, mensalidade: 0 }} clienteId={clienteId} empresaId={empresaId} readOnly={readOnly} onSalvo={() => { setNovoLegado(false); setSelecionado("legado"); recarregar(); }} />
+            <div className="flex justify-end"><Button type="button" variant="outline" size="sm" onClick={() => setNovoLegado(false)}>Cancelar</Button></div>
+          </section>)}
+      {!novoLegado && atual && central && <ContratoDetalhe key={`d-${keyAtual}`} contrato={atual} central={central} clienteId={clienteId} readOnly={readOnly} onMudou={recarregar} />}
+      {!novoLegado && contrato && (!contrato.oferta_id && central
+        ? <ContratoLegadoForm key="legado" contrato={contrato} central={central} clienteId={clienteId} readOnly={readOnly} onSalvo={recarregar} />
+        : <ContratoForm key={keyContrato} contrato={contrato} clienteId={clienteId} empresaId={empresaId} readOnly={readOnly} onSalvo={recarregar} />)}
       <section className="space-y-3">
         <h3 className="text-sm font-semibold uppercase tracking-wide text-muted-foreground">Rescisão</h3>
         <div className="grid gap-2 sm:flex">

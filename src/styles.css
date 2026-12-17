@@ -865,3 +865,24 @@ input[type="date"]::-webkit-calendar-picker-indicator, input[type="datetime-loca
   .orc-partes { grid-template-columns: minmax(0, 1fr); gap: 12px; }
   .orc-tabela th, .orc-tabela td { padding-left: 6px; padding-right: 6px; }
 }
+
+/* Linha em evidência nas tabelas: a clicada (marcada por DestaqueLinhas) ou a selecionada no check da 1ª coluna.
+   A barra lateral garante a leitura sem depender só da cor de fundo. */
+tbody > tr[data-linha-ativa],
+tbody > tr[data-state="selected"],
+tbody > tr[aria-selected="true"],
+tbody > tr:has(> :first-child [role="checkbox"][data-state="checked"]),
+tbody > tr:has(> :first-child input[type="checkbox"]:checked) {
+  background-color: color-mix(in oklab, var(--primary) 12%, transparent);
+}
+tbody > tr[data-linha-ativa] > :first-child,
+tbody > tr[data-state="selected"] > :first-child,
+tbody > tr[aria-selected="true"] > :first-child,
+tbody > tr:has(> :first-child [role="checkbox"][data-state="checked"]) > :first-child,
+tbody > tr:has(> :first-child input[type="checkbox"]:checked) > :first-child {
+  box-shadow: inset 3px 0 0 var(--primary);
+}
+@media print {
+  tbody > tr[data-linha-ativa], tbody > tr[data-state="selected"], tbody > tr[aria-selected="true"] { background-color: transparent; }
+  tbody > tr[data-linha-ativa] > :first-child, tbody > tr[data-state="selected"] > :first-child, tbody > tr[aria-selected="true"] > :first-child { box-shadow: none; }
+}
