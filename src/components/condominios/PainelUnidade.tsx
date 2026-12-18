@@ -1,4 +1,5 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { CartaoIndicador, FaixaIndicadores, corIndicador } from "@/components/layout/FaixaIndicadores";
 import { useState } from "react";
 import { Archive, CalendarDays, Car, KeyRound, Loader2, Megaphone, Package, PawPrint, ShieldAlert, UserRound, Users } from "lucide-react";
 import { toast } from "sonner";
@@ -98,15 +99,11 @@ export function PainelUnidade({ unidadeId, condominioId, ocupacao, perms, onOcup
         )}
       </section>
 
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        {cards.map((c) => (
-          <button key={c.l} type="button" onClick={() => onIr(c.aba)}
-            className="flex items-center gap-3 rounded-xl border bg-card p-3 text-left shadow-sm transition hover:bg-muted/40 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-            <span className="flex size-9 items-center justify-center rounded-lg bg-primary/10 text-primary"><c.i className="size-4" /></span>
-            <span><span className="block text-lg font-bold leading-none tabular-nums">{c.n}</span><span className="text-xs text-muted-foreground">{c.l}</span></span>
-          </button>
+      <FaixaIndicadores rotulo="Resumo da unidade" className="sm:grid-cols-4">
+        {cards.map((c, i) => (
+          <CartaoIndicador key={c.l} rotulo={c.l} valor={c.n} icone={c.i} cor={corIndicador(i + 1)} aoClicar={() => onIr(c.aba)} />
         ))}
-      </div>
+      </FaixaIndicadores>
 
       <section className="rounded-xl border bg-card p-4 shadow-sm">
         <h3 className="mb-3 text-sm font-semibold">Titulares e responsáveis</h3>

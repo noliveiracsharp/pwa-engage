@@ -98,17 +98,17 @@ function EquipeOperacional({ condominioId, blocos, unidades, perms, publico = fa
 
   const avisoPublico = publico && erroPublica ? <p role="alert" className="rounded-md border border-destructive/40 p-3 text-sm text-destructive">Não foi possível carregar o corpo diretivo: {erroPublica.message}</p> : null;
   const Lista = ({ titulo, itens, icon: Icon }: { titulo: string; itens: Row[]; icon: typeof Users }) => (
-    <section className="space-y-2 rounded-lg border bg-card p-4">
+    <section className="min-w-0 space-y-2 rounded-lg border bg-card p-4">
       <h3 className="flex items-center gap-2 font-semibold"><Icon className="size-4" /> {titulo} <span className="text-sm font-normal text-muted-foreground">({itens.length})</span></h3>
       {itens.length === 0 ? <p className="py-4 text-center text-sm text-muted-foreground">Ninguém cadastrado.</p> : (
         <ul className="divide-y">
           {itens.map((r) => {
             const ok = vigente({ status: r["status"] !== false, inicio: s(r["inicio"]) || null, fim: s(r["fim"]) || null }, hoje);
             return (
-              <li key={s(r["id"])} className="flex flex-wrap items-center gap-3 py-2">
+              <li key={s(r["id"])} className="flex min-w-0 items-center gap-3 py-2">
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2 font-medium">{s(r["nome"])} <Badge variant="secondary">{r["origem"] === "unidade" ? FUNCOES_DIRETIVAS_UNIDADE[s(r["funcao"])]?.label : rotuloCargo(s(r["cargo"]))}</Badge>{r["origem"] === "unidade" && <Badge variant="outline">Definido na unidade</Badge>}{!ok && <Badge variant="outline">Fora de vigência</Badge>}</div>
-                  <p className="truncate text-xs text-muted-foreground">
+                  <p className="text-xs break-words text-muted-foreground sm:truncate">
                     {[VINCULOS.find((v) => v.value === s(r["vinculo"]))?.label, empresaDoMembro(r), s(r["turno"]), s(r["celular"])].filter(Boolean).join(" · ")}
                   </p>
                 </div>

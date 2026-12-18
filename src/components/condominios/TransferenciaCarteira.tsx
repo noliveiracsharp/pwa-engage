@@ -65,9 +65,9 @@ export function TransferenciaCarteira() {
 
   return (
     <>
-      <Button variant="outline" size="sm" onClick={() => setAberto(true)} className="relative">
-        <ArrowRightLeft className="mr-1 size-4" /> Transferências
-        {pendentesParaMim > 0 && <Badge variant="destructive" className="ml-2 h-5 px-1.5">{pendentesParaMim}</Badge>}
+      <Button variant="outline" size="sm" onClick={() => setAberto(true)} title="Transferências" className="relative shrink-0 max-sm:h-10 max-sm:min-w-10 max-sm:px-2.5">
+        <ArrowRightLeft className="size-4 sm:mr-1" aria-hidden /> <span className="max-sm:sr-only">Transferências</span>
+        {pendentesParaMim > 0 && <Badge variant="destructive" className="ml-2 h-5 px-1.5 max-sm:ml-1"><span className="sr-only">Pedidos aguardando sua resposta: </span>{pendentesParaMim}</Badge>}
       </Button>
       <Dialog open={aberto} onOpenChange={setAberto}>
         <DialogContent className="max-w-2xl">

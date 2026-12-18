@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { CartaoIndicador, COR_SITUACAO, FaixaIndicadores } from "@/components/layout/FaixaIndicadores";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { ShoppingCart, Bell, Check, X, ArrowLeftRight, Package, Pencil, Plus, Search, Trash2, Warehouse } from "lucide-react";
@@ -87,11 +88,11 @@ export function EstoqueCond({ condominioId, perms }: { condominioId: string; per
 
   return (
     <section className="space-y-4">
-      <div className="grid gap-2 sm:grid-cols-3">
-        <div className="rounded-lg border bg-card p-3"><p className="text-xs text-muted-foreground">Itens cadastrados</p><p className="text-xl font-semibold">{itens.length}</p></div>
-        <div className={cn("rounded-lg border bg-card p-3", repor && "border-destructive/50")}><p className="text-xs text-muted-foreground">Precisam de reposição</p><p className={cn("text-xl font-semibold", repor && "text-destructive")}>{repor}</p></div>
-        <div className="rounded-lg border bg-card p-3"><p className="text-xs text-muted-foreground">Valor em estoque</p><p className="text-xl font-semibold">{brl(valorTotal)}</p></div>
-      </div>
+      <FaixaIndicadores rotulo="Resumo do estoque" className="sm:grid-cols-3">
+        <CartaoIndicador rotulo="Itens cadastrados" valor={itens.length} cor={COR_SITUACAO.destaque} />
+        <CartaoIndicador rotulo="Precisam de reposição" valor={repor} alerta={repor > 0} cor={repor ? COR_SITUACAO.vermelho : COR_SITUACAO.verde} sub={repor ? "Abaixo do mínimo" : "Tudo abastecido"} />
+        <CartaoIndicador rotulo="Valor em estoque" valor={brl(valorTotal)} cor={COR_SITUACAO.neutro} />
+      </FaixaIndicadores>
       <div role="tablist" aria-label="Visões do estoque" className="flex flex-wrap gap-1">
         {([["saldos", "Saldos & itens"], ["movs", "Movimentações"], ["locais", "Locais"], ["compras", "Compras & avisos"]] as const).map(([k, l]) => (
           <Button key={k} role="tab" aria-selected={visao === k} size="sm" variant={visao === k ? "default" : "outline"} onClick={() => setVisao(k)}>{l}</Button>
@@ -100,8 +101,8 @@ export function EstoqueCond({ condominioId, perms }: { condominioId: string; per
 
       {!locais.length && (
         <div className="flex flex-wrap items-center gap-3 rounded-lg border border-dashed p-4 text-sm">
-          <Warehouse className="size-5 text-muted-foreground" aria-hidden />
-          <span className="flex-1">Cadastre onde os materiais ficam guardados antes de lançar entradas.</span>
+          <Warehouse className="size-5 shrink-0 text-muted-foreground" aria-hidden />
+          <span className="min-w-40 flex-1">Cadastre onde os materiais ficam guardados antes de lançar entradas.</span>
           {perms.canCreate && <Button size="sm" onClick={() => void criarLocaisPadrao()}>Criar locais sugeridos</Button>}
         </div>
       )}

@@ -37,7 +37,7 @@ export function QuadroVencimentos({ condominios, onAbrir }: { condominios: Cond[
       <div className="flex flex-wrap items-center gap-3">
         <CalendarClock className="size-5 text-primary" aria-hidden />
         <h2 id="quadro-venc" className="text-lg font-bold">Quadro de avisos · documentos</h2>
-        <div role="group" aria-label="Filtrar avisos" className="ml-auto flex gap-1">
+        <div role="group" aria-label="Filtrar avisos" className="ml-auto flex flex-wrap gap-1">
           {([["todos", `Todos (${alertas.length})`], ["vencido", `Vencidos (${vencidos})`], ["a_vencer", `A vencer (${alertas.length - vencidos})`]] as const).map(([v, l]) => (
             <Button key={v} size="sm" variant={filtro === v ? "default" : "outline"} aria-pressed={filtro === v} onClick={() => setFiltro(v)}>{l}</Button>
           ))}

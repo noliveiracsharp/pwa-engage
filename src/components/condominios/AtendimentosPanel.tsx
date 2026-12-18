@@ -1,4 +1,5 @@
 import { buscarDiretoria } from "./diretoria-data";
+import { CartaoIndicador, COR_SITUACAO, FaixaIndicadores, corIndicador } from "@/components/layout/FaixaIndicadores";
 import { ehDiretoria, FUNCOES_DIRETIVAS_UNIDADE, podeResponderAtendimento, rotuloCargo } from "@/lib/cond-equipe";
 import { useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -183,15 +184,13 @@ function Painel({ atendimentos, onFiltro }: { atendimentos: Row[]; onFiltro: (f:
   const sla = [{ nome: "No prazo", total: ativos.length - atrasados }, { nome: "Fora do prazo", total: atrasados }];
   return (
     <div className="space-y-4">
-      <div className="grid gap-3 grid-cols-2 lg:grid-cols-4">
+      <FaixaIndicadores rotulo="Resumo dos atendimentos" className="sm:grid-cols-2 lg:grid-cols-4">
         {kpis.map((k) => (
-          <div key={k.rot} className="flex items-center gap-3 rounded-xl border bg-card p-4">
-            <div className="grid size-10 place-items-center rounded-lg bg-muted"><k.icon className={cn("size-5", k.tom)} aria-hidden /></div>
-            <div><div className="text-xs text-muted-foreground">{k.rot}</div><div className={cn("text-2xl font-semibold tabular-nums", k.tom)}>{k.val}</div></div>
-          </div>
+          <CartaoIndicador key={k.rot} rotulo={k.rot} valor={k.val} icone={k.icon} alerta={k.tom === "text-destructive"}
+            cor={k.tom === "text-destructive" ? COR_SITUACAO.vermelho : k.tom === "text-success" ? COR_SITUACAO.verde : k.tom === "text-primary" ? COR_SITUACAO.destaque : COR_SITUACAO.neutro} />
         ))}
-      </div>
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+      </FaixaIndicadores>
+      <FaixaIndicadores rotulo="Atendimentos por situação" className="max-sm:*:min-w-64! sm:grid-cols-2 xl:grid-cols-4">
         {grupos.map((g) => {
           const fora = conta(g.status, true), dentro = conta(g.status, false); const I = icones[g.status] ?? Clock;
           return (
@@ -205,7 +204,7 @@ function Painel({ atendimentos, onFiltro }: { atendimentos: Row[]; onFiltro: (f:
             </div>
           );
         })}
-      </div>
+      </FaixaIndicadores>
       <div className="grid gap-3 lg:grid-cols-[2fr_1fr]">
         <div className="rounded-xl border bg-card p-4">
           <h3 className="mb-2 text-sm font-semibold">Atendimentos por status</h3>
@@ -273,15 +272,11 @@ function Lista({ ctx, filtroPainel, limparPainel }: { ctx: CtxAtend; filtroPaine
   return (
     <div className="space-y-3">
       {!gestao && (
-        <div className="grid grid-cols-2 gap-2 sm:grid-cols-4" role="group" aria-label="Resumo dos seus atendimentos">
-          {resumo.map((r) => (
-            <button key={r.k} type="button" aria-pressed={f.status === r.k} onClick={() => setF({ ...f, status: r.k })}
-              className={cn("rounded-lg border bg-card p-3 text-left transition hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", f.status === r.k && "border-primary ring-1 ring-primary")}>
-              <span className="block text-2xl font-bold tabular-nums">{r.n}</span>
-              <span className="text-xs text-muted-foreground">{r.l}</span>
-            </button>
+        <FaixaIndicadores rotulo="Resumo dos seus atendimentos" className="sm:grid-cols-4">
+          {resumo.map((r, i) => (
+            <CartaoIndicador key={r.k} rotulo={r.l} valor={r.n} ativo={f.status === r.k} aoClicar={() => setF({ ...f, status: r.k })} cor={corIndicador(i + 1)} />
           ))}
-        </div>
+        </FaixaIndicadores>
       )}
       <div className="rounded-lg border">
         <button type="button" className="flex w-full items-center justify-between p-3 text-left text-sm font-semibold" onClick={() => setMostrar((v) => !v)} aria-expanded={mostrar}>
@@ -613,7 +608,7 @@ function Assuntos({ condominioId, assuntos, canEdit }: { condominioId: string; a
   };
 
   return (
-    <div className="grid gap-4 lg:grid-cols-[320px_1fr]">
+    <div className="grid gap-4 *:min-w-0 lg:grid-cols-[320px_1fr]">
       <div className="space-y-3 rounded-lg border p-3">
         <h3 className="text-sm font-semibold">Assuntos pré-formatados disponíveis</h3>
         {canEdit && disponiveis.length > 0 && <Button size="sm" variant="outline" onClick={incluirTodos}><Plus className="size-4" /> Incluir todos</Button>}

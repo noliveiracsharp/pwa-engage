@@ -1,4 +1,5 @@
 import { periodoMesVigente } from "@/lib/utils";
+import { CartaoIndicador, COR_SITUACAO, FaixaIndicadores, corIndicador } from "@/components/layout/FaixaIndicadores";
 import { UploadInfo } from "@/components/ui/upload-info";
 import { useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -102,10 +103,10 @@ export function AbastecimentosTab({ veiculos, perms, aberto, setAberto }: { veic
 
   return (
     <div className="space-y-4">
-      <div className="grid gap-3 sm:grid-cols-3">
-        <div className="rounded-lg border p-3"><div className="text-muted-foreground text-xs">Gasto no período</div><div className="text-xl font-semibold tabular-nums">{brl(resumo.total)}</div></div>
-        <div className="rounded-lg border p-3"><div className="text-muted-foreground text-xs">Litros</div><div className="text-xl font-semibold tabular-nums">{resumo.litros.toLocaleString("pt-BR", { maximumFractionDigits: 1 })} L</div></div>
-        <div className="rounded-lg border p-3 text-xs">
+      <FaixaIndicadores rotulo="Resumo dos abastecimentos" className="sm:grid-cols-3">
+        <CartaoIndicador rotulo="Gasto no período" valor={brl(resumo.total)} cor={COR_SITUACAO.destaque} />
+        <CartaoIndicador rotulo="Litros" valor={`${resumo.litros.toLocaleString("pt-BR", { maximumFractionDigits: 1 })} L`} cor={corIndicador(2)} />
+        <div className="bg-card rounded-lg border border-t-4 p-3 text-xs max-sm:min-w-64!" style={{ borderTopColor: corIndicador(3) }}>
           <div className="text-muted-foreground">Média real vs esperada</div>
           {resumo.porVeiculo.size === 0 && <div className="text-muted-foreground mt-1">Registre dois abastecimentos de tanque cheio para calcular.</div>}
           {[...resumo.porVeiculo].map(([id, e]) => {
@@ -122,7 +123,7 @@ export function AbastecimentosTab({ veiculos, perms, aberto, setAberto }: { veic
             );
           })}
         </div>
-      </div>
+      </FaixaIndicadores>
       <DataTable
         title="Abastecimentos"
         columns={cols}

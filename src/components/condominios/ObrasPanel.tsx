@@ -222,11 +222,11 @@ function CartaoObra({ obra, gestor, onAbrir }: { obra: Obra; gestor?: boolean; o
   const verCusto = gestor || obra.mostrar_custo;
   return (
     <button type="button" onClick={onAbrir} aria-label={`Abrir obra ${obra.titulo}, ${pct(p)} concluída`}
-      className="flex flex-col gap-3 rounded-xl border bg-card p-4 text-left shadow-sm transition hover:border-primary/50 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+      className="flex min-w-0 flex-col gap-3 rounded-xl border bg-card p-4 text-left shadow-sm transition hover:border-primary/50 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
       <div className="flex flex-wrap items-start gap-2">
         <HardHat className="mt-0.5 size-5 shrink-0 text-primary" aria-hidden />
-        <div className="min-w-0 flex-1">
-          <p className="font-semibold leading-tight">{obra.titulo}</p>
+        <div className="min-w-0 flex-1 basis-40">
+          <p className="font-semibold leading-tight break-words">{obra.titulo}</p>
           <p className="flex items-center gap-1 text-xs text-muted-foreground"><CalendarDays className="size-3.5" aria-hidden />{periodo(obra.data_inicio, obra.data_fim)}</p>
         </div>
         <Badge variant="outline">{rotulo(STATUS_OBRA, obra.status)}</Badge>

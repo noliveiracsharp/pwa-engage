@@ -98,16 +98,16 @@ export function AppHeader({ onToggleSidebar }: { onToggleSidebar: () => void }) 
 
   return (
     <header className="flex h-16 w-full shrink-0 items-center justify-between gap-2 overflow-hidden border-b border-border bg-card px-2 sm:gap-3 sm:px-4">
-      <div className="flex min-w-0 items-center gap-2 sm:gap-3">
+      <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-3">
         <Button variant="ghost" size="icon" className="size-11 shrink-0 sm:size-10" onClick={() => (menuCondominio ? window.dispatchEvent(new Event("cond-menu-toggle")) : onToggleSidebar())} aria-label="Abrir menu">
           <Menu className="size-6 sm:size-5" />
         </Button>
         {condSel && (!modoUnidade || condSel.opcoes.length > 1) ? (
-          <div className="flex min-w-0 items-center gap-1">
-            <div className="w-48 min-w-0 sm:w-72">
+          <div className="flex min-w-0 flex-1 items-center gap-1 sm:flex-none">
+            <div className="min-w-0 flex-1 sm:w-72 sm:flex-none">
               <SearchSelect value={condSel.valor} onChange={condSel.onChange} options={condSel.opcoes} placeholder="Selecione o condomínio" emptyText="Nenhum condomínio." />
             </div>
-            <Button size="icon" variant="ghost" className="shrink-0" disabled={!condSel.valor} aria-label={condSel.valor && condSel.padrao === condSel.valor ? "Remover condomínio padrão" : "Definir como condomínio padrão"} title={condSel.valor && condSel.padrao === condSel.valor ? "Remover condomínio padrão" : "Definir como condomínio padrão"} onClick={() => condSel.onPadrao(condSel.valor)}>
+            <Button size="icon" variant="ghost" className="shrink-0 max-sm:hidden" disabled={!condSel.valor} aria-label={condSel.valor && condSel.padrao === condSel.valor ? "Remover condomínio padrão" : "Definir como condomínio padrão"} title={condSel.valor && condSel.padrao === condSel.valor ? "Remover condomínio padrão" : "Definir como condomínio padrão"} onClick={() => condSel.onPadrao(condSel.valor)}>
               <Star className={cn("size-4", condSel.valor && condSel.padrao === condSel.valor ? "fill-warning text-warning" : "text-muted-foreground")} />
             </Button>
           </div>

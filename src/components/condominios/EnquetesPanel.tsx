@@ -141,7 +141,7 @@ function Gestao({ condominioId, blocos, perms }: { condominioId: string; blocos:
             const st = statusDe(e);
             const pub = (e["publico"] ?? {}) as Publico;
             return (
-              <div key={s(e["id"])} className="flex flex-col gap-2 rounded-lg border bg-card p-4">
+              <div key={s(e["id"])} className="flex min-w-0 flex-col gap-2 rounded-lg border bg-card p-4">
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
                     <p className="truncate font-semibold">{s(e["titulo"])}</p>
@@ -544,9 +544,9 @@ function Responder({ condominioId }: { condominioId: string }) {
         const respondida = e.ja_respondeu || e.unidade_respondeu;
         const aberta = e.status === "ativa" && !respondida;
         return (
-          <div key={e.id} className={cn("flex flex-col gap-2 rounded-lg border bg-card p-4", aberta && "border-primary/50")}>
+          <div key={e.id} className={cn("flex min-w-0 flex-col gap-2 rounded-lg border bg-card p-4", aberta && "border-primary/50")}>
             <div className="flex items-start justify-between gap-2">
-              <p className="font-semibold">{e.titulo}</p>
+              <p className="min-w-0 font-semibold break-words">{e.titulo}</p>
               <span className={cn("shrink-0 rounded-full px-2 py-0.5 text-xs font-medium", COR_STATUS[e.status])}>{rotuloStatus(e.status)}</span>
             </div>
             {e.descricao && <p className="text-sm text-muted-foreground">{e.descricao}</p>}

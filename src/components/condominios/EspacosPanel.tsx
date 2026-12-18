@@ -90,10 +90,10 @@ export function EspacosPanel({ condominioId, perms }: { condominioId: string; pe
         {perms.canCreate && <Button onClick={() => setEditar("novo")}><Plus className="size-4" /> Novo cadastro</Button>}
       </div>
 
-      <div role="tablist" aria-label="Tipo" className="inline-flex flex-wrap gap-1 rounded-lg bg-muted p-1">
+      <div role="tablist" aria-label="Tipo" className="inline-flex max-w-full gap-1 overflow-x-auto rounded-lg bg-muted p-1">
         {([["todos", "Todos"], ["social", "Espaços sociais"], ["operacional", "Operacionais"]] as const).map(([k, l]) => (
           <button key={k} type="button" role="tab" aria-selected={aba === k} onClick={() => setAba(k)}
-            className={cn("rounded-md px-3 py-1.5 text-sm transition-colors", aba === k ? "bg-background font-medium shadow-sm" : "text-muted-foreground hover:text-foreground")}>
+            className={cn("shrink-0 rounded-md px-3 py-1.5 text-sm whitespace-nowrap transition-colors", aba === k ? "bg-background font-medium shadow-sm" : "text-muted-foreground hover:text-foreground")}>
             {l} <span className="ml-1 text-xs text-muted-foreground">{contagem[k]}</span>
           </button>
         ))}

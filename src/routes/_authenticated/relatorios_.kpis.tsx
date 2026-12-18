@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { FaixaIndicadores } from "@/components/layout/FaixaIndicadores";
 import { createFileRoute } from "@tanstack/react-router";
 import { Info, Loader2, Printer, RefreshCw } from "lucide-react";
 import { useFinanceiroRpc } from "@/lib/financeiro-rpc";
@@ -139,7 +140,7 @@ function KpisPage() {
       {blocos.map((b) => (
         <section key={b.n} className="rounded-lg border bg-card p-4">
           <h2 className="mb-3 font-semibold text-foreground">{b.n}</h2>
-          <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-6">
+          <FaixaIndicadores rotulo={`Indicadores: ${b.n}`} className="grid-cols-2 md:grid-cols-3 lg:grid-cols-6">
             {b.k.map((k) => (
               <div key={k.t} className={cn("rounded-md border border-l-4 bg-background p-3", k.c ? FAROL[k.c] : "border-l-border")}>
                 <div className="flex items-center justify-between gap-1 text-xs text-muted-foreground">
@@ -157,7 +158,7 @@ function KpisPage() {
                 {k.s && <div className="text-[11px] text-muted-foreground">{k.s}</div>}
               </div>
             ))}
-          </div>
+          </FaixaIndicadores>
         </section>
       ))}
       <p className="text-xs text-muted-foreground">Recorrência: Contas a Receber • Identificação aplicada: {classificacao} • Mês de referência: {ate.slice(0, 7)}. Churn indisponível sem cancelamentos confirmados; LTV estimado em 60 meses.</p>

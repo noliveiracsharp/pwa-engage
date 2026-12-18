@@ -6,7 +6,8 @@
 - [x] Kanban: cabeçalho quebra em linhas e só as colunas deslizam; Produtos e Serviços: ações da página em menu; Cobrança automática: Salvar sempre visível.
 - [x] Cartões de resumo na faixa deslizante padrão: Projetos, Contas a Pagar/Receber, Fluxo de Caixa e Reembolsos.
 - [x] Conferido com o usuário de teste em 320/390 px (claro e escuro) e 768/1280 px sem mudança no desktop; varredura de 34 telas sem vazamento lateral fora das tabelas.
-- [ ] Vertical Condomínios e portal do morador: revisar seção por seção com um condomínio com dados — o usuário de teste Administrador não tem condomínio na carteira.
+- [x] Vertical Condomínios (gestão): 17 seções e 45 abas conferidas em 390 e 320 px com o Condominio Conectcon; corrigidos Enquetes, Equipe, Preventivas, Estoque, Obras, Interfone, Assuntos & SLA, Gestão & Terceiros, Meu Condomínio, Espaços e Terceirizados; nome do condomínio na barra da seção e Transferências como ícone.
+- [ ] Portal do morador: conferir no celular entrando como morador — aguarda a senha do usuário teste@teste.com (as telas compartilhadas com a gestão já foram ajustadas).
 - [ ] Arrastar cartões no Kanban e tarefas no quadro do Planner não funciona por toque — aguarda o usuário dizer se quer mover pelo celular.
 
 ## Manutenções — técnico, registro e prestadora no condomínio
@@ -44,7 +45,7 @@
 - [x] Faixa deslizante com cartões coloridos (modelo da tela de Ofertas) aplicada: Dashboard inicial, Painel da Carteira, Painel de Condomínios, Obras, Dashboard de Atendimentos, Auditoria de cobrança, Board, Cobertura, DRE Gerencial e DRE de Ofertas.
 - [x] Componente conferido isolado em 1920/1280/1024/820/768/390/320 px, temas claro e escuro, sem transbordamento.
 - [x] Segunda leva, parte 1: Financeiro (pagar/receber/caixa), Reembolsos e Projetos.
-- [ ] Segunda leva, parte 2: Comissões, Relatório de KPIs, Frota/Abastecimentos, Atendimentos, Manutenções, Enquetes e Painel da Unidade do condomínio.
+- [x] Segunda leva, parte 2: Comissões, Relatório de KPIs, Abastecimentos, Atendimentos e Manutenções do condomínio (Relatório e Estoque) e Painel da Unidade. Comissões não foi vista no navegador: o usuário de teste não tem acesso à tela.
 - [ ] Conferir as telas reais no celular após publicar — depende da sessão do usuário no banco próprio.
 
 ## Oferta — memória e comissões previstas

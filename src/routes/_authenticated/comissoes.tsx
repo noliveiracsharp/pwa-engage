@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
+import { CartaoIndicador, COR_SITUACAO, FaixaIndicadores } from "@/components/layout/FaixaIndicadores";
 import { useFinanceiroRpc } from "@/lib/financeiro-rpc";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -301,18 +302,15 @@ function Extrato({ canUpdate, canDelete, soDe }: { canUpdate: boolean; canDelete
           </TabsList>
         </Tabs>
       </div>
-      <div className="grid gap-3 sm:grid-cols-3">
+      <FaixaIndicadores rotulo="Comissões do mês por situação" className="sm:grid-cols-3">
         {([
-          ["aguardando", "Aguardando o cliente pagar"],
-          ["disponivel", "Pode pagar agora"],
-          ["pago", "Já pago"],
-        ] as const).map(([k, label]) => (
-          <div key={k} className="rounded-lg border p-3">
-            <div className="text-muted-foreground text-xs">{label}</div>
-            <div className="text-lg font-semibold tabular-nums">{formatBRL(somaMes(k))}</div>
-          </div>
+          ["aguardando", "Aguardando o cliente pagar", COR_SITUACAO.amarelo],
+          ["disponivel", "Pode pagar agora", COR_SITUACAO.verde],
+          ["pago", "Já pago", COR_SITUACAO.neutro],
+        ] as const).map(([k, label, cor]) => (
+          <CartaoIndicador key={k} rotulo={label} valor={formatBRL(somaMes(k))} cor={cor} />
         ))}
-      </div>
+      </FaixaIndicadores>
       {visao === "detalhe" ? (
         <DataTable
           title="Extrato de Comissões"

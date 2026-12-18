@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { CartaoIndicador, COR_SITUACAO, FaixaIndicadores } from "@/components/layout/FaixaIndicadores";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import QRCode from "qrcode";
 import { toast } from "sonner";
@@ -349,9 +350,9 @@ function Ordens(c: Ctx) {
     <section className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
         <Busca valor={busca} onChange={setBusca} ph="OS, bem, local, técnico ou empresa…" />
-        <SearchSelect value={tipo} onChange={setTipo} placeholder="Todos os tipos" options={alfa(TIPOS)} className="w-44" />
-        <SearchSelect value={status} onChange={setStatus} placeholder="Todas as situações" options={alfa(STATUS)} className="w-48" />
-        {perms.canCreate && <Button className="ml-auto" onClick={() => setAbrir({ tipo: "corretiva" })}><Plus className="size-4" /> Nova corretiva</Button>}
+        <SearchSelect value={tipo} onChange={setTipo} placeholder="Todos os tipos" options={alfa(TIPOS)} className="min-w-0 flex-1 sm:w-44 sm:flex-none" />
+        <SearchSelect value={status} onChange={setStatus} placeholder="Todas as situações" options={alfa(STATUS)} className="min-w-0 flex-1 sm:w-48 sm:flex-none" />
+        {perms.canCreate && <Button className="ml-auto max-sm:w-full" onClick={() => setAbrir({ tipo: "corretiva" })}><Plus className="size-4" /> Nova corretiva</Button>}
       </div>
       {!lista.length ? <Vazio texto="Nenhuma ordem de serviço. Corretivas abertas aqui ou pelo QR Code dos bens aparecem nesta lista." /> : (
         <ul className="grid gap-2">{lista.map((r) => {
@@ -627,9 +628,9 @@ function Planos(c: Ctx) {
       </div>
       {!lista.length ? <Vazio texto="Nenhum plano preventivo. Ex.: limpeza de caixa d'água (semestral), recarga de extintores (anual), SPDA (anual)." /> : (
         <ul className="grid gap-2">{lista.map((p) => (
-          <li key={s(p["id"])} className="flex flex-wrap items-center gap-3 rounded-lg border bg-card p-3">
-            <span className="min-w-0 flex-1"><span className="font-medium">{s(p["nome"])}</span><span className="block text-xs text-muted-foreground">{nomeA.get(s(p["ativo_id"])) || "Área comum"} · {meta(FREQUENCIAS, String(p["frequencia_meses"])).label} · {tecnicoDaOrdem(p) ? `Técnico: ${tecnicoDaOrdem(p)}` : "Técnico não definido"}</span></span>
-            <span className="text-sm tabular-nums">Próxima: {dia(p["proxima_data"])}</span>
+          <li key={s(p["id"])} className="flex flex-wrap items-center gap-x-1.5 gap-y-2 rounded-lg border bg-card p-3 sm:gap-3">
+            <span className="min-w-0 flex-1 basis-full sm:basis-40"><span className="font-medium break-words">{s(p["nome"])}</span><span className="block text-xs text-muted-foreground">{nomeA.get(s(p["ativo_id"])) || "Área comum"} · {meta(FREQUENCIAS, String(p["frequencia_meses"])).label} · {tecnicoDaOrdem(p) ? `Técnico: ${tecnicoDaOrdem(p)}` : "Técnico não definido"}</span></span>
+            <span className="text-sm tabular-nums max-sm:mr-auto">Próxima: {dia(p["proxima_data"])}</span>
             {p["ativo"] === false ? <Pill m={{ label: "Pausado", cls: "bg-muted text-muted-foreground" }} /> : <Pill m={SITUACAO_PLANO[situacaoPlano(s(p["proxima_data"]), hoje())]} />}
             {perms.canUpdate && <AcaoIcone titulo="Editar" onClick={() => setEdit(p)}><Pencil className="size-4" /></AcaoIcone>}
             {perms.canDelete && <AcaoIcone titulo="Excluir" destrutivo onClick={() => void excluir(p)}><Trash2 className="size-4" /></AcaoIcone>}
@@ -888,16 +889,13 @@ function Relatorio({ condominioId, nomeCondominio, os, externas, planos, ativos 
         ];
         return (
           <>
-            <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+            <FaixaIndicadores rotulo="Indicadores de manutenção no período" className="sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
               {kpis.map((k) => (
-                <div key={k.r} className="rounded-xl border bg-card p-4 shadow-sm">
-                  <p className="text-xs font-medium text-muted-foreground">{k.r}</p>
-                  <p className={cn("mt-1 text-2xl font-semibold tabular-nums", k.tom)}>{k.v}</p>
-                  {k.barra != null && <div className="mt-2 h-1.5 overflow-hidden rounded-full bg-muted"><div className="h-full rounded-full bg-primary" style={{ width: `${k.barra}%` }} /></div>}
-                  <p className="mt-1 text-xs text-muted-foreground">{k.d}</p>
-                </div>
+                <CartaoIndicador key={k.r} rotulo={k.r} valor={k.v} alerta={k.tom === "text-destructive"}
+                  cor={k.tom === "text-destructive" ? COR_SITUACAO.vermelho : k.tom === "text-primary" ? COR_SITUACAO.destaque : COR_SITUACAO.neutro}
+                  sub={<>{k.barra != null && <span aria-hidden className="my-1 block h-1.5 overflow-hidden rounded-full bg-muted"><span className="block h-full rounded-full bg-primary" style={{ width: `${k.barra}%` }} /></span>}{k.d}</>} />
               ))}
-            </div>
+            </FaixaIndicadores>
             <div className="overflow-x-auto rounded-xl border bg-card">
               <table className="w-full text-sm">
                 <thead className="border-b bg-muted/40 text-left text-xs text-muted-foreground"><tr>{["OS", "Tipo", "Bem / serviço", "Executor", "Prevista", "Concluída", "Checklist", "Materiais", "Situação"].map((h) => <th key={h} className="px-3 py-2 font-medium">{h}</th>)}</tr></thead>

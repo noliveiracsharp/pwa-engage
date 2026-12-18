@@ -127,7 +127,7 @@ function CardEmpresa({ titulo, icone: Icone, empresa, vazio, extra, telExtra }: 
   const end = enderecoDe(empresa);
   const logo = s(empresa?.["logo"]);
   return (
-    <section aria-label={titulo} className="flex flex-col gap-3 rounded-lg border bg-card p-4">
+    <section aria-label={titulo} className="flex min-w-0 flex-col gap-3 rounded-lg border bg-card p-4">
       <h2 className="flex items-center gap-2 text-sm font-semibold text-muted-foreground"><Icone className="size-4 text-primary" aria-hidden />{titulo}</h2>
       {!empresa ? <p className="text-sm text-muted-foreground">{vazio}</p> : (
         <>

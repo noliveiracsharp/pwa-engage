@@ -77,7 +77,7 @@ export function useSecoesCondominio(pagina: P): Secao[] {
   }, [funcoes, mc, u, v, s, e, g, dc, av, eq, it, ap, es, ch, ob, pt, ga, mn, asb, atd, tc, pagina]);
 }
 
-export function CondominiosSidebar({ secoes, ativa, onChange, topo, direto, chatCondominioId, badges }: { badges?: Record<string, number> | undefined; chatCondominioId?: string | undefined; secoes: Secao[]; ativa: string; onChange: (k: string) => void; topo?: ReactNode; direto?: { nome: string; logo?: string | null; cargo?: string | null } | undefined }) {
+export function CondominiosSidebar({ secoes, ativa, onChange, topo, direto, chatCondominioId, badges, condominio }: { condominio?: string | undefined; badges?: Record<string, number> | undefined; chatCondominioId?: string | undefined; secoes: Secao[]; ativa: string; onChange: (k: string) => void; topo?: ReactNode; direto?: { nome: string; logo?: string | null; cargo?: string | null } | undefined }) {
   const [aberto, setAberto] = useState(false);
   // Sempre inicia fechado; o hambúrguer do cabeçalho abre/fecha este menu.
   useEffect(() => {
@@ -97,8 +97,9 @@ export function CondominiosSidebar({ secoes, ativa, onChange, topo, direto, chat
   return (
     <TooltipProvider delayDuration={100}>
     {!direto && (
-      <button type="button" onClick={() => setAberto(true)} aria-label="Abrir menu do condomínio" className="flex w-full items-center gap-2 border-b border-sidebar-border bg-sidebar px-4 py-2.5 text-sm font-medium text-sidebar-foreground md:hidden">
-        <Menu className="size-4" /> {atual ? <><atual.icon className="size-4" /> {atual.label}</> : "Menu"}
+      <button type="button" onClick={() => setAberto(true)} aria-label="Abrir menu do condomínio" className="flex min-h-11 w-full min-w-0 items-center gap-2 border-b border-sidebar-border bg-sidebar px-4 py-2.5 text-left text-sm font-medium text-sidebar-foreground md:hidden">
+        <Menu className="size-4 shrink-0" /> {atual ? <><atual.icon className="size-4 shrink-0" /> <span className="truncate">{atual.label}</span></> : "Menu"}
+        {condominio && <span className="ml-auto max-w-[45%] shrink-0 truncate text-xs font-normal opacity-75">{condominio}</span>}
       </button>
     )}
     {aberto && <div aria-hidden className="fixed inset-0 z-[89] bg-background/70 backdrop-blur-sm md:hidden" onClick={() => setAberto(false)} />}

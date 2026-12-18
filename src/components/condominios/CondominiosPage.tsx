@@ -258,6 +258,7 @@ export function CondominiosPage() {
       ativa={ABA_PAI[secao] && secoesMenu.some((x) => x.key === ABA_PAI[secao]) ? ABA_PAI[secao]! : secao}
       onChange={irSecao}
       chatCondominioId={modoUnidade && condId ? condId : undefined}
+      condominio={!modoUnidade && secao !== "painel" ? condominios.find((c) => c.value === condId)?.label : undefined}
       badges={{ assembleias: assembleiasAoVivo }}
       direto={modoUnidade ? {
         nome: condominios.find((c) => c.value === condId)?.label ?? "Condomínio",
@@ -271,9 +272,9 @@ export function CondominiosPage() {
         const sAt = abaPai ?? secAtual;
         const I = sAt?.icon ?? Building2;
         return (
-          <div className="flex min-w-0 flex-wrap items-start justify-between gap-2">
+          <div className="flex min-w-0 items-start justify-between gap-2 sm:flex-wrap">
             <div className="min-w-0">
-              <h1 className="flex items-center gap-2 text-2xl font-semibold"><I className="size-6 text-primary" /> {sAt?.label ?? "Painel"}</h1>
+              <h1 className="flex items-center gap-2 text-2xl font-semibold"><I className="size-6 shrink-0 text-primary" /> <span className="min-w-0 break-words">{sAt?.label ?? "Painel"}</span></h1>
               {DESCRICAO_SECAO[secao] && <p className="text-sm text-muted-foreground">{DESCRICAO_SECAO[secao]}</p>}
             </div>
             {!modoUnidade && perms.canUpdate && <TransferenciaCarteira />}
@@ -446,7 +447,7 @@ export function CondominiosPage() {
                               className={cn("flex min-h-11 w-full flex-col items-center justify-center gap-0.5 rounded-md border px-1 py-1.5 sm:w-auto sm:min-w-20 sm:px-3 text-center transition hover:shadow-sm hover:brightness-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", o.card)}
                             >
                               <span className="text-sm font-semibold">{s(u["numero"])}</span>
-                              <span className="text-[10px] font-medium uppercase tracking-wide opacity-80">{o.curto}</span>
+                              <span className="max-w-full truncate text-[10px] font-medium uppercase opacity-80 sm:tracking-wide">{o.curto}</span>
                             </button>
                             {permsUnid.canDelete && (
                               <TooltipProvider delayDuration={100}><Tooltip>

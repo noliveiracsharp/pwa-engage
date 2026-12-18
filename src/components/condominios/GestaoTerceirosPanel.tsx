@@ -112,7 +112,7 @@ export function GestaoTerceirosPanel({ condominioId, podeEditar }: { condominioI
 
 function Resumo({ icon: Icon, titulo, valor }: { icon: typeof Building; titulo: string; valor: string }) {
   return (
-    <div className="flex items-center gap-3 rounded-lg border bg-card p-3">
+    <div className="flex min-w-0 items-center gap-3 rounded-lg border bg-card p-3">
       <Icon className="size-5 shrink-0 text-primary" />
       <div className="min-w-0">
         <p className="text-xs text-muted-foreground">{titulo}</p>

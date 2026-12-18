@@ -95,7 +95,7 @@ export function TerceirizadosPanel({ condominioId, perms }: { condominioId: stri
 
       <div className="flex flex-wrap items-center gap-2">
         <Tabs value={aba} onValueChange={setAba}><TabsList><TabsTrigger value="ativos">Ativos</TabsTrigger><TabsTrigger value="inativos">Inativos</TabsTrigger></TabsList></Tabs>
-        <div className="relative max-w-sm flex-1">
+        <div className="relative min-w-0 flex-1 basis-full sm:max-w-sm sm:basis-0">
           <Search className="pointer-events-none absolute left-2.5 top-2.5 size-4 text-muted-foreground" aria-hidden />
           <Input aria-label="Buscar terceirizado" placeholder="Buscar por nome, atividade, contato, CNPJ…" value={busca} onChange={(e) => setBusca(e.target.value)} className="pl-8" />
         </div>

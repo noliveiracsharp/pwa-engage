@@ -137,9 +137,9 @@ export function InterfonePanel({ condominioId, nomeCondominio, blocos, unidades,
             {sw("ativo", "Interfone ligado", "Quando desligado, o QR Code mostra que o interfone está indisponível.")}
             <div className="space-y-1.5">
               <Label htmlFor="if-slug">Endereço do interfone</Label>
-              <div className="flex gap-2">
-                <Input id="if-slug" readOnly value={f.slug} className="font-mono" />
-                {perms.canUpdate && <Button type="button" variant="outline" onClick={() => void novoLink()}><KeyRound className="size-4" /> Gerar novo link</Button>}
+              <div className="flex flex-col gap-2 sm:flex-row">
+                <Input id="if-slug" readOnly value={f.slug} className="min-w-0 font-mono" />
+                {perms.canUpdate && <Button type="button" variant="outline" className="shrink-0" onClick={() => void novoLink()}><KeyRound className="size-4" /> Gerar novo link</Button>}
               </div>
               <p className="text-xs text-muted-foreground">Código aleatório, sem o nome do condomínio. Se o QR Code vazar ou for arrancado, gere um novo e o antigo para de funcionar.</p>
             </div>
@@ -202,8 +202,8 @@ export function InterfonePanel({ condominioId, nomeCondominio, blocos, unidades,
                 return (
                   <tr key={s(c["id"])} className="border-t">
                     <td className="whitespace-nowrap p-2">{new Date(s(c["created_at"])).toLocaleString("pt-BR")}</td>
-                    <td className="p-2"><div className="flex items-center gap-2">{c["foto"] ? <img src={s(c["foto"])} alt="" className="h-8 w-12 rounded object-cover" /> : null}<span>{s(c["visitante_nome"])}{c["motivo"] ? <span className="block text-xs text-muted-foreground">{s(c["motivo"])}</span> : null}</span></div></td>
-                    <td className="p-2">{c["destino"] === "unidade" ? rotUnid(c["cond_unidade_id"]) : c["destino"] === "portaria" ? "Portaria" : "Administração"}</td>
+                    <td className="p-2"><div className="flex min-w-40 items-center gap-2">{c["foto"] ? <img src={s(c["foto"])} alt="" className="h-8 w-12 shrink-0 rounded object-cover" /> : null}<span className="min-w-0">{s(c["visitante_nome"])}{c["motivo"] ? <span className="block text-xs text-muted-foreground">{s(c["motivo"])}</span> : null}</span></div></td>
+                    <td className="whitespace-nowrap p-2">{c["destino"] === "unidade" ? rotUnid(c["cond_unidade_id"]) : c["destino"] === "portaria" ? "Portaria" : "Administração"}</td>
                     <td className="p-2"><Badge variant="outline" className={st.c}>{st.l}</Badge></td>
                     <td className="p-2 text-xs">{c["porta_aberta_em"] ? new Date(s(c["porta_aberta_em"])).toLocaleTimeString("pt-BR") : "—"}</td>
                   </tr>
