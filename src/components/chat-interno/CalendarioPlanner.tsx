@@ -46,6 +46,8 @@ export function CalendarioPlanner({ me, proprio, reunioes, itens, onCriar, onAbr
   const [rapido, setRapido] = useState<Date | null>(null);
   const [tituloRapido, setTituloRapido] = useState("");
   const grade = useRef<HTMLDivElement>(null);
+  // No celular, com mais de 3 dias, quem rola (nos dois sentidos) é a moldura de fora, para as horas ficarem fixas à esquerda.
+  const moldura = useRef<HTMLDivElement>(null);
   // No celular a semana inteira não cabe: a agenda abre no dia e as outras vistas deslizam de lado.
   useEffect(() => { if (window.matchMedia("(max-width: 639px)").matches) setVista("dia"); }, []);
 
@@ -53,7 +55,12 @@ export function CalendarioPlanner({ me, proprio, reunioes, itens, onCriar, onAbr
   const dias = useMemo(() => { const r: string[] = []; for (let d = de; d <= ate; d = somarDias(d, 1)) r.push(d); return r; }, [de, ate]);
   const horaria = (vista === "dia" || vista === "semana" || vista === "4dias" || (vista === "personalizado" && dias.length <= 14));
 
-  useEffect(() => { if (horaria && grade.current) grade.current.scrollTop = Math.max(0, minutoInicioExpediente(expediente) / 60 - 1) * HORA_PX; }, [horaria, vista, expediente]);
+  useEffect(() => {
+    if (!horaria) return;
+    const topo = Math.max(0, minutoInicioExpediente(expediente) / 60 - 1) * HORA_PX;
+    if (grade.current) grade.current.scrollTop = topo;
+    if (moldura.current) moldura.current.scrollTop = topo;
+  }, [horaria, vista, expediente]);
 
   const reunioesDoDia = (d: string) => reunioes.filter((r) => diaLocal(new Date(r.inicio)) === d).sort((a, b) => a.inicio.localeCompare(b.inicio));
   const tarefasDoDia = (d: string) => ordenar(itens.filter((i) => diaDoItem(i) === d));
@@ -140,10 +147,10 @@ export function CalendarioPlanner({ me, proprio, reunioes, itens, onCriar, onAbr
           <Input type="date" className="h-8 w-36 max-sm:h-10 max-sm:w-[9.5rem] max-sm:px-2" value={ref} onChange={(e) => e.target.value && setRef(e.target.value)} aria-label="Ir para a data" />
         </label>
         {vista === "personalizado" && (
-          <div className="flex items-center gap-1 text-xs max-sm:order-5 max-sm:w-full max-sm:*:[input]:h-10 max-sm:*:[input]:min-w-0 max-sm:*:[input]:flex-1">
-            <Input type="date" className="h-8 w-36" value={deP} onChange={(e) => e.target.value && setDeP(e.target.value)} aria-label="Início" />
+          <div className="flex items-center gap-1 text-xs max-sm:order-5 max-sm:w-full">
+            <Input type="date" className="h-8 w-36 max-sm:h-10 max-sm:min-w-0 max-sm:flex-1" value={deP} onChange={(e) => e.target.value && setDeP(e.target.value)} aria-label="Início" />
             <span>até</span>
-            <Input type="date" className="h-8 w-36" value={ateP} min={deP} onChange={(e) => e.target.value && setAteP(e.target.value)} aria-label="Fim" />
+            <Input type="date" className="h-8 w-36 max-sm:h-10 max-sm:min-w-0 max-sm:flex-1" value={ateP} min={deP} onChange={(e) => e.target.value && setAteP(e.target.value)} aria-label="Fim" />
           </div>
         )}
         <Select value={vista} onValueChange={(v) => setVista(v as Vista)}>
@@ -161,9 +168,9 @@ export function CalendarioPlanner({ me, proprio, reunioes, itens, onCriar, onAbr
       </div>
 
       {horaria && (
-        <div className={cn(dias.length > 3 && "max-sm:overflow-x-auto max-sm:overscroll-x-contain")} {...(dias.length > 3 ? { tabIndex: 0, role: "group", "aria-label": "Agenda — deslize para os lados para ver os outros dias" } : {})}>
+        <div ref={moldura} className={cn(dias.length > 3 && "max-sm:max-h-[640px] max-sm:overflow-auto max-sm:overscroll-x-contain")} {...(dias.length > 3 ? { tabIndex: 0, role: "group", "aria-label": "Agenda — deslize para os lados para ver os outros dias" } : {})}>
         <div className={cn(dias.length > 3 && "max-sm:min-w-[calc(56px+var(--dias)*(100vw-7rem)/3)]")} style={{ ["--dias" as string]: dias.length }}>
-          <div className="grid border-b border-border" style={{ gridTemplateColumns: `56px repeat(${dias.length}, minmax(0,1fr))` }}>
+          <div className={cn("grid border-b border-border", dias.length > 3 && "max-sm:sticky max-sm:top-0 max-sm:z-20 max-sm:bg-background")} style={{ gridTemplateColumns: `56px repeat(${dias.length}, minmax(0,1fr))` }}>
             <div className="p-1 text-[10px] text-muted-foreground max-sm:sticky max-sm:left-0 max-sm:z-10 max-sm:bg-background">Dia todo</div>
             {dias.map((d) => (
               <div key={d} className="min-w-0 border-l border-border p-1" onClick={() => abrirRapido(d)}>
@@ -175,7 +182,7 @@ export function CalendarioPlanner({ me, proprio, reunioes, itens, onCriar, onAbr
               </div>
             ))}
           </div>
-          <div ref={grade} className="relative max-h-[640px] overflow-y-auto">
+          <div ref={grade} className={cn("relative max-h-[640px] overflow-y-auto", dias.length > 3 && "max-sm:max-h-none max-sm:overflow-visible")}>
             <div className="grid" style={{ gridTemplateColumns: `56px repeat(${dias.length}, minmax(0,1fr))` }}>
               <div className="max-sm:sticky max-sm:left-0 max-sm:z-10 max-sm:bg-background">{Array.from({ length: 24 }, (_, h) => <div key={h} style={{ height: HORA_PX }} className="pr-1 text-right text-[10px] text-muted-foreground">{h ? `${String(h).padStart(2, "0")}:00` : ""}</div>)}</div>
               {dias.map((d) => (
