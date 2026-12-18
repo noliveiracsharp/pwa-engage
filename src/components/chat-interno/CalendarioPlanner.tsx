@@ -46,6 +46,8 @@ export function CalendarioPlanner({ me, proprio, reunioes, itens, onCriar, onAbr
   const [rapido, setRapido] = useState<Date | null>(null);
   const [tituloRapido, setTituloRapido] = useState("");
   const grade = useRef<HTMLDivElement>(null);
+  // No celular a semana inteira não cabe: a agenda abre no dia e as outras vistas deslizam de lado.
+  useEffect(() => { if (window.matchMedia("(max-width: 639px)").matches) setVista("dia"); }, []);
 
   const { de, ate, passo } = intervaloDaVista(vista, ref, deP, ateP);
   const dias = useMemo(() => { const r: string[] = []; for (let d = de; d <= ate; d = somarDias(d, 1)) r.push(d); return r; }, [de, ate]);
@@ -130,22 +132,22 @@ export function CalendarioPlanner({ me, proprio, reunioes, itens, onCriar, onAbr
   return (
     <div className="rounded-xl border border-border">
       <div className="flex flex-wrap items-center gap-2 border-b border-border p-2">
-        <Button size="sm" variant="outline" onClick={() => { setRef(hojeISO()); if (vista === "personalizado") { setDeP(hojeISO()); setAteP(somarDias(hojeISO(), dias.length - 1)); } }}>Hoje</Button>
-        <Button size="icon" variant="ghost" aria-label="Anterior" onClick={() => navegar(-1)}><ChevronLeft className="h-4 w-4" /></Button>
-        <Button size="icon" variant="ghost" aria-label="Próximo" onClick={() => navegar(1)}><ChevronRight className="h-4 w-4" /></Button>
-        <h3 className="mr-auto text-base font-semibold capitalize">{titulo}</h3>
-        <label className="flex items-center gap-1 text-xs text-muted-foreground"><CalendarDays className="h-4 w-4" />
-          <Input type="date" className="h-8 w-36" value={ref} onChange={(e) => e.target.value && setRef(e.target.value)} aria-label="Ir para a data" />
+        <Button size="sm" variant="outline" className="max-sm:h-10" onClick={() => { setRef(hojeISO()); if (vista === "personalizado") { setDeP(hojeISO()); setAteP(somarDias(hojeISO(), dias.length - 1)); } }}>Hoje</Button>
+        <Button size="icon" variant="ghost" className="max-sm:size-10" aria-label="Anterior" onClick={() => navegar(-1)}><ChevronLeft className="h-4 w-4" /></Button>
+        <Button size="icon" variant="ghost" className="max-sm:size-10" aria-label="Próximo" onClick={() => navegar(1)}><ChevronRight className="h-4 w-4" /></Button>
+        <h3 aria-live="polite" className="mr-auto text-base font-semibold capitalize max-sm:order-3 max-sm:min-w-0 max-sm:flex-1 max-sm:basis-32 max-sm:text-sm">{titulo}</h3>
+        <label className="flex items-center gap-1 text-xs text-muted-foreground max-sm:order-4"><CalendarDays className="h-4 w-4 max-sm:hidden" aria-hidden="true" />
+          <Input type="date" className="h-8 w-36 max-sm:h-10 max-sm:w-[9.5rem] max-sm:px-2" value={ref} onChange={(e) => e.target.value && setRef(e.target.value)} aria-label="Ir para a data" />
         </label>
         {vista === "personalizado" && (
-          <div className="flex items-center gap-1 text-xs">
+          <div className="flex items-center gap-1 text-xs max-sm:order-5 max-sm:w-full max-sm:*:[input]:h-10 max-sm:*:[input]:min-w-0 max-sm:*:[input]:flex-1">
             <Input type="date" className="h-8 w-36" value={deP} onChange={(e) => e.target.value && setDeP(e.target.value)} aria-label="Início" />
             <span>até</span>
             <Input type="date" className="h-8 w-36" value={ateP} min={deP} onChange={(e) => e.target.value && setAteP(e.target.value)} aria-label="Fim" />
           </div>
         )}
         <Select value={vista} onValueChange={(v) => setVista(v as Vista)}>
-          <SelectTrigger className="h-8 w-40"><SelectValue /></SelectTrigger>
+          <SelectTrigger className="h-8 w-40 max-sm:order-2 max-sm:h-10 max-sm:min-w-0 max-sm:flex-1" aria-label="Como ver a agenda"><SelectValue /></SelectTrigger>
           <SelectContent className="z-[80]">
             <SelectItem value="ano">Ano</SelectItem>
             <SelectItem value="4dias">4 dias</SelectItem>
@@ -159,9 +161,10 @@ export function CalendarioPlanner({ me, proprio, reunioes, itens, onCriar, onAbr
       </div>
 
       {horaria && (
-        <div>
+        <div className={cn(dias.length > 3 && "max-sm:overflow-x-auto max-sm:overscroll-x-contain")} {...(dias.length > 3 ? { tabIndex: 0, role: "group", "aria-label": "Agenda — deslize para os lados para ver os outros dias" } : {})}>
+        <div className={cn(dias.length > 3 && "max-sm:min-w-[calc(56px+var(--dias)*(100vw-7rem)/3)]")} style={{ ["--dias" as string]: dias.length }}>
           <div className="grid border-b border-border" style={{ gridTemplateColumns: `56px repeat(${dias.length}, minmax(0,1fr))` }}>
-            <div className="p-1 text-[10px] text-muted-foreground">Dia todo</div>
+            <div className="p-1 text-[10px] text-muted-foreground max-sm:sticky max-sm:left-0 max-sm:z-10 max-sm:bg-background">Dia todo</div>
             {dias.map((d) => (
               <div key={d} className="min-w-0 border-l border-border p-1" onClick={() => abrirRapido(d)}>
                 <button type="button" onClick={(e) => { e.stopPropagation(); irPara(d); }} className="flex w-full flex-col items-center">
@@ -174,7 +177,7 @@ export function CalendarioPlanner({ me, proprio, reunioes, itens, onCriar, onAbr
           </div>
           <div ref={grade} className="relative max-h-[640px] overflow-y-auto">
             <div className="grid" style={{ gridTemplateColumns: `56px repeat(${dias.length}, minmax(0,1fr))` }}>
-              <div>{Array.from({ length: 24 }, (_, h) => <div key={h} style={{ height: HORA_PX }} className="pr-1 text-right text-[10px] text-muted-foreground">{h ? `${String(h).padStart(2, "0")}:00` : ""}</div>)}</div>
+              <div className="max-sm:sticky max-sm:left-0 max-sm:z-10 max-sm:bg-background">{Array.from({ length: 24 }, (_, h) => <div key={h} style={{ height: HORA_PX }} className="pr-1 text-right text-[10px] text-muted-foreground">{h ? `${String(h).padStart(2, "0")}:00` : ""}</div>)}</div>
               {dias.map((d) => (
                 <div key={d} className="relative border-l border-border">
                   {Array.from({ length: 48 }, (_, n) => (
@@ -195,6 +198,7 @@ export function CalendarioPlanner({ me, proprio, reunioes, itens, onCriar, onAbr
               ))}
             </div>
           </div>
+        </div>
         </div>
       )}
 

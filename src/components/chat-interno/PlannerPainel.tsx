@@ -21,6 +21,8 @@ import { Label } from "@/components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet";
+import { useIsMobile } from "@/hooks/use-mobile";
 import { Clock, Users } from "lucide-react";
 import { CORES_AGENDA, EXPEDIENTE_PADRAO, conflitosBloqueio, type Bloqueio, type Expediente } from "@/lib/planner-calendario";
 import {
@@ -188,6 +190,10 @@ export function PlannerPainel({ me, empresaId, usuarios, onFechar, embutido, aco
   const [linkAberto, setLinkAberto] = useState(false);
   const [modo, setModo] = useState<"agenda" | "quadro" | "tarefas">("agenda");
   const [lateral, setLateral] = useState(true);
+  // No celular o painel de atalhos e agendas abre por cima (gaveta), para a agenda ficar na primeira tela.
+  // "celular" só evita montar o painel fixo junto com a gaveta; quem esconde e mostra é o CSS.
+  const celular = useIsMobile();
+  const [lateralCel, setLateralCel] = useState(false);
   const [filtroT, setFiltroT] = useState<"hoje" | "atrasadas" | "semana" | "semdata" | "concluidas">("hoje");
   const [editarReuniao, setEditarReuniao] = useState<Reuniao | null>(null);
   const qcReuniao = useQueryClient();
@@ -357,61 +363,17 @@ export function PlannerPainel({ me, empresaId, usuarios, onFechar, embutido, aco
     );
   };
 
-  return (
-    <div className={cn("flex flex-col bg-background", embutido ? "min-h-full" : "fixed inset-0 z-[70]")}>
-      <div className={cn("space-y-2", embutido ? "pb-3" : "border-b border-border px-4 py-3")}>
-        <div className="flex flex-wrap items-center justify-between gap-2">
-        <div role="tablist" aria-label="Visualização" className="flex rounded-lg border border-border p-0.5">
-          {([["agenda", "Agenda", CalendarDays], ["quadro", "Quadro semanal", LayoutGrid], ["tarefas", "Tarefas", ListTodo]] as const).map(([v, t, I]) => (
-            <button key={v} role="tab" aria-selected={modo === v} type="button" onClick={() => setModo(v)}
-              className={cn("inline-flex items-center gap-1 rounded-md px-3 py-1.5 text-sm font-medium", modo === v ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted")}>
-              <I className="h-3.5 w-3.5" /><span className="sr-only sm:not-sr-only">{t}</span>
-            </button>
-          ))}
-        </div>
-          <div className="flex flex-wrap items-center gap-2">
-        {proprio && atrasadas.length > 0 && (
-          <Button size="sm" variant="outline" onClick={() => void Promise.all(atrasadas.filter((i) => i.origem === "tarefa").map((i) => planejar(i, hoje())))}>
-            Trazer {atrasadas.length} pendência(s) para hoje
-          </Button>
-        )}
-            {acoes}
-            {!embutido && onFechar && <Button size="sm" variant="ghost" aria-label="Fechar planner" onClick={onFechar}><X className="h-5 w-5" /></Button>}
-          </div>
-        </div>
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex min-w-0 items-center gap-1">
-            <Button size="icon" variant="ghost" aria-expanded={lateral} aria-label={lateral ? "Ocultar painel lateral" : "Mostrar painel lateral"} onClick={() => setLateral((v) => !v)}><PanelLeft className="h-5 w-5" /></Button>
-            <h1 className="truncate text-2xl font-bold text-foreground">Planner — {nomeAlvo}</h1>
-          </div>
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button ><Plus className="mr-1 h-4 w-4" aria-hidden="true" /> Criar</Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="z-[80] w-56">
-              <DropdownMenuItem onClick={() => onNovaTarefa ? onNovaTarefa(hoje()) : toast.info("Abra o Planner pelo menu para criar tarefas.")}><ListTodo className="mr-2 h-4 w-4" /> Tarefa</DropdownMenuItem>
-              <DropdownMenuItem onClick={() => { const d = new Date(); d.setMinutes(0, 0, 0); d.setHours(d.getHours() + 1); setEditarReuniao(novaReuniao(me, d)); setReunioesAberto(true); }}><Video className="mr-2 h-4 w-4" /> Reunião</DropdownMenuItem>
-              {proprio && <DropdownMenuItem onClick={() => setLinkAberto(true)}><Link2 className="mr-2 h-4 w-4" /> Link de agendamento</DropdownMenuItem>}
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </div>
-      </div>
-      <LinkAgendamentoDialog open={linkAberto} onOpenChange={setLinkAberto} me={me} empresaId={empresaId} nome={String(pick(usuario, ["nome"], ""))} />
-      {reunioesAberto && <ReunioesPainel key={editarReuniao ? editarReuniao.id || editarReuniao.sala : "lista"} me={me} empresaId={empresaId} usuarios={usuarios} editar={editarReuniao} onFechar={() => { setReunioesAberto(false); setEditarReuniao(null); }} />}
-      <TarefaDetalhe id={aberta} me={me} usuarios={usuarios} onFechar={() => setAberta(null)} onAvisar={onAvisar} />
-
-      <div className="flex min-h-0 flex-1 flex-col md:flex-row">
-      {lateral && (
-        <aside aria-label="Atalhos e agendas" className="w-full shrink-0 space-y-4 overflow-y-auto rounded-lg border border-border bg-card p-3 md:mr-4 md:w-60">
+  const painelLateral = (
+    <>
 
           <div className="space-y-0.5">
             <p className="px-1 pb-1 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Atalhos</p>
-            <Button size="sm" variant="ghost" className="w-full justify-start" onClick={() => setReunioesAberto(true)}><CalendarClock className="mr-1 h-4 w-4" /> Reuniões</Button>
-            {proprio && <Button size="sm" variant="ghost" className="w-full justify-start" onClick={() => setLinkAberto(true)}><Link2 className="mr-1 h-4 w-4" /> Link de agendamento</Button>}
+            <Button size="sm" variant="ghost" className="w-full justify-start max-md:min-h-11" onClick={() => { setLateralCel(false); setReunioesAberto(true); }}><CalendarClock className="mr-1 h-4 w-4" /> Reuniões</Button>
+            {proprio && <Button size="sm" variant="ghost" className="w-full justify-start max-md:min-h-11" onClick={() => { setLateralCel(false); setLinkAberto(true); }}><Link2 className="mr-1 h-4 w-4" /> Link de agendamento</Button>}
             {proprio && (
           <Popover open={!!expEdit} onOpenChange={(o) => setExpEdit(o ? expediente : null)}>
-            <PopoverTrigger asChild><Button size="sm" variant="ghost" className="w-full justify-start"><Clock className="mr-1 h-4 w-4" /> Horário de trabalho</Button></PopoverTrigger>
-            <PopoverContent className="z-[80] w-72" align="start">
+            <PopoverTrigger asChild><Button size="sm" variant="ghost" className="w-full justify-start max-md:min-h-11"><Clock className="mr-1 h-4 w-4" /> Horário de trabalho</Button></PopoverTrigger>
+            <PopoverContent className="w-72 max-w-[calc(100vw-2rem)]" align="start">
               {expEdit && (
                 <div className="space-y-3">
                   <Label>Dias de trabalho</Label>
@@ -438,29 +400,90 @@ export function PlannerPainel({ me, empresaId, usuarios, onFechar, embutido, aco
 
           <div>
             <p className="px-1 pb-1 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Agendas</p>
-            {alvo !== me && <Button size="sm" variant="outline" className="mb-2 w-full" onClick={() => setAlvo(me)}>Voltar para minha agenda</Button>}
+            {alvo !== me && <Button size="sm" variant="outline" className="mb-2 w-full" onClick={() => { setLateralCel(false); setAlvo(me); }}>Voltar para minha agenda</Button>}
             <div className="mb-1 flex items-center gap-2 rounded px-1 py-1 text-sm">
               <span className={cn("h-2.5 w-2.5 rounded-full", BOLINHA_COR[CORES_AGENDA[0]!])} />
               <span className="flex-1 truncate font-medium">{proprio ? "Minha agenda" : nomeAlvo}</span>
             </div>
-            <Input placeholder="Pesquisar pessoa" value={buscaAg} onChange={(e) => setBuscaAg(e.target.value)} className="mb-1 h-8" />
+            <Input placeholder="Pesquisar pessoa" value={buscaAg} onChange={(e) => setBuscaAg(e.target.value)} className="mb-1 h-8 max-md:h-10" aria-label="Pesquisar pessoa" />
             <div className="max-h-80 space-y-0.5 overflow-y-auto">
               {pessoas.filter((u) => String(u["id"]) !== alvo && String(pick(u, ["nome"], "")).toLowerCase().includes(buscaAg.toLowerCase())).map((u) => {
                 const id = String(u["id"]); const on = extras.includes(id);
                 const cor = on ? agendaDe([id])?.cor : null;
                 return (
-                  <div key={id} className="group flex items-center gap-2 rounded px-1 py-1 text-sm hover:bg-muted">
+                  <div key={id} className="group flex items-center gap-2 rounded px-1 py-1 text-sm hover:bg-muted max-md:min-h-11">
                     <Checkbox id={`ag-${id}`} checked={on} onCheckedChange={(v) => setExtras((x) => v ? [...x, id] : x.filter((y) => y !== id))} aria-label={`Sobrepor agenda de ${String(pick(u, ["nome"], "Usuário"))}`} />
                     <label htmlFor={`ag-${id}`} className="flex-1 cursor-pointer truncate">{String(pick(u, ["nome"], "Usuário"))}</label>
                     {cor && <span className={cn("h-2.5 w-2.5 rounded-full", BOLINHA_COR[cor])} />}
-                    {gestor && <button type="button" title="Abrir como agenda principal" aria-label="Abrir como agenda principal" onClick={() => setAlvo(id)} className="text-[10px] text-primary opacity-0 hover:underline focus:opacity-100 group-hover:opacity-100">Abrir</button>}
+                    {gestor && <button type="button" title="Abrir como agenda principal" aria-label="Abrir como agenda principal" onClick={() => { setLateralCel(false); setAlvo(id); }} className="text-[10px] text-primary opacity-0 hover:underline focus:opacity-100 group-hover:opacity-100 max-md:px-2 max-md:py-2 max-md:text-xs max-md:opacity-100">Abrir</button>}
                   </div>
                 );
               })}
             </div>
             {extras.length > 0 && <Button size="sm" variant="ghost" className="mt-1 w-full" onClick={() => setExtras([])}>Limpar seleção</Button>}
           </div>
-        </aside>
+    </>
+  );
+
+  return (
+    <div className={cn("flex flex-col bg-background", embutido ? "min-h-full" : "fixed inset-0 z-[70]")}>
+      <div className={cn("space-y-2", embutido ? "pb-3" : "border-b border-border px-4 py-3")}>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+        <div role="tablist" aria-label="Visualização" className="flex rounded-lg border border-border p-0.5 max-sm:w-full">
+          {([["agenda", "Agenda", CalendarDays], ["quadro", "Quadro semanal", LayoutGrid], ["tarefas", "Tarefas", ListTodo]] as const).map(([v, t, I]) => (
+            <button key={v} role="tab" aria-selected={modo === v} type="button" onClick={() => setModo(v)}
+              className={cn("inline-flex items-center justify-center gap-1 rounded-md px-3 py-1.5 text-sm font-medium max-sm:min-h-10 max-sm:flex-1 max-sm:px-1.5 max-sm:text-xs", modo === v ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:bg-muted")}>
+              <I className="h-3.5 w-3.5 shrink-0" aria-hidden="true" /><span className="truncate">{v === "quadro" ? <><span className="sm:hidden">Quadro</span><span className="max-sm:hidden">{t}</span></> : t}</span>
+            </button>
+          ))}
+        </div>
+          <div className="flex items-center gap-2 max-sm:-mx-1 max-sm:w-[calc(100%+0.5rem)] max-sm:snap-x max-sm:overflow-x-auto max-sm:overscroll-x-contain max-sm:px-1 max-sm:pb-1 max-sm:[scrollbar-width:none] max-sm:*:shrink-0 max-sm:*:snap-start sm:flex-wrap">
+            <Button size="sm" variant="outline" className="md:hidden" aria-expanded={lateralCel} onClick={() => setLateralCel(true)}><Users className="mr-1 h-4 w-4" aria-hidden="true" /> Atalhos e agendas</Button>
+        {proprio && atrasadas.length > 0 && (
+          <Button size="sm" variant="outline" onClick={() => void Promise.all(atrasadas.filter((i) => i.origem === "tarefa").map((i) => planejar(i, hoje())))}>
+            Trazer {atrasadas.length} pendência(s) para hoje
+          </Button>
+        )}
+            {acoes}
+            {!embutido && onFechar && <Button size="sm" variant="ghost" aria-label="Fechar planner" onClick={onFechar}><X className="h-5 w-5" /></Button>}
+          </div>
+        </div>
+        <div className="flex items-center justify-between gap-2 sm:flex-wrap">
+          <div className="flex min-w-0 flex-1 items-center gap-1">
+            <Button size="icon" variant="ghost" className="max-md:hidden" aria-expanded={lateral} aria-label={lateral ? "Ocultar painel lateral" : "Mostrar painel lateral"} onClick={() => setLateral((v) => !v)}><PanelLeft className="h-5 w-5" /></Button>
+            <h1 className="truncate text-xl font-bold text-foreground sm:text-2xl" title={`Planner — ${nomeAlvo}`}>Planner — {nomeAlvo}</h1>
+          </div>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button className="shrink-0"><Plus className="mr-1 h-4 w-4" aria-hidden="true" /> Criar</Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="z-[80] w-56">
+              <DropdownMenuItem onClick={() => onNovaTarefa ? onNovaTarefa(hoje()) : toast.info("Abra o Planner pelo menu para criar tarefas.")}><ListTodo className="mr-2 h-4 w-4" /> Tarefa</DropdownMenuItem>
+              <DropdownMenuItem onClick={() => { const d = new Date(); d.setMinutes(0, 0, 0); d.setHours(d.getHours() + 1); setEditarReuniao(novaReuniao(me, d)); setReunioesAberto(true); }}><Video className="mr-2 h-4 w-4" /> Reunião</DropdownMenuItem>
+              {proprio && <DropdownMenuItem onClick={() => setLinkAberto(true)}><Link2 className="mr-2 h-4 w-4" /> Link de agendamento</DropdownMenuItem>}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
+      </div>
+      <LinkAgendamentoDialog open={linkAberto} onOpenChange={setLinkAberto} me={me} empresaId={empresaId} nome={String(pick(usuario, ["nome"], ""))} />
+      {reunioesAberto && <ReunioesPainel key={editarReuniao ? editarReuniao.id || editarReuniao.sala : "lista"} me={me} empresaId={empresaId} usuarios={usuarios} editar={editarReuniao} onFechar={() => { setReunioesAberto(false); setEditarReuniao(null); }} />}
+      <TarefaDetalhe id={aberta} me={me} usuarios={usuarios} onFechar={() => setAberta(null)} onAvisar={onAvisar} />
+
+      <div className="flex min-h-0 flex-1 flex-col md:flex-row">
+      {lateral && !celular && (
+        <aside aria-label="Atalhos e agendas" className="hidden w-60 shrink-0 space-y-4 overflow-y-auto rounded-lg border border-border bg-card p-3 md:mr-4 md:block">{painelLateral}</aside>
+      )}
+      {/* A gaveta só é aberta pelo botão que existe abaixo de 768 px; a tela larga usa o painel fixo acima. */}
+      {(
+        <Sheet open={lateralCel} onOpenChange={setLateralCel}>
+          <SheetContent side="left" className="w-[88vw] max-w-sm space-y-4 overflow-y-auto p-4">
+            <SheetHeader className="text-left">
+              <SheetTitle>Atalhos e agendas</SheetTitle>
+              <SheetDescription>Abra reuniões, o link de agendamento e escolha as agendas que aparecem no calendário.</SheetDescription>
+            </SheetHeader>
+            {painelLateral}
+          </SheetContent>
+        </Sheet>
       )}
       <div className="min-h-0 min-w-0 flex-1 overflow-auto pt-3 md:pt-0">
         {modo === "tarefas" ? visaoTarefas : modo === "agenda" ? (
@@ -490,12 +513,12 @@ export function PlannerPainel({ me, empresaId, usuarios, onFechar, embutido, aco
               setReunioesAberto(true);
             }} />
         ) : (<>
-        <div className="mb-3 flex items-center gap-2">
-          <Button size="icon" variant="outline" aria-label="Semana anterior" onClick={() => setSemana(somarDias(semana, -7))}><ChevronLeft className="h-4 w-4" /></Button>
-          <Button size="sm" variant="outline" onClick={() => setSemana(inicioSemana(hoje()))}>Esta semana</Button>
-          <Button size="icon" variant="outline" aria-label="Próxima semana" onClick={() => setSemana(somarDias(semana, 7))}><ChevronRight className="h-4 w-4" /></Button>
-          <span className="text-sm text-muted-foreground">{dataBR(dias[0]!)} a {dataBR(dias[5]!)}</span>
-          {proprio && <span className="ml-auto text-xs text-muted-foreground">Arraste as tarefas entre o backlog e os dias.</span>}
+        <div className="mb-3 flex flex-wrap items-center gap-2">
+          <Button size="icon" variant="outline" className="shrink-0 max-sm:size-10" aria-label="Semana anterior" onClick={() => setSemana(somarDias(semana, -7))}><ChevronLeft className="h-4 w-4" /></Button>
+          <Button size="sm" variant="outline" className="shrink-0 max-sm:h-10" onClick={() => setSemana(inicioSemana(hoje()))}>Esta semana</Button>
+          <Button size="icon" variant="outline" className="shrink-0 max-sm:size-10" aria-label="Próxima semana" onClick={() => setSemana(somarDias(semana, 7))}><ChevronRight className="h-4 w-4" /></Button>
+          <span aria-live="polite" className="text-sm text-muted-foreground max-sm:w-full">{dataBR(dias[0]!)} a {dataBR(dias[5]!)}</span>
+          {proprio && <span className="ml-auto text-xs text-muted-foreground max-md:hidden">Arraste as tarefas entre o backlog e os dias.</span>}
         </div>
         <div className="grid gap-2 md:grid-cols-[220px_repeat(6,minmax(0,1fr))]">
           <div onDragOver={(e) => e.preventDefault()} onDrop={() => soltar(null)} className="rounded-xl border border-dashed border-border p-2">

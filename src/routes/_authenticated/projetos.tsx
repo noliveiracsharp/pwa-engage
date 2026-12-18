@@ -199,7 +199,7 @@ function ProjetosPage() {
         )}
         <label className="flex w-fit items-center gap-2 text-sm text-muted-foreground">
           <Switch checked={comConcluidas} onCheckedChange={setComConcluidas} aria-label="Exibir concluídas antigas" />
-          Exibir concluídas antigas <span className="text-xs">(por padrão, só as concluídas nos últimos 15 dias)</span>
+          <span className="min-w-0">Exibir concluídas antigas <span className="text-xs max-sm:block">(por padrão, só as concluídas nos últimos 15 dias)</span></span>
         </label>
         {abaAtual === "lista"
           ? <ListaCorrida d={d} espacoId={espacoId} onAbrir={abrirTarefa} />

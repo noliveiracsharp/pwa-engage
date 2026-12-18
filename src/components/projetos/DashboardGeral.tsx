@@ -2,6 +2,7 @@ import { useMemo } from "react";
 import { AlertTriangle, CheckCircle2, Clock, FolderKanban, ListTodo, ArrowRight } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Progress } from "@/components/ui/progress";
+import { CartaoIndicador, COR_SITUACAO, FaixaIndicadores } from "@/components/layout/FaixaIndicadores";
 import { getIcon } from "@/components/layout/icon-map";
 import { rowId } from "@/lib/crud";
 import { tarefaPct } from "@/lib/projetos";
@@ -68,24 +69,18 @@ export function DashboardGeral({ espacos, projetos, tarefas, status, pc, tc, onA
   }, [espacos, projetos, tarefas, status, pc, tc]);
 
   const kpis = [
-    { l: "Projetos ativos", v: d.ativos, s: `${d.total} no total`, I: FolderKanban, c: "text-primary" },
-    { l: "No prazo", v: d.noPrazo, s: "Ativos sem atraso", I: CheckCircle2, c: "text-[color:var(--progress-100)]" },
-    { l: "Em atraso", v: d.atrasados, s: "Prazo ou tarefas vencidas", I: AlertTriangle, c: "text-destructive" },
-    { l: "Concluídos", v: d.concluidos, s: "Projetos finalizados", I: CheckCircle2, c: "text-muted-foreground" },
+    { l: "Projetos ativos", v: d.ativos, s: `${d.total} no total`, I: FolderKanban, c: COR_SITUACAO.destaque },
+    { l: "No prazo", v: d.noPrazo, s: "Ativos sem atraso", I: CheckCircle2, c: COR_SITUACAO.verde },
+    { l: "Em atraso", v: d.atrasados, s: "Prazo ou tarefas vencidas", I: AlertTriangle, c: COR_SITUACAO.vermelho },
+    { l: "Concluídos", v: d.concluidos, s: "Projetos finalizados", I: CheckCircle2, c: COR_SITUACAO.neutro },
   ];
 
   return (
     <div className="space-y-4">
       <h1 className="text-2xl font-bold text-foreground">Visão geral dos projetos</h1>
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-        {kpis.map((k) => (
-          <div key={k.l} className="rounded-lg border border-border bg-card p-4">
-            <div className="flex items-center justify-between text-sm text-muted-foreground">{k.l}<k.I className={`h-4 w-4 ${k.c}`} /></div>
-            <div className="mt-1 text-3xl font-bold text-foreground">{k.v}</div>
-            <div className="text-xs text-muted-foreground">{k.s}</div>
-          </div>
-        ))}
-      </div>
+      <FaixaIndicadores rotulo="Indicadores dos projetos" className="sm:grid-cols-2 lg:grid-cols-4">
+        {kpis.map((k) => <CartaoIndicador key={k.l} rotulo={k.l} valor={k.v} sub={k.s} cor={k.c} icone={k.I} alerta={k.l === "Em atraso" && k.v > 0} />)}
+      </FaixaIndicadores>
       <div className="grid gap-3 md:grid-cols-2">
         <div className="rounded-lg border border-border bg-card p-4">
           <div className="flex items-center gap-2 text-sm font-medium text-foreground"><ListTodo className="h-4 w-4" />Saúde das entregas</div>

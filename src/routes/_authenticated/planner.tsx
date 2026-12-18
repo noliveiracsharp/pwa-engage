@@ -63,7 +63,7 @@ function PlannerPagina() {
 
   if (!me) return null;
   return (
-    <div className="p-4">
+    <div className="sm:p-4">
       <PlannerPainel embutido onAvisar={avisar} onNovaTarefa={(d) => setCriando(d)} me={me} empresaId={empresaId} usuarios={usuarios}
         acoes={<>
           <Button size="sm" variant={pendentes ? "default" : "outline"} onClick={() => setAceites(true)}>

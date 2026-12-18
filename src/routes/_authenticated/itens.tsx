@@ -9,7 +9,8 @@ import { Button } from "@/components/ui/button";
 import { PrecificacaoDialog } from "@/components/itens/PrecificacaoDialog";
 import { FiscalContadorDialog } from "@/components/itens/FiscalContadorDialog";
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { Tags } from "lucide-react";
+import { MoreHorizontal, Tags } from "lucide-react";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { DataTable, type Column } from "@/components/data-table/DataTable";
 import { FilterInput, FilterSelect } from "@/components/data-table/FilterField";
 import { StatusBadge } from "@/components/data-table/StatusBadge";
@@ -251,7 +252,25 @@ function ItensPage() {
       {(lista.error || relatorio.error || fiscal.error) && <p role="alert" className="text-destructive text-sm">{(lista.error || relatorio.error || fiscal.error)?.message}</p>}
       {(relatorio.isFetching || fiscal.isFetching) && <p role="status" className="text-muted-foreground text-sm">Carregando itens…</p>}
       <div className="space-y-3">
-        <div className="flex justify-end gap-2">
+        {/* Celular: as ações da página ficam num menu, para não se sobreporem. */}
+        <div className="flex justify-end sm:hidden">
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button variant="outline" className="min-h-10 w-full justify-center"><MoreHorizontal className="mr-2 h-4 w-4" aria-hidden="true" /> Ações do catálogo</Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="w-[min(20rem,calc(100vw-2rem))]">
+              <DropdownMenuItem className="min-h-11" onSelect={() => setRelOpen(true)}><FileText className="mr-2 h-4 w-4" /> Relatório</DropdownMenuItem>
+              {perms.canUpdate && (
+                <>
+                  <DropdownMenuItem className="min-h-11" onSelect={() => setFiscalOpen(true)}><Landmark className="mr-2 h-4 w-4" /> Dados fiscais (contador)</DropdownMenuItem>
+                  <DropdownMenuItem className="min-h-11" onSelect={() => setPrecOpen(true)}><Settings2 className="mr-2 h-4 w-4" /> Parâmetros de Precificação</DropdownMenuItem>
+                  <DropdownMenuItem className="min-h-11" asChild><Link to="/itens_categorias"><Tags className="mr-2 h-4 w-4" /> Categorias</Link></DropdownMenuItem>
+                </>
+              )}
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </div>
+        <div className="hidden justify-end gap-2 sm:flex sm:flex-wrap">
           <Button variant="outline" size="sm" onClick={() => setRelOpen(true)}>
             <FileText className="mr-2 h-4 w-4" /> Relatório
           </Button>

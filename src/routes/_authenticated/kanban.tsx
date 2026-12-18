@@ -590,9 +590,9 @@ function KanbanPage() {
   };
 
   return (
-    <div className="min-h-0 flex-1 space-y-4 overflow-y-auto">
+    <div className="min-h-0 min-w-0 flex-1 space-y-4 overflow-y-auto max-md:overflow-x-hidden">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex items-baseline gap-3">
+        <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
           <h1 className="text-2xl font-bold text-foreground">Kanban</h1>
           {opc.totais && quadroOfertas && (
             <span className="text-sm text-muted-foreground">
@@ -600,9 +600,9 @@ function KanbanPage() {
             </span>
           )}
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex min-w-0 items-center gap-2 max-sm:w-full max-sm:flex-wrap">
           <Select value={kanbanId} onValueChange={setKanbanId}>
-            <SelectTrigger className="w-56">
+            <SelectTrigger className="w-56 max-sm:h-10 max-sm:w-full" aria-label="Quadro">
               <SelectValue placeholder={loadingKanbans ? "Carregando…" : "Selecione um kanban"} />
             </SelectTrigger>
             <SelectContent>
@@ -710,7 +710,7 @@ function KanbanPage() {
       )}
 
       {kanbanId && (
-        <div className="flex gap-4 overflow-x-auto pb-4">
+        <div className="flex gap-4 overflow-x-auto pb-4 max-sm:snap-x max-sm:overscroll-x-contain">
           {boardEtapas.map((etapa) => {
             const id = String(etapa["id"]);
             const cards = cardsVisiveis.get(id) ?? [];
@@ -720,7 +720,7 @@ function KanbanPage() {
                 onDragOver={(e) => e.preventDefault()}
                 onDrop={() => (dragEtapaId ? onDropEtapa(id) : onDrop(id))}
                 className={cn(
-                  "flex w-72 shrink-0 flex-col gap-3 rounded-lg border border-border bg-muted/40 p-3",
+                  "flex w-72 shrink-0 flex-col gap-3 rounded-lg border border-border bg-muted/40 p-3 max-sm:w-[82vw] max-sm:snap-start",
                   dragEtapaId === id && "opacity-50",
                 )}
               >

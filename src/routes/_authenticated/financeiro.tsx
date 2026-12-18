@@ -131,6 +131,7 @@ import {
 import type { Row } from "@/lib/row";
 import { ParceiroSituacaoAlerta, problemaParceiro } from "@/components/financeiro/ParceiroSituacaoAlerta";
 import { cn } from "@/lib/utils";
+import { CartaoIndicador, COR_SITUACAO, FaixaIndicadores } from "@/components/layout/FaixaIndicadores";
 import { Bar, CartesianGrid, ComposedChart, Line, XAxis, YAxis } from "recharts";
 import { ChartContainer, ChartLegend, ChartLegendContent, ChartTooltip, ChartTooltipContent, type ChartConfig } from "@/components/ui/chart";
 import { confirmar, perguntar } from "@/components/layout/DialogoGlobal";
@@ -695,12 +696,12 @@ function Titulos({ tipo, perms }: { tipo: TipoTitulo; perms: Perms }) {
   };
 
   const pagoLabel = tipo === "receber" ? "Recebido" : "Pago";
-  const cards: Array<{ label: string; valor: number; qtd: number; sit: string; cls: string }> = [
-    { label: "Total do período", valor: resumo.total, qtd: resumo.qtd.total, sit: "todos", cls: "border-l-muted-foreground" },
-    { label: "A vencer", valor: resumo.aVencer, qtd: resumo.qtd.aVencer, sit: "aberto", cls: "border-l-primary" },
-    { label: "Vencidos", valor: resumo.vencidos, qtd: resumo.qtd.vencidos, sit: "atrasado", cls: "border-l-destructive" },
-    { label: `${pagoLabel} ${periodoF.de || periodoF.ate ? "no período" : "no mês"}`, valor: resumo.pagoMes, qtd: resumo.qtd.pago, sit: "pago", cls: "border-l-success" },
-    { label: "Total em aberto", valor: resumo.emAberto, qtd: resumo.qtd.emAberto, sit: "em_aberto", cls: "border-l-warning" },
+  const cards: Array<{ label: string; valor: number; qtd: number; sit: string; cor: string }> = [
+    { label: "Total do período", valor: resumo.total, qtd: resumo.qtd.total, sit: "todos", cor: COR_SITUACAO.neutro },
+    { label: "A vencer", valor: resumo.aVencer, qtd: resumo.qtd.aVencer, sit: "aberto", cor: COR_SITUACAO.destaque },
+    { label: "Vencidos", valor: resumo.vencidos, qtd: resumo.qtd.vencidos, sit: "atrasado", cor: COR_SITUACAO.vermelho },
+    { label: `${pagoLabel} ${periodoF.de || periodoF.ate ? "no período" : "no mês"}`, valor: resumo.pagoMes, qtd: resumo.qtd.pago, sit: "pago", cor: COR_SITUACAO.verde },
+    { label: "Total em aberto", valor: resumo.emAberto, qtd: resumo.qtd.emAberto, sit: "em_aberto", cor: COR_SITUACAO.amarelo },
   ];
 
   const columns: Column[] = [
@@ -860,20 +861,15 @@ function Titulos({ tipo, perms }: { tipo: TipoTitulo; perms: Perms }) {
 
   return (
     <div className="space-y-4">
-      <div className="grid gap-3 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5">
+      <FaixaIndicadores rotulo={tipo === "receber" ? "Resumo das contas a receber" : "Resumo das contas a pagar"} className="sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5">
         {cards.map((c) => (
-          <button key={c.label} type="button" onClick={() => setF((s) => ({ ...s, situacao: s.situacao === c.sit ? "todos" : c.sit }))}
-            className={cn("bg-card rounded-lg border border-l-4 p-3 text-left transition hover:shadow-sm", c.cls, f.situacao === c.sit && c.sit !== "todos" && "ring-primary ring-2")}>
-            <p className="text-muted-foreground text-xs">{c.label}</p>
-            {loading ? (
-              <><span className="bg-muted mt-1 block h-6 w-28 animate-pulse rounded" /><span className="bg-muted mt-1 block h-3 w-16 animate-pulse rounded" /></>
-            ) : (
-              <><p className="text-lg font-bold tabular-nums">{formatBRL(c.valor)}</p>
-              <p className="text-muted-foreground text-xs">{c.qtd} título(s)</p></>
-            )}
-          </button>
+          <CartaoIndicador key={c.label} rotulo={c.label} cor={c.cor}
+            aoClicar={() => setF((s) => ({ ...s, situacao: s.situacao === c.sit ? "todos" : c.sit }))}
+            ativo={f.situacao === c.sit && c.sit !== "todos"}
+            valor={loading ? <span className="bg-muted block h-6 w-28 animate-pulse rounded" /> : formatBRL(c.valor)}
+            sub={loading ? <span className="bg-muted block h-3 w-16 animate-pulse rounded" /> : `${c.qtd} título(s)`} />
         ))}
-      </div>
+      </FaixaIndicadores>
 
       <div className="bg-muted/40 flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2 text-sm">
         {erroLista && !loading ? (
@@ -2287,12 +2283,12 @@ function Caixa() {
     <div className="space-y-4">
       <div className="flex flex-wrap items-start gap-3">
         <PeriodoNavegavel label="Período" value={per} onChange={setPer} />
-        <Button type="button" className="h-9" disabled={processando} onClick={() => { setAplicado(per); }}>
+        <Button type="button" className="h-9 max-sm:w-full" disabled={processando} onClick={() => { setAplicado(per); }}>
           {processando ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <RefreshCw className="mr-1 h-4 w-4" />}Processar
         </Button>
-        <div className="space-y-1"><Label>Mostrar</Label>
+        <div className="space-y-1 max-sm:w-full"><Label>Mostrar</Label>
           <Select value={modo} onValueChange={(x) => setModo(x as ModoCaixa)}>
-            <SelectTrigger className="w-52"><SelectValue /></SelectTrigger>
+            <SelectTrigger className="w-full sm:w-52"><SelectValue /></SelectTrigger>
             <SelectContent>
               <SelectItem value="previsto">Previsto</SelectItem>
               <SelectItem value="realizado">Realizado</SelectItem>
@@ -2307,11 +2303,12 @@ function Caixa() {
       {erroCaixa && <p className="text-destructive text-sm">Não foi possível carregar os títulos: {(erroCaixa as Error).message}</p>}
       {processando && <Carregando texto="Processando fluxo de caixa…" />}
       <p className="text-muted-foreground text-xs">Realizado = baixas pela data do pagamento. Previsto = contas em aberto pelo vencimento.</p>
-      <div className="grid gap-3 sm:grid-cols-3">
-        <div className="bg-card rounded-lg border p-3"><p className="text-muted-foreground text-xs">Entradas</p><p className="text-success text-lg font-semibold tabular-nums">{formatBRL(tot.e)}</p></div>
-        <div className="bg-card rounded-lg border p-3"><p className="text-muted-foreground text-xs">Saídas</p><p className="text-destructive text-lg font-semibold tabular-nums">{formatBRL(tot.s)}</p></div>
-        <div className="bg-card rounded-lg border p-3"><p className="text-muted-foreground text-xs">Saldo final</p><p className={cn("text-lg font-semibold tabular-nums", (linhas.at(-1)?.acumulado ?? 0) < 0 && "text-destructive")}>{formatBRL(linhas.at(-1)?.acumulado ?? 0)}</p></div>
-      </div>
+      <FaixaIndicadores rotulo="Resumo do fluxo de caixa" className="sm:grid-cols-3">
+        <CartaoIndicador rotulo="Entradas" cor={COR_SITUACAO.verde} valor={<span className="text-success">{formatBRL(tot.e)}</span>} />
+        <CartaoIndicador rotulo="Saídas" cor={COR_SITUACAO.vermelho} valor={<span className="text-destructive">{formatBRL(tot.s)}</span>} />
+        <CartaoIndicador rotulo="Saldo final" cor={(linhas.at(-1)?.acumulado ?? 0) < 0 ? COR_SITUACAO.vermelho : COR_SITUACAO.destaque} alerta={(linhas.at(-1)?.acumulado ?? 0) < 0}
+          valor={formatBRL(linhas.at(-1)?.acumulado ?? 0)} sub={(linhas.at(-1)?.acumulado ?? 0) < 0 ? "Saldo negativo no fim do período" : undefined} />
+      </FaixaIndicadores>
       {linhas.length > 0 && <VereditoFluxo contexto={() => JSON.stringify({ periodo, modo, saldoInicial: num(saldoInicial), totalEntradas: tot.e, totalSaidas: tot.s, meses: linhas.map((l) => ({ mes: l.mes, entradas: l.entradas, saidas: l.saidas, saldoAcumulado: l.acumulado })) })} />}
       {linhas.length === 0 ? (
         <p className="text-muted-foreground text-sm">Informe um período válido.</p>

@@ -47,25 +47,39 @@ type Props = {
   /** Fundo suave na cor do cartão, para chamar atenção. */
   destaque?: boolean | undefined;
   className?: string | undefined;
+  /** Torna o cartão um botão (ex.: filtrar a lista pela situação). */
+  aoClicar?: (() => void) | undefined;
+  /** Com aoClicar: indica que o filtro deste cartão está aplicado. */
+  ativo?: boolean | undefined;
 };
 
 /** Cartão de indicador padrão: faixa colorida no topo, ponto da mesma cor, rótulo, número e observação. */
-export function CartaoIndicador({ rotulo, valor, detalhe, sub, cor = COR_SITUACAO.neutro, icone: Icone, alerta, destaque, className }: Props) {
-  return (
-    <div
-      className={cn("bg-card min-w-0 overflow-hidden rounded-lg border border-t-4 p-3 text-left [print-color-adjust:exact]", className)}
-      style={{ borderTopColor: cor, ...(destaque ? { backgroundColor: `color-mix(in oklab, ${cor} 12%, var(--card))` } : {}) }}
-    >
-      <div className="text-muted-foreground flex min-w-0 items-start gap-2 text-xs font-medium">
+export function CartaoIndicador({ rotulo, valor, detalhe, sub, cor = COR_SITUACAO.neutro, icone: Icone, alerta, destaque, className, aoClicar, ativo }: Props) {
+  const estilo = { borderTopColor: cor, ...(destaque ? { backgroundColor: `color-mix(in oklab, ${cor} 12%, var(--card))` } : {}) };
+  const base = cn("bg-card min-w-0 overflow-hidden rounded-lg border border-t-4 p-3 text-left [print-color-adjust:exact]", className);
+  // Dentro de um botão só cabem elementos de texto: por isso as partes viram <span> em bloco.
+  const Parte = aoClicar ? "span" : "div";
+  const corpo = (
+    <>
+      <Parte className="text-muted-foreground flex min-w-0 items-start gap-2 text-xs font-medium">
         <span aria-hidden className="mt-1 size-2.5 shrink-0 rounded-full" style={{ backgroundColor: cor }} />
         <span className="line-clamp-2 min-w-0 break-words" title={rotulo}>{rotulo}</span>
         {Icone && <Icone aria-hidden className="ml-auto size-4 shrink-0 opacity-70" />}
-      </div>
-      <div className={cn("text-foreground mt-1 text-xl font-semibold break-words tabular-nums", alerta && "text-destructive")}>
+      </Parte>
+      <Parte className={cn("text-foreground mt-1 block text-xl font-semibold break-words tabular-nums", alerta && "text-destructive")}>
         {valor}
         {detalhe ? <span className="text-muted-foreground ml-1.5 text-sm font-normal">{detalhe}</span> : null}
-      </div>
-      {sub ? <div className="text-muted-foreground mt-0.5 text-xs">{sub}</div> : null}
-    </div>
+      </Parte>
+      {sub ? <Parte className="text-muted-foreground mt-0.5 block text-xs">{sub}</Parte> : null}
+    </>
   );
+  if (aoClicar) {
+    return (
+      <button type="button" aria-pressed={!!ativo} onClick={aoClicar} style={estilo}
+        className={cn(base, "cursor-pointer transition hover:shadow-sm focus-visible:ring-ring focus-visible:ring-2 focus-visible:outline-hidden", ativo && "ring-primary ring-2")}>
+        {corpo}
+      </button>
+    );
+  }
+  return <div className={base} style={estilo}>{corpo}</div>;
 }

@@ -22,6 +22,8 @@ import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { COMANDOS_PADRAO, MENSAGENS_PADRAO } from "@/lib/comandos-fluxo";
 import { Switch } from "@/components/ui/switch";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { SlidersHorizontal } from "lucide-react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Sheet, SheetContent, SheetFooter, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
@@ -518,31 +520,63 @@ function FluxosPage() {
   return (
     <div className="flex h-[calc(100dvh-8rem)] min-h-[520px] flex-col gap-3">
       <div className="flex flex-wrap items-center gap-2">
-        <Workflow className="size-5 text-primary" />
+        <Workflow aria-hidden className="size-5 text-primary max-sm:hidden" />
         <Select value={fluxoId} onValueChange={setFluxoId}>
-          <SelectTrigger className="w-56"><SelectValue placeholder="Selecione um fluxo" /></SelectTrigger>
+          <SelectTrigger className="w-56 max-sm:h-10 max-sm:min-w-0 max-sm:flex-1" aria-label="Fluxo"><SelectValue placeholder="Selecione um fluxo" /></SelectTrigger>
           <SelectContent>
             {fluxos.map((f) => <SelectItem key={String(f["id"])} value={String(f["id"])}>{String(f["nome"])}</SelectItem>)}
           </SelectContent>
         </Select>
-        <Button variant="outline" size="sm" onClick={novoFluxo}><Plus className="size-4" /> Novo fluxo</Button>
+        <Button variant="outline" size="sm" className="max-sm:size-10 max-sm:shrink-0 max-sm:p-0" aria-label="Novo fluxo" onClick={novoFluxo}><Plus className="size-4" aria-hidden="true" /> <span className="max-sm:sr-only">Novo fluxo</span></Button>
         {fluxo && (
           <>
-            <Input value={nome} onChange={(e) => setNome(e.target.value)} className="h-9 w-56" aria-label="Nome do fluxo" />
-            <Select value={instanciaId} onValueChange={setInstanciaId}>
-              <SelectTrigger className="h-9 w-56" aria-label="Instância do fluxo"><SelectValue /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="todas">Todas as instâncias (geral)</SelectItem>
-                {instancias.map((i) => (
-                  <SelectItem key={String(i["id"])} value={String(i["id"])}>{pick<string>(i, ["nome", "descricao", "telefone"]) ?? "Instância"}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-            <label className="flex items-center gap-2 text-sm"><Switch checked={ativo} onCheckedChange={setAtivo} /> Ativo</label>
-            <div className="ml-auto flex gap-2">
-              <Button variant="outline" size="sm" onClick={() => setTestando(true)}><FlaskConical className="size-4" /> Testar fluxo</Button>
-              <Button variant="ghost" size="sm" onClick={excluirFluxo}><Trash2 className="size-4" /></Button>
-              <Button size="sm" onClick={salvar} disabled={salvando}><Save className="size-4" /> {salvando ? "Salvando…" : "Salvar"}</Button>
+            {/* Celular: nome, instância, ativo e exclusão ficam em "Ajustes", para o desenho do fluxo ganhar a tela. */}
+            <Popover>
+              <PopoverTrigger asChild>
+                <Button variant="outline" className="relative size-10 shrink-0 p-0 sm:hidden" aria-label={`Ajustes do fluxo (${ativo ? "ativo" : "inativo"})`}>
+                  <SlidersHorizontal className="size-4" aria-hidden="true" />
+                  <span aria-hidden className={cn("absolute right-1.5 top-1.5 size-2 rounded-full", ativo ? "bg-success" : "bg-muted-foreground")} />
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent align="end" className="w-[min(20rem,calc(100vw-2rem))] space-y-3 sm:hidden">
+                <div className="space-y-1">
+                  <Label htmlFor="fluxo-nome-cel">Nome do fluxo</Label>
+                  <Input id="fluxo-nome-cel" value={nome} onChange={(e) => setNome(e.target.value)} className="h-10" />
+                </div>
+                <div className="space-y-1">
+                  <Label>Instância</Label>
+                  <Select value={instanciaId} onValueChange={setInstanciaId}>
+                    <SelectTrigger className="h-10 w-full" aria-label="Instância do fluxo"><SelectValue /></SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="todas">Todas as instâncias (geral)</SelectItem>
+                      {instancias.map((i) => (
+                        <SelectItem key={String(i["id"])} value={String(i["id"])}>{pick<string>(i, ["nome", "descricao", "telefone"]) ?? "Instância"}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+                <label className="flex min-h-11 items-center justify-between gap-2 text-sm">Fluxo ativo <Switch checked={ativo} onCheckedChange={setAtivo} /></label>
+                <p className="text-xs text-muted-foreground">As mudanças valem depois de tocar em Salvar.</p>
+                <Button variant="outline" className="min-h-10 w-full text-destructive" onClick={excluirFluxo}><Trash2 className="size-4" aria-hidden="true" /> Excluir fluxo</Button>
+              </PopoverContent>
+            </Popover>
+            <div className="contents max-sm:hidden">
+              <Input value={nome} onChange={(e) => setNome(e.target.value)} className="h-9 w-56" aria-label="Nome do fluxo" />
+              <Select value={instanciaId} onValueChange={setInstanciaId}>
+                <SelectTrigger className="h-9 w-56" aria-label="Instância do fluxo"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="todas">Todas as instâncias (geral)</SelectItem>
+                  {instancias.map((i) => (
+                    <SelectItem key={String(i["id"])} value={String(i["id"])}>{pick<string>(i, ["nome", "descricao", "telefone"]) ?? "Instância"}</SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+              <label className="flex items-center gap-2 text-sm"><Switch checked={ativo} onCheckedChange={setAtivo} /> Ativo</label>
+            </div>
+            <div className="ml-auto flex gap-2 max-sm:ml-0 max-sm:w-full">
+              <Button variant="outline" size="sm" className="max-sm:h-10 max-sm:flex-1" onClick={() => setTestando(true)}><FlaskConical className="size-4" /> Testar fluxo</Button>
+              <Button variant="ghost" size="sm" className="max-sm:hidden" aria-label="Excluir fluxo" onClick={excluirFluxo}><Trash2 className="size-4" /></Button>
+              <Button size="sm" className="max-sm:h-10 max-sm:flex-1" onClick={salvar} disabled={salvando}><Save className="size-4" /> {salvando ? "Salvando…" : "Salvar"}</Button>
             </div>
           </>
         )}

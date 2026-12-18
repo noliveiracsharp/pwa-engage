@@ -133,7 +133,7 @@ export function ReguaCobranca({ canEdit }: { canEdit: boolean }) {
           <TabsTrigger value="email">E-mail</TabsTrigger>
           <TabsTrigger value="auditoria">Auditoria de leitura</TabsTrigger>
         </TabsList>
-        <div className="flex gap-2">
+        <div className="flex gap-2 max-sm:w-full max-sm:flex-wrap max-sm:*:min-h-10 max-sm:*:shrink-0 max-sm:*:grow">
           <BannersEmailButton empresaId={empresaId} cor={empresaAtiva.claro ?? ""} canEdit={canEdit} />
           <Button variant="outline" disabled={rodando} onClick={executar}>{rodando ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <Play className="mr-1 h-4 w-4" />}Executar agora</Button>
           {canEdit && <Button disabled={salvando} onClick={salvar}>{salvando && <Loader2 className="mr-1 h-4 w-4 animate-spin" />}Salvar</Button>}

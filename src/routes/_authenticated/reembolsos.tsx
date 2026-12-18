@@ -31,6 +31,7 @@ import { lerComprovante } from "@/lib/reembolsos.functions";
 import { itensReembolso, pagamentosReembolso, parcelasDoMes, reembolsoNoMes, titulosPorReembolso, valorAReembolsar, CATEGORIAS_DESPESA, STATUS_DESPESA, diasPagamento, fornecedorPorDocumento, parcelasReembolso, disponivelCartao, proximaDataPagamento, resumoDespesas, usoCartaoMes, type StatusDespesa } from "@/lib/reembolsos";
 import type { Row } from "@/lib/row";
 import { cn } from "@/lib/utils";
+import { CartaoIndicador, COR_SITUACAO, FaixaIndicadores } from "@/components/layout/FaixaIndicadores";
 import { perguntar } from "@/components/layout/DialogoGlobal";
 import { SearchSelect } from "@/components/data-table/SearchSelect";
 import { LoteDespesasSheet } from "@/components/reembolsos/LoteDespesasSheet";
@@ -284,24 +285,22 @@ function Despesas({ lanc, cartoes, usuarios, loading, perms }: { lanc: Row[]; ca
   ];
 
   const cards = [
-    { label: "Pendentes de aprovação", valor: resumo.pendente, st: "pendente", cls: "border-l-warning" },
-    { label: "Aprovadas", valor: resumo.aprovado, st: "aprovado", cls: "border-l-success" },
-    { label: "Reprovadas", valor: resumo.reprovado, st: "reprovado", cls: "border-l-destructive" },
-    { label: "Reembolsos a lançar", valor: resumo.reembolsar, st: "todos", cls: "border-l-primary" },
+    { label: "Pendentes de aprovação", valor: resumo.pendente, st: "pendente", cor: COR_SITUACAO.amarelo },
+    { label: "Aprovadas", valor: resumo.aprovado, st: "aprovado", cor: COR_SITUACAO.verde },
+    { label: "Reprovadas", valor: resumo.reprovado, st: "reprovado", cor: COR_SITUACAO.vermelho },
+    { label: "Reembolsos a lançar", valor: resumo.reembolsar, st: "todos", cor: COR_SITUACAO.destaque },
   ];
 
   return (
     <div className="space-y-4">
       {verComp && <ComprovanteModal refArq={verComp} onClose={() => setVerComp(null)} />}
-      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <FaixaIndicadores rotulo="Resumo dos reembolsos" className="sm:grid-cols-2 lg:grid-cols-4">
         {cards.map((c) => (
-          <button key={c.label} type="button" onClick={() => setF((s) => ({ ...s, status: s.status === c.st ? "todos" : c.st }))}
-            className={cn("bg-card rounded-lg border border-l-4 p-3 text-left transition hover:shadow-sm", c.cls, f.status === c.st && c.st !== "todos" && "ring-primary ring-2")}>
-            <p className="text-muted-foreground text-xs">{c.label}</p>
-            <p className="text-lg font-bold tabular-nums">{formatBRL(c.valor)}</p>
-          </button>
+          <CartaoIndicador key={c.label} rotulo={c.label} cor={c.cor} valor={formatBRL(c.valor)}
+            aoClicar={() => setF((s) => ({ ...s, status: s.status === c.st ? "todos" : c.st }))}
+            ativo={f.status === c.st && c.st !== "todos"} />
         ))}
-      </div>
+      </FaixaIndicadores>
       {gestor && (
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border p-3 text-sm">
           <span className="flex items-center gap-2"><CalendarClock className="text-primary h-4 w-4" />
