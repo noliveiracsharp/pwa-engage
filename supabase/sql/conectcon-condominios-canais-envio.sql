@@ -113,17 +113,24 @@ $$;
 -- 3) Ordem de envio do condomínio ---------------------------------------------------------------
 CREATE OR REPLACE FUNCTION public.cond_envio_cadeia(p_condominio uuid)
 RETURNS jsonb LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public AS $$
-DECLARE e jsonb; ids uuid[] := ARRAY[p_condominio]; papeis text[] := ARRAY['condominio'];
+DECLARE e jsonb; pc jsonb; fonte jsonb; ids uuid[] := ARRAY[p_condominio]; papeis text[] := ARRAY['condominio'];
   v uuid; k text; i int; r jsonb := '[]'::jsonb;
 BEGIN
   SELECT to_jsonb(x) INTO e FROM public.empresas x WHERE x.id = p_condominio;
   IF e IS NULL THEN RETURN r; END IF;
-  FOREACH k IN ARRAY ARRAY['administradora_id', 'parceiro_pai_id', 'empresa_pai_id'] LOOP
-    BEGIN v := NULLIF(e ->> k, '')::uuid; EXCEPTION WHEN others THEN v := NULL; END;
-    IF v IS NOT NULL AND NOT (v = ANY (ids)) AND EXISTS (SELECT 1 FROM public.empresas x WHERE x.id = v) THEN
-      ids := ids || v;
-      papeis := papeis || CASE k WHEN 'administradora_id' THEN 'administradora' ELSE 'empresa' END;
-    END IF;
+  -- O vínculo atual com a administradora (Gestão & Terceiros, transferências) fica no cadastro de parceiros:
+  -- ele vem primeiro; depois, as colunas da própria empresa. Mesma ordem dos avisos por WhatsApp da tela.
+  IF to_regclass('public.parceiros') IS NOT NULL THEN
+    EXECUTE 'SELECT to_jsonb(p) FROM public.parceiros p WHERE p.id = $1' INTO pc USING p_condominio;
+  END IF;
+  FOREACH fonte IN ARRAY ARRAY[COALESCE(pc, '{}'::jsonb), e] LOOP
+    FOREACH k IN ARRAY ARRAY['administradora_id', 'parceiro_pai_id', 'empresa_id', 'empresa_pai_id'] LOOP
+      BEGIN v := NULLIF(fonte ->> k, '')::uuid; EXCEPTION WHEN others THEN v := NULL; END;
+      IF v IS NOT NULL AND NOT (v = ANY (ids)) AND EXISTS (SELECT 1 FROM public.empresas x WHERE x.id = v) THEN
+        ids := ids || v;
+        papeis := papeis || CASE k WHEN 'administradora_id' THEN 'administradora' ELSE 'empresa' END;
+      END IF;
+    END LOOP;
   END LOOP;
   FOR i IN 1 .. array_length(ids, 1) LOOP
     r := r || jsonb_build_array(jsonb_build_object(

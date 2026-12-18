@@ -26,6 +26,7 @@ CREATE FUNCTION auth.jwt() RETURNS jsonb LANGUAGE sql AS $$ SELECT '{}'::jsonb $
 CREATE FUNCTION app_is_master() RETURNS boolean LANGUAGE sql AS $$ SELECT coalesce(current_setting('test.master',true),'false')='true' $$;
 CREATE FUNCTION app_usuario_empresa_id() RETURNS uuid LANGUAGE sql AS $$ SELECT nullif(current_setting('test.emp',true),'')::uuid $$;
 CREATE TABLE empresas(id uuid PRIMARY KEY, nome text, titulo text, empresa_pai_id uuid, administradora_id uuid);
+CREATE TABLE parceiros(id uuid PRIMARY KEY, empresa_id uuid, administradora_id uuid, parceiro_pai_id uuid);
 CREATE TABLE usuarios(id uuid PRIMARY KEY, nome text, email text, celular text, empresa_id uuid, tipo_acesso text);
 CREATE TABLE cond_unidades(id uuid PRIMARY KEY, condominio_id uuid);
 CREATE TABLE cond_unidades_vinculos(id uuid PRIMARY KEY DEFAULT gen_random_uuid(), cond_unidade_id uuid, usuario_id uuid);
@@ -73,6 +74,15 @@ describe("Canais de envio do condomínio no PostgreSQL", () => {
     const c = await cadeia(4);
     expect(c.map((e) => [e.papel, e.nome])).toEqual([["condominio", "Condomínio Sol"], ["administradora", "GK"], ["empresa", "ConectCon"]]);
     expect(c.every((e) => !e.tem_email && !e.tem_whatsapp)).toBe(true);
+  });
+
+  it("a administradora gravada só no cadastro de parceiros vem antes da empresa e substitui a antiga", async () => {
+    // Condomínio Lua: cadastrado pela Zipp, sem administradora na empresa; a gestão vinculou a GK em Gestão & Terceiros.
+    expect((await cadeia(5)).map((e) => e.nome)).toEqual(["Condomínio Lua", "Zipp"]);
+    await db.exec(`INSERT INTO parceiros(id, empresa_id, administradora_id) VALUES ('${id(5)}','${id(3)}','${id(2)}')`);
+    expect((await cadeia(5)).map((e) => [e.papel, e.nome])).toEqual([["condominio", "Condomínio Lua"], ["administradora", "GK"], ["empresa", "Zipp"]]);
+    expect((await cadeia(4)).map((e) => e.nome)).toEqual(["Condomínio Sol", "GK", "ConectCon"]); // sem linha em parceiros nada muda
+    await db.exec(`DELETE FROM parceiros`);
   });
 
   it("WhatsApp desligado, sem credenciais ou do chat do site não conta como conectado", async () => {

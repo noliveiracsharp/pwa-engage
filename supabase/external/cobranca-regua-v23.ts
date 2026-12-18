@@ -791,7 +791,8 @@ Deno.serve(async (req) => {
       // v23: usa o e-mail próprio; em branco, o da administradora e depois o da empresa acima.
       const elo = emp && emp.is_tenant === false && empresaId ? (await cadeiaDoCondominio(empresaId)).find((c: Any) => c.tem_email) : null;
       const empEnvio = elo ? String(elo.id) : emp && emp.is_tenant === false && emp.empresa_pai_id ? emp.empresa_pai_id : empresaId;
-      const canalEnvio = elo?.email_canal_id ? String(elo.email_canal_id) : "sistema";
+      // Sem canal utilizável no elo escolhido, vale a configuração geral dele (null), nunca um canal "sistema" incompleto.
+      const canalEnvio: string | null = elo ? (elo.email_canal_id ? String(elo.email_canal_id) : null) : "sistema";
       const slugMarca = emp?.slug ? String(emp.slug) : (body.slug ? String(body.slug) : "");
       const destino = slugMarca ? `${redirect}?e=${encodeURIComponent(slugMarca)}` : redirect;
       const { data: link, error: lerr } = await admin.auth.admin.generateLink({ type: "recovery", email, options: { redirectTo: destino } });
@@ -828,11 +829,17 @@ Deno.serve(async (req) => {
     if (!empresaId) return json({ erro: "Faça login novamente." }, 401);
     if (acao === "email_testar") {
       const alvo = String(body.empresa_id ?? empresaId);
-      if (alvo !== String(empresaId)) {
+      {
+        // v23: mesma regra de quem configura o e-mail (canal_envio_pode_gerir); sem o script, vale a regra anterior.
         const jwt = (req.headers.get("Authorization") ?? "").replace(/^Bearer\s+/i, "");
         const uc = createClient(URL_BASE, Deno.env.get("SUPABASE_ANON_KEY")!, { global: { headers: { Authorization: `Bearer ${jwt}` } }, auth: { persistSession: false } });
-        const { data: master } = await uc.rpc("app_is_master");
-        if (master !== true) return json({ erro: "Sem permissão para esta empresa." }, 403);
+        const { data: pode, error: pe } = await uc.rpc("canal_envio_pode_gerir", { p_empresa: alvo });
+        if (pe) {
+          if (alvo !== String(empresaId)) {
+            const { data: master } = await uc.rpc("app_is_master");
+            if (master !== true) return json({ erro: "Sem permissão para esta empresa." }, 403);
+          }
+        } else if (pode !== true) return json({ erro: "Sem permissão para esta empresa." }, 403);
       }
       const para = String(body.para ?? "").trim();
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(para)) return json({ erro: "Informe um e-mail válido para o teste." }, 400);
@@ -896,7 +903,7 @@ Deno.serve(async (req) => {
         dica: `<b>${esc(nomeCond)}</b> nunca pede sua senha por e-mail, telefone ou WhatsApp. Em caso de dúvida, fale com a administração.`,
         nota: "Se você não esperava este e-mail, desconsidere esta mensagem — nada muda no seu acesso.",
         duvidas: "Dúvidas sobre o seu acesso?", motivo: "é morador ou responsável por unidade em", contexto: "sistema" });
-      try { await enviarEmail({ empresa_id: String(eloEmail.id) }, {}, email, `${nomeCond} — ${criar ? "crie a sua senha de acesso" : "redefinição de senha"}`, html, eloEmail.email_canal_id ? String(eloEmail.email_canal_id) : "sistema"); }
+      try { await enviarEmail({ empresa_id: String(eloEmail.id) }, {}, email, `${nomeCond} — ${criar ? "crie a sua senha de acesso" : "redefinição de senha"}`, html, eloEmail.email_canal_id ? String(eloEmail.email_canal_id) : null); }
       catch (e) {
         console.error("cond_link_acesso", (e as Error).message);
         return json({ erro: `O e-mail não foi enviado. Confira a configuração de e-mail de ${nomeElo(eloEmail.id)}.` }, 502);
