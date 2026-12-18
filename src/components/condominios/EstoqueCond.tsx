@@ -18,7 +18,7 @@ import {
 import type { Row } from "@/lib/row";
 import { cn } from "@/lib/utils";
 import { AcaoIcone } from "./AcaoIcone";
-import { enviarWhatsappEmpresa } from "@/lib/manutencoes";
+import { criarEnvioWhatsappCondominio } from "@/lib/cond-manutencoes-envio";
 import { destinatariosAviso } from "@/lib/cond-manutencoes";
 import { s, useCondRows } from "./cond-data";
 import { tabelaLeitura } from "@/lib/procedures-lista";
@@ -409,7 +409,9 @@ export async function avisarCompra(condominioId: string, texto: string) {
   if (cfg?.responsavel_celular) tel.add(String(cfg.responsavel_celular).replace(/\D/g, ""));
   if (!cfg || cfg.avisar_diretoria !== false) destinatariosAviso((equipe ?? []) as Row[], new Date().toLocaleDateString("sv-SE")).forEach((d) => tel.add(d.celular.replace(/\D/g, "")));
   let ok = 0;
-  for (const t of tel) if (t.length >= 10 && !(await enviarWhatsappEmpresa(condominioId, t, texto))) ok++;
+  // WhatsApp do condomínio; em branco, o da administradora e depois o da empresa acima.
+  const enviar = criarEnvioWhatsappCondominio(condominioId, condominioId);
+  for (const t of tel) if (t.length >= 10 && !(await enviar(t, texto))) ok++;
   return ok;
 }
 

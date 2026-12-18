@@ -16,7 +16,8 @@ import { TextoRico } from "@/components/ui/texto-rico";
 import { confirmar } from "@/components/layout/DialogoGlobal";
 import { imprimirElemento } from "@/lib/propostas";
 import { htmlParaTexto } from "@/lib/html-texto";
-import { enviarWhatsappEmpresa, proximoNumeroOs, prazoSla as prazoSlaOs } from "@/lib/manutencoes";
+import { proximoNumeroOs, prazoSla as prazoSlaOs } from "@/lib/manutencoes";
+import { criarEnvioWhatsappCondominio } from "@/lib/cond-manutencoes-envio";
 import { STATUS_ATEND, mensagemInteracao, numeroTicket, prazoSla, situacaoSla, statusAtend, type Horarios } from "@/lib/cond-atendimentos";
 import type { Row } from "@/lib/row";
 import { cn } from "@/lib/utils";
@@ -74,7 +75,9 @@ export async function notificarInteracao(ctx: Pick<CtxAtend, "condominioId" | "n
     const dest = ((data ?? []) as Row[]).filter((d) => s(d["celular"]));
     const texto = mensagemInteracao({ condominio: ctx.nomeCondominio, numero: atend["numero"], titulo: s(atend["titulo"]), evento, ...(trecho ? { trecho } : {}) });
     let ok = 0;
-    for (const d of dest) { const erro = await enviarWhatsappEmpresa(ctx.condominioId, s(d["celular"]), texto); if (!erro) ok++; }
+    // WhatsApp do condomínio; em branco, o da administradora e depois o da empresa acima.
+    const enviar = criarEnvioWhatsappCondominio(ctx.condominioId);
+    for (const d of dest) { const erro = await enviar(s(d["celular"]), texto); if (!erro) ok++; }
     return ok;
   } catch { return 0; }
 }

@@ -1,7 +1,7 @@
 import { beforeEach, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({ ler: vi.fn(), enviar: vi.fn() }));
 vi.mock("./procedures-lista", () => ({ tabelaLeitura: mocks.ler }));
-vi.mock("./atendimentos-envio", () => ({ dispararMensagem: mocks.enviar }));
+vi.mock("./atendimentos-envio", () => ({ dispararMensagem: mocks.enviar, sanitizarTelefone: (v: unknown) => String(v ?? "") }));
 import { criarEnvioWhatsappCondominio, instanciaAvisoCondominio } from "./cond-manutencoes-envio";
 import { motivoAvisoManutencao, processarAvisosManutencao } from "./cond-manutencoes";
 const consultas: string[] = [];
@@ -69,4 +69,17 @@ it("diagnostica autorização e SMTP sem expor respostas privadas", () => {
 it("usa a empresa dona do condomínio como último recurso", async () => {
   rows["parceiros:c"] = { empresa_id: "dona" }; rows["empresas_instancias:dona"] = [{ id: "dona" }];
   expect(await instanciaAvisoCondominio("c")).toEqual({ id: "dona" });
+});
+it("aviso sem conexão na ordem do condomínio sai pela empresa de quem envia", async () => {
+  rows["empresas_instancias:emp"] = [{ id: "empresa" }];
+  expect(await criarEnvioWhatsappCondominio("c", "emp")("5511111111111", "teste")).toBeNull();
+  expect(mocks.enviar).toHaveBeenCalledTimes(1);
+  expect(mocks.enviar.mock.calls[0]?.[0]).toMatchObject({ instancia: { id: "empresa" } });
+});
+it("com conexão própria o aviso não usa a empresa de quem envia, nem depois de uma falha no disparo", async () => {
+  rows["empresas_instancias:c"] = [{ id: "propria" }]; rows["empresas_instancias:emp"] = [{ id: "empresa" }];
+  mocks.enviar.mockRejectedValue(new Error("Failed to fetch"));
+  await expect(criarEnvioWhatsappCondominio("c", "emp")("5511111111111", "teste")).rejects.toThrow("Failed to fetch");
+  expect(mocks.enviar).toHaveBeenCalledTimes(1);
+  expect(mocks.enviar.mock.calls[0]?.[0]).toMatchObject({ instancia: { id: "propria" } });
 });

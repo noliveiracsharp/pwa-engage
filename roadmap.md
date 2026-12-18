@@ -370,3 +370,9 @@
 - [x] Limitar largura do cliente, distribuir espaço entre serviços e preservar palavras inteiras nos cabeçalhos.
 - [x] Plano como etiqueta compacta na cor cadastrada, mantendo seleção e regras de contratação.
 - [x] Conferir no navegador em 1920, 1440, 1280, 1024, 820, 768, 390 e 320 px com dados simulados, sem transbordamento da página.
+
+## Condomínios — canais de envio e link de acesso por WhatsApp
+- [x] Link de criar/trocar senha da unidade vai por WhatsApp (e-mail só sem celular ou por escolha após falha), pelo motor cobranca-regua v23.
+- [x] Meu Condomínio → Canais de envio: WhatsApp e e-mail próprios, com a situação de quem envia; em branco usa administradora e depois a empresa acima.
+- [x] Avisos, chamados e estoque do condomínio seguem a mesma ordem de WhatsApp.
+- [ ] Ativar e testar com envio real — aguarda rodar conectcon-condominios-canais-envio.sql e publicar a função cobranca-regua v23 no banco próprio.

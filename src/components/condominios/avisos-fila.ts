@@ -7,6 +7,7 @@ import { useSyncExternalStore } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { htmlParaTexto } from "@/lib/html-texto";
 import { enviarWhatsappEmpresa } from "@/lib/manutencoes";
+import { criarEnvioWhatsappCondominio } from "@/lib/cond-manutencoes-envio";
 import { TIPOS_AVISO, imagensDoHtml, preencherAviso } from "@/lib/cond-avisos";
 import type { Row } from "@/lib/row";
 import { tabelaLeitura } from "@/lib/procedures-lista";
@@ -83,6 +84,11 @@ async function processar({ avisoId, empresaId, nomeCondominio }: { avisoId: stri
     const imagensTexto = imagensDoHtml(mensagem);
     const textoPlano = htmlParaTexto(mensagem);
     const origem = origemPublica();
+    // WhatsApp do próprio condomínio; em branco, o da administradora/empresa acima e, por fim, o da empresa de quem envia.
+    type Midia = { url: string; tipo: "imagem" | "video" | "documento"; nome?: string };
+    const zap: (tel: string, texto: string, m?: Midia) => Promise<string | null> = av.condominio_id
+      ? criarEnvioWhatsappCondominio(s(av.condominio_id), empresaId)
+      : (tel, texto, m) => enviarWhatsappEmpresa(empresaId, tel, texto, m);
     let feito = 0, falhas = 0, i = 0;
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -93,8 +99,8 @@ async function processar({ avisoId, empresaId, nomeCondominio }: { avisoId: stri
         if (e.canal === "whatsapp") {
           const texto = `*${titulo}*\n\n${preencherAviso(textoPlano, vars)}\n\n👉 Ver comunicado oficial: ${origem}/aviso/${s(e.id)}`;
           const midias = [...imagensTexto.map((url, n) => ({ url, tipo: "imagem" as const, nome: `imagem-${n + 1}.jpg` })), ...(midia ? [midia] : [])];
-          if (!midias.length) motivo = await enviarWhatsappEmpresa(empresaId, s(e.destino), texto);
-          for (let k = 0; k < midias.length && !motivo; k++) motivo = await enviarWhatsappEmpresa(empresaId, s(e.destino), k === 0 ? texto : "", midias[k]);
+          if (!midias.length) motivo = await zap(s(e.destino), texto);
+          for (let k = 0; k < midias.length && !motivo; k++) motivo = await zap(s(e.destino), k === 0 ? texto : "", midias[k]);
         } else {
           const link = `<p style="margin:24px 0 0"><a href="${origem}/aviso/${s(e.id)}" target="_blank" style="display:inline-block;padding:10px 18px;border-radius:6px;background:#2563eb;color:#ffffff;text-decoration:none;font-weight:600">Ver comunicado oficial</a></p>`;
           const pixel = `<img src="${origem}/api/public/aviso-lido/${s(e.id)}" width="1" height="1" alt="" style="display:block;width:1px;height:1px;border:0" />`;

@@ -4,7 +4,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { PainelUnidade } from "./PainelUnidade";
 import { limiteVeiculosUnidade, podeAtivarVeiculo } from "@/lib/cond-unidade";
 import { LayoutDashboard } from "lucide-react";
-import { ArrowRightLeft, Car, DoorOpen, FileText, KeyRound, Loader2, Mail, PawPrint, Phone, Pencil, Plus, Search, Settings2, ShieldOff, Trash2, UserRound, Users, Wrench } from "lucide-react";
+import { ArrowRightLeft, Car, DoorOpen, FileText, KeyRound, Loader2, Mail, MessageCircle, PawPrint, Phone, Pencil, Plus, Search, Settings2, ShieldOff, Trash2, UserRound, Users, Wrench } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -22,7 +22,8 @@ import { consultarPlaca } from "@/lib/placa.functions";
 import { normalizarPlaca } from "@/lib/sorteio-vagas";
 import { PhoneInput } from "@/components/data-table/PhoneInput";
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { formatCpfCnpj } from "@/lib/input-masks";
+import { formatCpfCnpj, formatPhoneDisplay } from "@/lib/input-masks";
+import { canalDoLink, respostaLinkAcesso, type TipoCanal } from "@/lib/cond-canais";
 import { FotoCond } from "./FotoCond";
 import { PessoaDialog, type Pessoa } from "./PessoaDialog";
 import { TransferenciaDialog } from "./TransferenciaDialog";
@@ -275,23 +276,34 @@ function Pessoas({ unidadeId, condominioId, perms, editarPessoa, lado, papeis, t
     finally { setOcupado(false); }
   }
 
-  /** Cria o login (se ainda não existe) e envia o link para a pessoa definir a própria senha. */
-  async function enviarLink(p: Pessoa) {
-    if (!(await confirmar({ title: `Enviar link de acesso para ${p.nome}?`, description: `Um e-mail será enviado para ${p.email} com o link para ${p.tem_acesso ? "trocar" : "criar"} a senha.`, confirmText: "Enviar" }))) return;
+  /**
+   * Cria o login (se ainda não existe) e envia o link para a pessoa definir a própria senha.
+   * Vai por WhatsApp; por e-mail só quando não há celular cadastrado ou quando a gestão escolhe depois de uma falha.
+   */
+  async function enviarLink(p: Pessoa, opcoes: { canal?: TipoCanal; novo?: boolean } = {}) {
+    const canal = opcoes.canal ?? canalDoLink(p);
+    const liberar = !p.tem_acesso;
+    const novo = opcoes.novo ?? liberar;
+    const destino = canal === "whatsapp" ? `por WhatsApp para ${formatPhoneDisplay(p.celular ?? "") || p.celular}` : `por e-mail para ${p.email}`;
+    const semCelular = canal === "email" && !opcoes.canal ? " Esta pessoa não tem celular cadastrado, por isso o envio será por e-mail." : "";
+    if (!(await confirmar({ title: `Enviar link de acesso para ${p.nome}?`, description: `O link para ${novo ? "criar" : "trocar"} a senha será enviado ${destino}.${semCelular}`, confirmText: "Enviar" }))) return;
     setOcupado(true);
     try {
-      if (!p.tem_acesso) {
+      if (liberar) {
         const bytes = crypto.getRandomValues(new Uint8Array(18));
         const senha = btoa(String.fromCharCode(...bytes)) + "!a1";
         const { error } = await rpc("cond_liberar_acesso", { p_usuario: p.usuario_id, p_senha: senha });
         if (error) throw new Error(error.message);
       }
       const { data, error } = await supabase.functions.invoke("cobranca-regua", {
-        body: { acao: "recuperar_senha", email: p.email, redirect: `${window.location.origin}/reset-password`, empresa_id: condominioId },
+        body: { acao: "cond_link_acesso", usuario_id: p.usuario_id, condominio_id: condominioId, canal, novo, redirect: `${window.location.origin}/reset-password` },
       });
-      const erro = error ? "O serviço de e-mail não respondeu." : (data as { erro?: string } | null)?.erro;
-      if (erro) throw new Error(erro);
-      toast.success(`Link enviado para ${p.email}.`);
+      const r = await respostaLinkAcesso(error, data);
+      if (r.erro) {
+        // Sem WhatsApp conectado em nenhum nível: oferece o e-mail sem repetir a liberação do acesso.
+        if (canal === "whatsapp" && r.semWhatsapp) toast.error(r.erro, { duration: 10000, action: { label: "Enviar por e-mail", onClick: () => void enviarLink({ ...p, tem_acesso: true }, { canal: "email", novo }) } });
+        else toast.error(r.erro);
+      } else toast.success(canal === "whatsapp" ? `Link enviado por WhatsApp para ${p.nome}.` : `Link enviado para ${p.email}.`);
       await recarregar();
     } catch (e) { toast.error(e instanceof Error ? e.message : "Não foi possível enviar o link."); }
     finally { setOcupado(false); }
@@ -322,7 +334,7 @@ function Pessoas({ unidadeId, condominioId, perms, editarPessoa, lado, papeis, t
               {(perms.canUpdate || editarPessoa) && p && <AcaoIcone titulo="Editar" destaque onClick={() => setForm({ pessoa: p, vinculo: v })}><Pencil className="size-4" /></AcaoIcone>}
               <AcaoIcone titulo="Permissões" onClick={() => setPermsDe(v)}><Settings2 className="size-4" /></AcaoIcone>
               {perms.canUpdate && <AcaoIcone titulo="Transferir para outra unidade" onClick={() => setTransferir({ v, nome: p?.nome ?? "pessoa" })}><ArrowRightLeft className="size-4" /></AcaoIcone>}
-              {perms.canUpdate && p && <AcaoIcone titulo="Enviar link de senha" disabled={ocupado} onClick={() => enviarLink(p)}><Mail className="size-4" /></AcaoIcone>}
+              {perms.canUpdate && p && <AcaoIcone titulo={canalDoLink(p) === "whatsapp" ? "Enviar link de senha por WhatsApp" : "Enviar link de senha por e-mail (sem celular cadastrado)"} disabled={ocupado} onClick={() => void enviarLink(p)}>{canalDoLink(p) === "whatsapp" ? <MessageCircle className="size-4" /> : <Mail className="size-4" />}</AcaoIcone>}
               {perms.canUpdate && p && (p.tem_acesso ? (
                 <AcaoIcone titulo="Revogar acesso" destrutivo disabled={ocupado} onClick={async () => {
                   if (!(await confirmar({ title: `Revogar acesso de ${p.nome}?`, description: "O login é apagado e as sessões abertas caem. O cadastro e os vínculos continuam.", destructive: true, confirmText: "Revogar" }))) return;

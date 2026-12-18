@@ -35,15 +35,27 @@ export async function instanciaAvisoCondominio(condominioId: string): Promise<Ro
   return undefined;
 }
 
-/** Resolve once per completion; never change instance after an attempted dispatch. */
-export function criarEnvioWhatsappCondominio(condominioId: string) {
+type Midia = { url: string; tipo: "imagem" | "video" | "documento"; nome?: string };
+
+/**
+ * Resolve once per completion; never change instance after an attempted dispatch.
+ * reservaEmpresaId: company used only when the condominium chain has no connection at all
+ * (decided before any dispatch), so existing notices keep their sender.
+ */
+export function criarEnvioWhatsappCondominio(condominioId: string, reservaEmpresaId?: string) {
   let instancia: Promise<Row | undefined> | undefined;
-  return async (telefone: string, texto: string): Promise<string | null> => {
-    instancia ??= instanciaAvisoCondominio(condominioId);
+  return async (telefone: string, texto: string, midia?: Midia): Promise<string | null> => {
+    instancia ??= reservaEmpresaId ? instanciaAvisoCondominio(condominioId).catch(() => undefined) : instanciaAvisoCondominio(condominioId);
     const inst = await instancia;
-    if (!inst) return "Nenhum WhatsApp disponível no condomínio, na administradora ou na empresa pai. Confira as conexões da empresa.";
+    if (!inst) {
+      if (reservaEmpresaId) {
+        const { enviarWhatsappEmpresa } = await import("./manutencoes");
+        return enviarWhatsappEmpresa(reservaEmpresaId, telefone, texto, midia);
+      }
+      return "Nenhum WhatsApp disponível no condomínio, na administradora ou na empresa pai. Confira as conexões da empresa.";
+    }
     const { dispararMensagem } = await import("./atendimentos-envio");
-    await dispararMensagem({ instancia: inst, mensagemId: null, atendimentoId: null, telefone, texto });
+    await dispararMensagem({ instancia: inst, mensagemId: null, atendimentoId: null, telefone, texto, ...(midia ? { midiaUrl: midia.url, tipo: midia.tipo, nomeArquivo: midia.nome } : {}) });
     return null;
   };
 }
