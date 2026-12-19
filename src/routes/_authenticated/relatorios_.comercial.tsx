@@ -16,6 +16,8 @@ import { valorOferta } from "@/lib/temperatura";
 import { forecastPonderado, negocioEncerrado, negocioPerdido, percentualMeta, probabilidadeEtapa, resumoPerdas } from "@/lib/crm";
 import type { Row } from "@/lib/row";
 import { tabelaLeitura } from "@/lib/procedures-lista";
+import { AvisoMinhasOfertas, useEscopoRelatorios } from "@/components/relatorios/EscopoRelatorio";
+import { podeDefinirMetas, vendedoresDoPainel } from "@/lib/relatorios-escopo";
 
 export const Route = createFileRoute("/_authenticated/relatorios_/comercial")({
   staticData: { sitemap: false },
@@ -39,6 +41,9 @@ function PainelComercial() {
   const perms = usePagePermissions("/relatorios");
   const { empresaId } = useAudit();
   const qc = useQueryClient();
+  const escopo = useEscopoRelatorios();
+  // Metas e probabilidades valem para a equipe toda: além da permissão da tela, exigem perfil de gestão.
+  const defineMetas = podeDefinirMetas(perms.canUpdate, escopo) && !escopo.carregando;
   const [mes, setMes] = useState(new Date().toISOString().slice(0, 7));
   const { data: ofertasTodas = [] } = useTableRows("orcamentos");
   const { data: usuariosTodos = [] } = useTableRows("usuarios");
@@ -56,7 +61,7 @@ function PainelComercial() {
 
   const mesmo = (r: Row) => empresaId === undefined || !r["empresa_id"] || String(r["empresa_id"]) === String(empresaId);
   const ofertas = ofertasTodas.filter(mesmo);
-  const usuarios = usuariosTodos.filter(mesmo).sort((a, b) => String(a["nome"] ?? "").localeCompare(String(b["nome"] ?? ""), "pt-BR"));
+  const usuarios = vendedoresDoPainel(usuariosTodos.filter(mesmo), escopo).sort((a, b) => String(a["nome"] ?? "").localeCompare(String(b["nome"] ?? ""), "pt-BR"));
 
   const dados = useMemo(() => {
     const abertas = ofertas.filter((o) => !negocioEncerrado(o["situacao"]));
@@ -100,7 +105,9 @@ function PainelComercial() {
       void qc.invalidateQueries({ queryKey: ["crm-etapas-probabilidade"] });
       toast.success("Metas e probabilidades salvas.");
     },
-    onError: () => toast.error("Não foi possível salvar. Rode o script atendeai-crm-metas.sql."),
+    onError: (e) => toast.error(/perfil de gestão/i.test(e instanceof Error ? e.message : String((e as { message?: unknown })?.message ?? ""))
+      ? "Somente um perfil de gestão pode alterar metas e probabilidades."
+      : "Não foi possível salvar. Rode o script atendeai-crm-metas.sql."),
   });
 
   if (!perms.loading && !perms.canRead) return <p className="text-muted-foreground">Sem acesso.</p>;
@@ -114,11 +121,13 @@ function PainelComercial() {
         </div>
         <div className="flex items-center gap-2">
           <Input type="month" value={mes} onChange={(e) => setMes(e.target.value)} className="w-44" aria-label="Mês" />
-          {perms.canUpdate && editando && (
+          {defineMetas && editando && (
             <Button onClick={() => salvar.mutate()} disabled={salvar.isPending}><Save className="mr-2 h-4 w-4" />Salvar</Button>
           )}
         </div>
       </div>
+
+      {!escopo.carregando && !escopo.gestor && <AvisoMinhasOfertas />}
 
       <div className="grid gap-3 sm:grid-cols-3">
         {[
@@ -134,7 +143,8 @@ function PainelComercial() {
       </div>
 
       <section className="rounded-lg border bg-card p-4 space-y-3">
-        <h2 className="font-semibold">Metas por vendedor</h2>
+        <h2 className="font-semibold">{escopo.gestor ? "Metas por vendedor" : "Minha meta"}</h2>
+        {usuarios.length === 0 && <p className="text-sm text-muted-foreground">Nenhuma meta para mostrar.</p>}
         {usuarios.map((u) => {
           const id = String(u["id"]);
           const meta = Number(metas[id]?.replace(/\./g, "").replace(",", ".") ?? u["meta_mensal"] ?? 0) || 0;
@@ -143,7 +153,7 @@ function PainelComercial() {
           return (
             <div key={id} className="grid items-center gap-2 sm:grid-cols-[200px_160px_1fr_150px]">
               <span className="truncate text-sm">{String(u["nome"] ?? "—")}</span>
-              <Input inputMode="decimal" disabled={!perms.canUpdate} placeholder="Meta R$"
+              <Input inputMode="decimal" disabled={!defineMetas} placeholder="Meta R$" aria-label={`Meta mensal de ${String(u["nome"] ?? "vendedor")}`}
                 value={metas[id] ?? (u["meta_mensal"] ? String(u["meta_mensal"]).replace(".", ",") : "")}
                 onChange={(e) => setMetas((m) => ({ ...m, [id]: e.target.value }))} />
               <Progress value={Math.min(100, pct)} />
@@ -164,7 +174,7 @@ function PainelComercial() {
               <span className="text-sm text-muted-foreground">{qtd} oferta(s)</span>
               <span className="text-sm">{formatBRL(valor)}</span>
               <div className="flex items-center gap-1">
-                <Input type="number" min={0} max={100} disabled={!perms.canUpdate} className="h-8"
+                <Input type="number" min={0} max={100} disabled={!defineMetas} className="h-8"
                   value={probs[id] ?? String(prob)} onChange={(ev) => setProbs((p) => ({ ...p, [id]: ev.target.value }))} aria-label="Probabilidade" />
                 <span className="text-sm">%</span>
               </div>

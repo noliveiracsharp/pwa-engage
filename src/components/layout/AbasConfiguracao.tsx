@@ -11,6 +11,8 @@ import { ReguaOfertas } from "@/components/orcamentos/ReguaOfertas";
 import { ConfigAprovacaoOferta } from "@/components/orcamentos/AprovacaoOfertas";
 import { ConfigAprovacaoDialog } from "@/components/cotacoes/AprovacaoCompras";
 import { ModelosMensagemButton } from "@/components/layout/ModelosMensagem";
+import { AvisoMinhasOfertas, useEscopoRelatorios } from "@/components/relatorios/EscopoRelatorio";
+import { AVISO_REGRAS_COMPRAS } from "@/lib/relatorios-escopo";
 
 /** Aba de configuração: cartão com o conteúdo direto na página (ou o atalho da tela existente). Acesso pela função filha. */
 function Painel({ path, icone, titulo, texto, largura = "max-w-2xl", children }: { path: string; icone: ReactNode; titulo: string; texto: string; largura?: string; children: (editar: boolean) => ReactNode }) {
@@ -54,9 +56,12 @@ export function AbaWorkflowOfertas() {
 
 export function AbaWorkflowCompras() {
   const [open, setOpen] = useState(false);
+  // As regras de aprovação valem para a empresa inteira: além da permissão da aba, exigem perfil de gestão.
+  const { gestor, carregando } = useEscopoRelatorios();
+  const gestao = gestor && !carregando;
   return (
     <Painel path="/cotacoes/workflow" icone={<ShieldCheck className="h-4 w-4" />} titulo="Workflow de aprovação" texto="Quem aprova as compras e em quais condições.">
-      {(editar) => (<><Button disabled={!editar} onClick={() => setOpen(true)}>Configurar aprovação</Button><ConfigAprovacaoDialog open={open} onOpenChange={setOpen} /></>)}
+      {(editar) => (<div className="space-y-3">{editar && !carregando && !gestor && <AvisoMinhasOfertas texto={AVISO_REGRAS_COMPRAS} />}<Button disabled={!editar || !gestao} onClick={() => setOpen(true)}>Configurar aprovação</Button><ConfigAprovacaoDialog open={open && gestao} onOpenChange={setOpen} /></div>)}
     </Painel>
   );
 }

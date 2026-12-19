@@ -27,6 +27,7 @@ import { DreRelatorioDocumento, imprimirDre } from "@/components/relatorios/DreR
 import { FluxoCaixaSecao } from "@/components/relatorios/FluxoCaixaMensal";
 import { fluxoCaixaMensal } from "@/lib/fluxo-caixa";
 import { CartaoIndicador, FaixaIndicadores, corIndicador } from "@/components/layout/FaixaIndicadores";
+import { AvisoMinhasOfertas, useEscopoRelatorios } from "@/components/relatorios/EscopoRelatorio";
 
 const ESCOPOS = [
   { value: "ganhas", label: "Vendas ganhas / contratos fechados" },
@@ -74,6 +75,8 @@ function DreOfertasPage() {
   const [apresentar, setApresentar] = useState(false);
   const areaRef = useRef<HTMLDivElement>(null);
   const emp = useEmpresaAtiva();
+  const escopoUsuario = useEscopoRelatorios();
+  const soMinhas = !escopoUsuario.carregando && !escopoUsuario.gestor;
 
   const nome = (lista: Row[], id: unknown) => {
     const r = lista.find((x) => String(x["id"]) === String(id ?? ""));
@@ -224,8 +227,9 @@ function DreOfertasPage() {
         <FilterSelect label="Situação" value={f.situacao} onChange={(v) => setF({ ...f, situacao: v })}
           options={[{ value: "todos", label: "Todas" }, ...etapas.map((e) => ({ value: e.descricao, label: e.descricao }))]} />
         <FilterSelect label="Vendedor" value={f.vendedor} onChange={(v) => setF({ ...f, vendedor: v })}
-          options={[{ value: "todos", label: "Todos" }, ...vendedores.map((id) => ({ value: id, label: nome(usuarios, id) }))]} />
+          options={[{ value: "todos", label: soMinhas ? "Minhas Ofertas" : "Todos" }, ...(soMinhas ? [] : vendedores.map((id) => ({ value: id, label: nome(usuarios, id) })))]} />
       </FilterBar>
+      {soMinhas && <AvisoMinhasOfertas />}
 
       <FaixaIndicadores rotulo="Indicadores das ofertas" className="sm:grid-cols-2 lg:grid-cols-5">
         <Kpi i={2} titulo="Receita líquida" valor={formatBRL(tot.liquido)} sub={`Ticket médio ${formatBRL(tot.ticketMedio)}`} />

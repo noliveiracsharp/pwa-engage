@@ -183,7 +183,7 @@ export function DataTable({
 
       {bulkBar}
 
-      <div className="overflow-x-auto rounded-lg border border-border bg-card">
+      <div {...(canDrag ? { "data-arrastar-toque": "" } : {})} className="overflow-x-auto rounded-lg border border-border bg-card">
         <Table>
           <TableHeader>
             <TableRow>

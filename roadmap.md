@@ -1,3 +1,11 @@
+## Perfil gestor em Relatórios e em Cotações & Compras
+- [x] Painel Comercial e DRE de Ofertas: quem não é gestor vê só as próprias Ofertas e a própria meta, com aviso; metas e probabilidades do funil só a gestão altera (tela e banco).
+- [x] Board, Cockpit de KPIs, Cobertura da recorrência e DRE Gerencial abrem só para perfis de gestão, sem consultar o financeiro para os demais.
+- [x] Cotações: todos seguem vendo todas (decisão do usuário); regras de aprovação só a gestão altera (tela e banco).
+- [x] 12 testes aprovados (script reaplicado em banco de teste); telas conferidas como analista simulado e como gestor em 1280/390/320 px, claro e escuro.
+- [ ] Rodar conectcon-perfil-gestor-relatorios-compras.sql, publicar e conferir com um analista real — depende do usuário no banco próprio.
+- [ ] Os dados financeiros desses relatórios continuam liberados pelas permissões do Financeiro (a trava é da tela) — aguarda o usuário dizer se quer travar também no banco.
+
 ## Perfil gestor em Projetos e Tarefas
 - [x] Banco: quem não é gestor vê a tarefa em que é responsável, que abriu ou em que tem atividade, e o projeto dela; Gestor do projeto e quem criou veem o projeto inteiro; atividades, checklists, anexos, dependências e comentários seguem a tarefa.
 - [x] Tela: aviso de visão parcial, andamento "das suas tarefas", confirmação ao sair de tarefa/atividade, excluir e imprimir projeto só para gestão ou dono; link do cliente abre o projeto inteiro para qualquer pessoa.
@@ -22,7 +30,7 @@
 - [ ] Portal do morador: conferir no celular entrando como morador — aguarda a senha do usuário teste@teste.com (as telas compartilhadas com a gestão já foram ajustadas).
 - [x] Arrastar com o dedo (tocar e segurar) no Kanban, no quadro do Planner e nos quadros de Projetos e Tarefas, com rolagem automática na borda; mouse inalterado. Conferido em 390/320 px com toque simulado e gravação bloqueada, e no computador com o mouse.
 - [ ] Conferir o arrastar com o dedo em um iPhone e um Android reais após publicar — depende do aparelho do usuário.
-- [ ] Arrastar com o dedo nas demais telas (pastas de Projetos, ordenação de tabelas, montagem de Fluxos) — aguarda o usuário dizer se quer.
+- [x] Arrastar com o dedo também nas pastas de Projetos, na ordenação de linhas das tabelas (Funções) e nos blocos dos Fluxos (tablet). Tabela e Fluxos conferidos com toque simulado; pastas de Projetos não conferidas no navegador (usuário de teste sem pastas).
 
 ## Manutenções — técnico, registro e prestadora no condomínio
 - [x] Técnico que executa apontado em campo próprio e quem registrou guardado pelo banco, em ordens e preventivas (prestadora e condomínio), listas, calendário, relatório e link público.

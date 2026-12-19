@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { SomenteGestao } from "@/components/relatorios/EscopoRelatorio";
 import { createFileRoute } from "@tanstack/react-router";
 import { Loader2, Printer, RefreshCw } from "lucide-react";
 import { useFinanceiroRpc } from "@/lib/financeiro-rpc";
@@ -29,7 +30,7 @@ export const Route = createFileRoute("/_authenticated/relatorios_/board")({
       { name: "twitter:card", content: "summary" },
     ],
   }),
-  component: BoardPage,
+  component: BoardPageRota,
 });
 
 const pct = (v: number) => `${v.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%`;
@@ -40,6 +41,11 @@ function inicioPadrao() {
   const d = new Date();
   d.setMonth(d.getMonth() - 11, 1);
   return d.toISOString().slice(0, 10);
+}
+
+/** Números da empresa inteira: só perfis de gestão abrem (e consultam) este relatório. */
+function BoardPageRota() {
+  return <SomenteGestao titulo="Painel do Board"><BoardPage /></SomenteGestao>;
 }
 
 function BoardPage() {

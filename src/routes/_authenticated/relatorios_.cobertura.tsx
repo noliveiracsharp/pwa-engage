@@ -1,4 +1,5 @@
 import { Fragment, useMemo, useState } from "react";
+import { SomenteGestao } from "@/components/relatorios/EscopoRelatorio";
 import { createFileRoute } from "@tanstack/react-router";
 import { ChevronDown, ChevronRight, Loader2, Printer, RefreshCw } from "lucide-react";
 import { useFinanceiroRpc } from "@/lib/financeiro-rpc";
@@ -27,13 +28,18 @@ export const Route = createFileRoute("/_authenticated/relatorios_/cobertura")({
       { name: "twitter:card", content: "summary" },
     ],
   }),
-  component: CoberturaPage,
+  component: CoberturaPageRota,
 });
 
 const mesLabel = (m: string) => new Date(`${m}-15T12:00:00`).toLocaleDateString("pt-BR", { month: "short", year: "2-digit" });
 const pct = (v: number | null) => (v == null ? "—" : `${v.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%`);
 const COR = { verde: "text-success", amarelo: "text-warning", vermelho: "text-destructive", neutro: "text-muted-foreground" } as const;
 const BORDA = { verde: "border-l-success", amarelo: "border-l-warning", vermelho: "border-l-destructive", neutro: "border-l-border" } as const;
+
+/** Números da empresa inteira: só perfis de gestão abrem (e consultam) este relatório. */
+function CoberturaPageRota() {
+  return <SomenteGestao titulo="Cobertura da recorrência"><CoberturaPage /></SomenteGestao>;
+}
 
 function CoberturaPage() {
   const emp = useEmpresaAtiva();

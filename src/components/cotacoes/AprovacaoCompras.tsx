@@ -19,6 +19,7 @@ import {
   type ConfigAprovacao, type RegraQuorum, type SituacaoAprovacao, type VotoAprovacao,
 } from "@/lib/aprovacao-compras";
 import { tabelaLeitura } from "@/lib/procedures-lista";
+import { AVISO_REGRAS_COMPRAS } from "@/lib/relatorios-escopo";
 
 const SQL_MSG = "Rode o script atendeai-workflow-compras.sql no banco.";
 const faltaTabela = (m: string) => /compras_workflow|cotacao_aprovacoes|does not exist|schema cache/i.test(m);
@@ -91,7 +92,7 @@ export function ConfigAprovacaoDialog({ open, onOpenChange }: { open: boolean; o
       limite_mensal: v.limiteMensal ?? 0, faixas: (v.faixas ?? []).filter((f) => f.aprovacoes > 0),
     } as never, { onConflict: "empresa_id" });
     setSalvando(false);
-    if (error) return void toast.error(faltaTabela(error.message) ? SQL_MSG : error.message);
+    if (error) return void toast.error(/row-level security/i.test(error.message) ? AVISO_REGRAS_COMPRAS : faltaTabela(error.message) ? SQL_MSG : error.message);
     await qc.invalidateQueries({ queryKey: ["compras-workflow"] });
     toast.success("Workflow de aprovação salvo.");
     setCfg(null);

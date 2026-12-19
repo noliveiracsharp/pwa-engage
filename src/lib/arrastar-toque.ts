@@ -65,7 +65,7 @@ function quemRola(de: Element | null, eixo: "x" | "y", sentido: number): Element
 type Sessao = {
   origem: HTMLElement; area: Element; toque: number; x0: number; y0: number; x: number; y: number;
   espera: number | null; ativo: boolean; carga: Carga; fantasma: HTMLElement | null;
-  zona: Element | null; aceita: boolean; quadro: number | null;
+  zona: Element | null; aceita: boolean; quadro: number | null; sob: Element | null;
 };
 
 /** Liga o arrastar por toque no documento; devolve a função que desliga. */
@@ -86,6 +86,9 @@ export function instalarArrastarPorToque(anunciar: (texto: string) => void = () 
   const sobre = () => {
     if (!s) return null;
     const el = document.elementFromPoint(s.x, s.y);
+    // Telas que destacam o destino (pastas, linhas) desfazem o destaque ao receber a saída.
+    if (s.sob && s.sob !== el && s.sob.isConnected) disparar("dragleave", s.sob, s.x, s.y, s.carga);
+    s.sob = el;
     s.aceita = el ? disparar("dragover", el, s.x, s.y, s.carga) : false;
     marcarZona(s.aceita ? (el?.closest(ZONA) ?? null) : null);
     return el;
@@ -192,7 +195,7 @@ export function instalarArrastarPorToque(anunciar: (texto: string) => void = () 
     s = {
       origem, area, toque: t.identifier, x0: t.clientX, y0: t.clientY, x: t.clientX, y: t.clientY,
       espera: window.setTimeout(comecar, ESPERA_TOQUE_MS), ativo: false, carga: novaCarga(),
-      fantasma: null, zona: null, aceita: false, quadro: null,
+      fantasma: null, zona: null, aceita: false, quadro: null, sob: null,
     };
     // Sem passive: é o que permite segurar a rolagem da tela enquanto o item é arrastado.
     document.addEventListener("touchmove", aoMover, { passive: false });

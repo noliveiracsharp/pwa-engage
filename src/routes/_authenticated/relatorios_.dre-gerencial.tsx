@@ -1,4 +1,5 @@
 import { Fragment, useMemo, useState } from "react";
+import { SomenteGestao } from "@/components/relatorios/EscopoRelatorio";
 import { createFileRoute } from "@tanstack/react-router";
 import { Loader2, Printer, RefreshCw } from "lucide-react";
 import { useFinanceiroRpc } from "@/lib/financeiro-rpc";
@@ -29,7 +30,7 @@ export const Route = createFileRoute("/_authenticated/relatorios_/dre-gerencial"
       { name: "twitter:card", content: "summary" },
     ],
   }),
-  component: DreGerencialPage,
+  component: DreGerencialPageRota,
 });
 
 const ano = new Date().getFullYear();
@@ -42,6 +43,11 @@ const GRUPOS: { nat: Natureza; titulo: string }[] = [
   { nat: "despesa", titulo: "(-) Despesas operacionais" },
   { nat: "financeiro", titulo: "(+/-) Resultado financeiro" },
 ];
+
+/** Números da empresa inteira: só perfis de gestão abrem (e consultam) este relatório. */
+function DreGerencialPageRota() {
+  return <SomenteGestao titulo="DRE Gerencial"><DreGerencialPage /></SomenteGestao>;
+}
 
 function DreGerencialPage() {
   const perms = usePagePermissions("/relatorios");

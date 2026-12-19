@@ -586,7 +586,7 @@ function FluxosPage() {
           Não foi possível carregar os fluxos. Execute o script <b>atendeai-fluxos-atendimento.sql</b> no banco e recarregue.
         </div>
       ) : (
-        <div className="flex min-h-0 flex-1 gap-3">
+        <div data-arrastar-toque className="flex min-h-0 flex-1 gap-3">
           {!painelAberto ? (
             <aside className="hidden shrink-0 md:block">
               <Button variant="outline" size="icon" title="Abrir painel de blocos" aria-label="Abrir painel de blocos" onClick={() => setPainelAberto(true)}>

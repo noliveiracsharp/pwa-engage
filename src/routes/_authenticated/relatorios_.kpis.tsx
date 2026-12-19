@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react";
 import { FaixaIndicadores } from "@/components/layout/FaixaIndicadores";
+import { SomenteGestao } from "@/components/relatorios/EscopoRelatorio";
 import { createFileRoute } from "@tanstack/react-router";
 import { Info, Loader2, Printer, RefreshCw } from "lucide-react";
 import { useFinanceiroRpc } from "@/lib/financeiro-rpc";
@@ -47,7 +48,7 @@ export const Route = createFileRoute("/_authenticated/relatorios_/kpis")({
       { name: "twitter:card", content: "summary" },
     ],
   }),
-  component: KpisPage,
+  component: KpisPageRota,
 });
 
 const pct = (v: number) => `${v.toLocaleString("pt-BR", { maximumFractionDigits: 1 })}%`;
@@ -58,6 +59,11 @@ type K = { t: string; v: string; s?: string | undefined; c?: Cor | undefined };
 
 const PERIODOS = [{ m: 1, l: "Mês atual" }, { m: 3, l: "3 meses" }, { m: 6, l: "6 meses" }, { m: 12, l: "12 meses" }];
 function inicio(meses: number) { const d = new Date(); d.setMonth(d.getMonth() - (meses - 1), 1); return d.toISOString().slice(0, 10); }
+
+/** Números da empresa inteira: só perfis de gestão abrem (e consultam) este relatório. */
+function KpisPageRota() {
+  return <SomenteGestao titulo="Cockpit de KPIs"><KpisPage /></SomenteGestao>;
+}
 
 function KpisPage() {
   const emp = useEmpresaAtiva();

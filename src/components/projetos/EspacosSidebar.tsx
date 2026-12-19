@@ -178,7 +178,7 @@ export function EspacosSidebar({ espacos, ativo, onSelect, perms, onMoverProjeto
       </aside>
     );
   return (
-    <aside className="w-full shrink-0 rounded-lg border border-border bg-card p-2 md:w-64">
+    <aside data-arrastar-toque className="w-full shrink-0 rounded-lg border border-border bg-card p-2 md:w-64">
       <div className="mb-2 flex items-center justify-between gap-1 px-1">
         <span className="flex items-center gap-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
           <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => setRecolhido(true)} aria-label="Recolher espaços" title="Recolher espaços"><PanelLeftClose className="h-4 w-4" /></Button>
