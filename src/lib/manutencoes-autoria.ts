@@ -16,6 +16,11 @@ export function tecnicoDaOrdem(os: Row | null | undefined, nomeUsuario?: (id: st
   return (id && t(nomeUsuario?.(id))) || t(os["tecnico_nome"]);
 }
 
+/** Ordem nova sempre grava o técnico exibido, inclusive o herdado do rascunho do plano; edição preserva o inalterado. */
+export function deveGravarTecnico(novo: boolean, tecnico: string | null, registro: Row): boolean {
+  return novo || (tecnico ?? "") !== tecnicoDaOrdem(registro);
+}
+
 /** Texto de quem montou o registro. Ordens antigas (sem autoria) devolvem vazio em vez de um palpite. */
 export function registroDaOrdem(os: Row | null | undefined, formatar: (iso: string) => string = (x) => x): string {
   if (!os) return "";

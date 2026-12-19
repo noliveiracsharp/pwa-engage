@@ -20,7 +20,7 @@ import {
   prazoSla, preventivasAGerar, proximoNumeroOs, resumoChecklist, somarMeses, type ItemChecklist,
 } from "@/lib/manutencoes";
 import { SITUACAO_PLANO, STATUS_PATRIMONIO, canaisAviso, processarAvisosManutencao, mensagemResponsaveis, observacoesComAtraso, osAtrasada, situacaoPlano } from "@/lib/cond-manutencoes";
-import { SCRIPT_AUTORIA, ehDaPrestadora, executorDaOrdem, juntarOrdens, registroDaOrdem, semColuna, sugestoesTecnico, tecnicoDaOrdem } from "@/lib/manutencoes-autoria";
+import { SCRIPT_AUTORIA, deveGravarTecnico, ehDaPrestadora, executorDaOrdem, juntarOrdens, registroDaOrdem, semColuna, sugestoesTecnico, tecnicoDaOrdem } from "@/lib/manutencoes-autoria";
 import type { Row } from "@/lib/row";
 import { cn } from "@/lib/utils";
 import { buscarDiretoria, useDiretoria } from "./diretoria-data";
@@ -453,8 +453,9 @@ function OsSheet({ condominioId, nomeCondominio, perms, ativos, espacos, modelos
       data_prevista: new Date(`${v.data}T09:00:00-03:00`).toISOString(), ...extra,
     };
     const tecnico = v.tecnico.trim() || null;
-    // Técnico não alterado nesta tela não é regravado: preserva o que o banco herdou do plano.
-    const mudouTecnico = (tecnico ?? "") !== tecnicoDaOrdem(registro);
+    // Na criação, o técnico pode já vir preenchido do plano e ainda precisa ser enviado.
+    // Na edição, técnico não alterado não é regravado: preserva o que o banco herdou do plano.
+    const mudouTecnico = deveGravarTecnico(novo, tecnico, registro);
     const colunas = "id,numero,status,token,tipo,equipamento,descricao,concluido_em";
     // O técnico é gravado à parte de quem registrou (o banco guarda o autor). Sem o script, salva o restante.
     const comTecnico = async (fazer: (p: Row) => PromiseLike<{ data: unknown; error: { message?: string; code?: string } | null }>) => {

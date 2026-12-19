@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ehDaPrestadora, executorDaOrdem, juntarOrdens, registroDaOrdem, semColuna, sugestoesTecnico, tecnicoDaOrdem } from "./manutencoes-autoria";
+import { deveGravarTecnico, ehDaPrestadora, executorDaOrdem, juntarOrdens, registroDaOrdem, semColuna, sugestoesTecnico, tecnicoDaOrdem } from "./manutencoes-autoria";
 
 const nome = (id: string) => (id === "u1" ? "Leonardo Andrade" : undefined);
 
@@ -22,6 +22,22 @@ describe("técnico apontado é separado de quem registrou", () => {
   });
   it("chamado aberto pelo QR Code mostra o solicitante", () => {
     expect(registroDaOrdem({ solicitante: "Zelador" })).toBe("Aberta por Zelador");
+  });
+});
+
+describe("gravação do técnico na ordem", () => {
+  it("grava o técnico que já veio preenchido do plano na OS corretiva nova", () => {
+    const rascunhoDoPlano = { tipo: "corretiva", tecnico_nome: "Leonardo Andrade" };
+    expect(deveGravarTecnico(true, "Leonardo Andrade", rascunhoDoPlano)).toBe(true);
+  });
+  it("não regrava o técnico inalterado de uma ordem existente", () => {
+    const ordemGravada = { id: "os-1", tecnico_nome: "Leonardo Andrade" };
+    expect(deveGravarTecnico(false, "Leonardo Andrade", ordemGravada)).toBe(false);
+  });
+  it("grava quando o técnico de uma ordem existente é trocado ou removido", () => {
+    const ordemGravada = { id: "os-1", tecnico_nome: "Leonardo Andrade" };
+    expect(deveGravarTecnico(false, "Ana Souza", ordemGravada)).toBe(true);
+    expect(deveGravarTecnico(false, null, ordemGravada)).toBe(true);
   });
 });
 
