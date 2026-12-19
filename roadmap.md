@@ -371,7 +371,8 @@
 - [x] Reembolsos: quem não é gestor vê, lança e edita só os próprios; aprovar e reprovar só o gestor; cartões corporativos só os dele.
 - [x] 20 testes passaram (banco de teste) e telas conferidas como analista e gestor em 1280/390/320 px com banco simulado.
 - [ ] Rodar conectcon-perfil-gestor.sql e depois conectcon-perfil-gestor-comissoes-reembolsos.sql no banco próprio — depende do usuário.
-- [ ] Próximos módulos do mapeamento (relatórios comerciais/DRE, Atendimentos, Projetos/Tarefas, Cotações, SDR) — aguarda o usuário priorizar.
+- [x] Perfil gestor em relatórios (tela e banco), Atendimentos, Projetos/Tarefas, Cotações e SDR (aguarda conectcon-perfil-gestor-financeiro-sdr.sql).
+- [ ] Planner: decidir se tarefas pessoais e agendas dos colegas seguem a chave de gestor.
 
 ## Painel da Carteira (Clientes e Fornecedores)
 - [x] Banco: serviços que viram coluna (só Master), carteira por empresa/revendedor e demandas de Oferta; 9 testes.

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { toast } from "sonner";
-import { Loader2, Mail, MessageCircle, Play, Plus, Save, Sparkles, Trash2 } from "lucide-react";
+import { Info, Loader2, Mail, MessageCircle, Play, Plus, Save, Sparkles, Trash2 } from "lucide-react";
 import { Switch } from "@/components/ui/switch";
 import { gerarCadenciaIA } from "@/lib/marketing-consultor.functions";
 import { Button } from "@/components/ui/button";
@@ -14,13 +14,15 @@ import { useTableRows } from "@/lib/crud";
 import type { Row } from "@/lib/row";
 import { dispararMensagem } from "@/lib/atendimentos-envio";
 import { confirmar, perguntar } from "@/components/layout/DialogoGlobal";
+import { AVISO_SEQUENCIA_GESTAO } from "@/lib/sdr-escopo";
 import { PASSOS_PADRAO, horarioComercial, passoDevido, preencherTexto, proximaData, temCanal, type Passo } from "@/lib/sdr-cadencia";
 
 const hojeSP = () => new Date(Date.now() - 3 * 3600000).toISOString().slice(0, 10);
 
-type Props = { fila: Row[]; empresaId: string | null | undefined; podeEditar: boolean; recarregar: () => void };
+/** podeEditar: dispara os envios dos próprios leads; podeConfigurar: altera a sequência (só a gestão). */
+type Props = { fila: Row[]; empresaId: string | null | undefined; podeEditar: boolean; podeConfigurar: boolean; recarregar: () => void };
 
-export function AbordagemSdr({ fila, empresaId, podeEditar, recarregar }: Props) {
+export function AbordagemSdr({ fila, empresaId, podeEditar, podeConfigurar, recarregar }: Props) {
   const { data: configs = [] } = useTableRows("sdr_cadencia_config");
   const { data: instancias = [] } = useTableRows("empresas_instancias");
   const { data: empresas = [] } = useTableRows("empresas");
@@ -54,7 +56,7 @@ export function AbordagemSdr({ fila, empresaId, podeEditar, recarregar }: Props)
     setSalvando(true);
     const { error } = await supabase.from("sdr_cadencia_config" as never).upsert({ empresa_id: empresaId, passos, limite_diario: limite, instancia_id: instId || null, auto_ativo: auto, updated_at: new Date().toISOString() } as never, { onConflict: "empresa_id" } as never);
     setSalvando(false);
-    if (error) { toast.error("Não foi possível salvar. Confirme se o script da abordagem foi executado."); return; }
+    if (error) { toast.error(/row-level security|42501/i.test(`${error.message} ${error.code ?? ""}`) ? "Somente um perfil de gestão pode alterar a sequência de abordagem." : "Não foi possível salvar. Confirme se o script da abordagem foi executado."); return; }
     toast.success("Sequência salva."); recarregar();
   }
 
@@ -121,10 +123,16 @@ export function AbordagemSdr({ fila, empresaId, podeEditar, recarregar }: Props)
         )}
       </div>
 
+      {podeEditar && !podeConfigurar && (
+        <p role="note" className="flex items-start gap-2 rounded-md border border-border bg-muted/40 px-3 py-2 text-sm text-muted-foreground">
+          <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+          <span className="min-w-0">{AVISO_SEQUENCIA_GESTAO}</span>
+        </p>
+      )}
       <div className="grid gap-3 rounded-lg border bg-card p-4 md:grid-cols-2">
         <div className="space-y-1.5">
           <Label>WhatsApp que envia</Label>
-          <Select value={instId || String(insts[0]?.["id"] ?? "")} onValueChange={setInstId} disabled={!podeEditar}>
+          <Select value={instId || String(insts[0]?.["id"] ?? "")} onValueChange={setInstId} disabled={!podeConfigurar}>
             <SelectTrigger><SelectValue placeholder="Selecione" /></SelectTrigger>
             <SelectContent>{insts.map((i) => <SelectItem key={String(i["id"])} value={String(i["id"])}>{String(i["nome"] ?? i["telefone"] ?? "WhatsApp")}</SelectItem>)}</SelectContent>
           </Select>
@@ -135,11 +143,11 @@ export function AbordagemSdr({ fila, empresaId, podeEditar, recarregar }: Props)
             <div className="font-medium">Envio automático diário</div>
             <p className="text-xs text-muted-foreground">De segunda a sexta, às 9h, o sistema envia sozinho os passos do dia.{ultimo?.em ? ` Último: ${new Date(ultimo.em).toLocaleString("pt-BR")} — ${ultimo.ok ?? 0} enviado(s), ${ultimo.falhas ?? 0} falha(s).` : ""}</p>
           </div>
-          <Switch checked={auto} onCheckedChange={setAuto} disabled={!podeEditar} aria-label="Envio automático diário" />
+          <Switch checked={auto} onCheckedChange={setAuto} disabled={!podeConfigurar} aria-label="Envio automático diário" />
         </div>
         <div className="space-y-1.5">
           <Label>Limite de envios por dia</Label>
-          <Input type="number" min={1} max={200} value={limite} onChange={(e) => setLimite(Number(e.target.value) || 1)} disabled={!podeEditar} />
+          <Input type="number" min={1} max={200} value={limite} onChange={(e) => setLimite(Number(e.target.value) || 1)} disabled={!podeConfigurar} />
         </div>
       </div>
 
@@ -148,23 +156,23 @@ export function AbordagemSdr({ fila, empresaId, podeEditar, recarregar }: Props)
           <div key={i} className="space-y-2 rounded-lg border bg-card p-4">
             <div className="flex flex-wrap items-end gap-3">
               <div className="font-medium">{p.canal === "email" ? <Mail className="mr-1 inline size-4" /> : <MessageCircle className="mr-1 inline size-4" />}Passo {i + 1}</div>
-              <div className="w-28 space-y-1"><Label className="text-xs">Dia</Label><Input type="number" min={0} value={p.dia} onChange={(e) => mudar(i, { dia: Number(e.target.value) || 0 })} disabled={!podeEditar} /></div>
+              <div className="w-28 space-y-1"><Label className="text-xs">Dia</Label><Input type="number" min={0} value={p.dia} onChange={(e) => mudar(i, { dia: Number(e.target.value) || 0 })} disabled={!podeConfigurar} /></div>
               <div className="w-40 space-y-1"><Label className="text-xs">Canal</Label>
-                <Select value={p.canal} onValueChange={(v) => mudar(i, { canal: v as Passo["canal"] })} disabled={!podeEditar}>
+                <Select value={p.canal} onValueChange={(v) => mudar(i, { canal: v as Passo["canal"] })} disabled={!podeConfigurar}>
                   <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent><SelectItem value="email">E-mail</SelectItem><SelectItem value="whatsapp">WhatsApp</SelectItem></SelectContent>
                 </Select>
               </div>
-              {podeEditar && passos.length > 1 && <Button variant="ghost" size="icon" className="ml-auto" onClick={() => setPassos((ps) => ps.filter((_, j) => j !== i))} aria-label="Remover passo"><Trash2 className="size-4" /></Button>}
+              {podeConfigurar && passos.length > 1 && <Button variant="ghost" size="icon" className="ml-auto" onClick={() => setPassos((ps) => ps.filter((_, j) => j !== i))} aria-label="Remover passo"><Trash2 className="size-4" /></Button>}
             </div>
-            {p.canal === "email" && <Input placeholder="Assunto" value={p.assunto ?? ""} onChange={(e) => mudar(i, { assunto: e.target.value })} disabled={!podeEditar} />}
-            <Textarea rows={4} value={p.texto} onChange={(e) => mudar(i, { texto: e.target.value })} disabled={!podeEditar} />
+            {p.canal === "email" && <Input placeholder="Assunto" value={p.assunto ?? ""} onChange={(e) => mudar(i, { assunto: e.target.value })} disabled={!podeConfigurar} />}
+            <Textarea rows={4} value={p.texto} onChange={(e) => mudar(i, { texto: e.target.value })} disabled={!podeConfigurar} />
           </div>
         ))}
         <p className="text-xs text-muted-foreground">Variáveis: {"{{empresa}}"}, {"{{segmento}}"}, {"{{cidade}}"}, {"{{minha_empresa}}"}. Leads sem o canal do passo pulam para o próximo.</p>
       </div>
 
-      {podeEditar && (
+      {podeConfigurar && (
         <div className="sticky bottom-0 flex justify-end gap-2 border-t bg-background py-3">
           <Button variant="outline" onClick={gerarIA} disabled={gerando}>{gerando ? <Loader2 className="size-4 animate-spin" /> : <Sparkles className="size-4" />} Gerar mensagens com IA</Button>
           <Button variant="outline" onClick={() => setPassos((ps) => [...ps, { dia: (ps.at(-1)?.dia ?? 0) + 2, canal: "whatsapp", texto: "" }])}><Plus className="size-4" /> Adicionar passo</Button>

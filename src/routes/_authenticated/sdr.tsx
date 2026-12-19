@@ -2,7 +2,7 @@ import { useMemo, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { Globe, Loader2, Mail, MapPin, Phone, Radar, Send, Users } from "lucide-react";
+import { Globe, Info, Loader2, Mail, MapPin, Phone, Radar, Send, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -22,6 +22,8 @@ import { Switch } from "@/components/ui/switch";
 import { AbordagemSdr } from "@/components/sdr/AbordagemSdr";
 import { ConsultorMarketing } from "@/components/sdr/ConsultorMarketing";
 import { metricasSdr } from "@/lib/sdr-metricas";
+import { useMeuEscopo } from "@/lib/escopo-usuario";
+import { AVISO_MEUS_LEADS, SEM_RESPONSAVEL, TODOS_RESPONSAVEIS, filtrarPorResponsavel, opcoesResponsavel, responsavelDoLead, resumoEnvioFila } from "@/lib/sdr-escopo";
 import { buscarLeads, enriquecerCnpj, type LeadEncontrado } from "@/lib/sdr-radar.functions";
 
 export const Route = createFileRoute("/_authenticated/sdr")({
@@ -60,6 +62,12 @@ function SdrPage() {
   const { empresaId } = useAudit();
   const qc = useQueryClient();
   const { data: fila = [] } = useTableRows("sdr_leads", perms.canRead);
+  // Perfil de gestão vê todos os leads e escolhe o responsável; os demais veem só os seus (trava no banco).
+  const escopo = useMeuEscopo();
+  const gestor = escopo.gestor;
+  const { data: usuarios = [] } = useTableRows("usuarios", perms.canRead && gestor);
+  const responsaveis = useMemo(() => opcoesResponsavel(usuarios, empresaId == null ? null : String(empresaId)), [usuarios, empresaId]);
+  const [filtroResp, setFiltroResp] = useState(TODOS_RESPONSAVEIS);
 
   const [segmento, setSegmento] = useState("");
   const [cidade, setCidade] = useState("");
@@ -89,22 +97,34 @@ function SdrPage() {
     const itens = achados.filter((l) => sel.has(l.ref) && !refsNaFila.has(l.ref));
     if (!itens.length) { toast.info("Os selecionados já estão na fila."); return; }
     setSalvando(true);
-    const { error } = await supabase.from("sdr_leads" as never).insert(itens.map((l) => ({
-      empresa_id: empresaId, nome: l.nome, segmento: l.segmento, telefone: l.telefone || null,
+    const linhas = itens.map((l) => ({
+      nome: l.nome, segmento: l.segmento, telefone: l.telefone || null,
       whatsapp: soDigitos(l.telefone).length >= 10 ? soDigitos(l.telefone) : null,
       email: l.email || null, site: l.site || null, endereco: l.endereco || null, cidade: l.cidade || null, uf: l.uf || null,
-      origem: "radar", origem_ref: l.ref, status: "novo",
-    })) as never);
+      origem_ref: l.ref,
+    }));
+    // A procedure não duplica o que já está na fila de outro responsável (que esta pessoa pode não enxergar).
+    const viaRpc = await supabase.rpc("sdr_leads_adicionar" as never, { p_empresa_id: empresaId, p_leads: linhas } as never);
+    let adicionados = itens.length, jaNaFila = 0;
+    if (viaRpc.error && /function|schema cache/i.test(viaRpc.error.message)) {
+      // Banco ainda sem o script do perfil gestor no SDR: grava como antes.
+      const { error } = await supabase.from("sdr_leads" as never).insert(linhas.map((l) => ({ ...l, empresa_id: empresaId, origem: "radar", status: "novo" })) as never);
+      if (error) { setSalvando(false); toast.error("Não foi possível salvar. Confirme se o script do Radar de Leads já foi executado."); return; }
+    } else if (viaRpc.error) {
+      setSalvando(false); toast.error("Não foi possível salvar as empresas na fila."); return;
+    } else {
+      const r = (viaRpc.data ?? {}) as { adicionados?: number; ja_na_fila?: number };
+      adicionados = Number(r.adicionados ?? 0); jaNaFila = Number(r.ja_na_fila ?? 0);
+    }
     setSalvando(false);
-    if (error) { toast.error("Não foi possível salvar. Confirme se o script do Radar de Leads já foi executado."); return; }
-    toast.success(`${itens.length} empresa(s) enviada(s) para a fila do SDR.`);
+    if (adicionados) toast.success(resumoEnvioFila(adicionados, jaNaFila)); else toast.info(resumoEnvioFila(adicionados, jaNaFila));
     setSel(new Set());
     recarregar();
   }
 
   async function atualizar(id: unknown, campos: Record<string, unknown>) {
     const { error } = await supabase.from("sdr_leads" as never).update({ ...campos, updated_at: new Date().toISOString() } as never).eq("id", id as never);
-    if (error) { toast.error("Não foi possível atualizar."); return; }
+    if (error) { toast.error(/perfil de gestão|desta empresa/i.test(error.message) ? error.message : "Não foi possível atualizar."); return; }
     recarregar();
   }
 
@@ -142,7 +162,7 @@ function SdrPage() {
     toast.success(`Dados da Receita carregados: ${d.socios.length} sócio(s).`);
   }
 
-  const filaFiltrada = fila
+  const filaFiltrada = filtrarPorResponsavel(fila, gestor ? filtroResp : TODOS_RESPONSAVEIS)
     .filter((l) => matchesAny([l["nome"], l["segmento"], l["cidade"], l["cnpj"], l["razao_social"], l["email"], l["telefone"]], q))
     .sort((a, b) => String(b["created_at"] ?? "").localeCompare(String(a["created_at"] ?? "")));
   const todosSel = achados.length > 0 && achados.every((l) => sel.has(l.ref) || refsNaFila.has(l.ref));
@@ -175,6 +195,13 @@ function SdrPage() {
           </div>
         );
       })()}
+
+      {!escopo.carregando && !gestor && (
+        <p role="note" className="flex items-start gap-2 rounded-md border border-border bg-muted/40 px-3 py-2 text-sm text-muted-foreground">
+          <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+          <span className="min-w-0">{AVISO_MEUS_LEADS}</span>
+        </p>
+      )}
 
       <Tabs defaultValue="radar">
         <TabsList>
@@ -244,6 +271,16 @@ function SdrPage() {
         <TabsContent value="fila" className="space-y-3">
           <div className="flex flex-wrap items-center gap-2">
             <Input placeholder="Buscar por nome, segmento, cidade, CNPJ, e-mail ou telefone" value={q} onChange={(e) => setQ(e.target.value)} className="max-w-md" />
+            {gestor && (
+              <Select value={filtroResp} onValueChange={setFiltroResp}>
+                <SelectTrigger className="h-9 w-full sm:w-56" aria-label="Filtrar por responsável"><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value={TODOS_RESPONSAVEIS}>Todos os responsáveis</SelectItem>
+                  <SelectItem value={SEM_RESPONSAVEL}>Sem responsável</SelectItem>
+                  {responsaveis.map((u) => <SelectItem key={u.id} value={u.id}>{u.nome}</SelectItem>)}
+                </SelectContent>
+              </Select>
+            )}
             {perms.canUpdate && <Button variant="outline" size="sm" onClick={iniciarNovos}>Iniciar abordagem nos “Novos”</Button>}
           </div>
           <div className="rounded-lg border bg-card">
@@ -254,7 +291,7 @@ function SdrPage() {
                   <TableHead>Canais</TableHead>
                   <TableHead>Sócios</TableHead>
                   <TableHead className="w-28">Abordagem</TableHead>
-                  <TableHead className="w-44">Situação</TableHead>
+                  <TableHead className="w-48">{gestor ? "Situação e responsável" : "Situação"}</TableHead>
                   <TableHead className="w-32" />
                 </TableRow>
               </TableHeader>
@@ -280,6 +317,16 @@ function SdrPage() {
                           <SelectTrigger className="h-8"><SelectValue /></SelectTrigger>
                           <SelectContent>{STATUS.map((s) => <SelectItem key={s.value} value={s.value}>{s.label}</SelectItem>)}</SelectContent>
                         </Select>
+                        {gestor && (
+                          <Select value={responsavelDoLead(l)} disabled={!perms.canUpdate}
+                            onValueChange={(v) => atualizar(l["id"], { responsavel_id: v === SEM_RESPONSAVEL ? null : v })}>
+                            <SelectTrigger className="mt-1 h-8" aria-label={`Responsável por ${String(l["nome"])}`}><SelectValue /></SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value={SEM_RESPONSAVEL}>Sem responsável</SelectItem>
+                              {responsaveis.map((u) => <SelectItem key={u.id} value={u.id}>{u.nome}</SelectItem>)}
+                            </SelectContent>
+                          </Select>
+                        )}
                       </TableCell>
                       <TableCell>
                         <div className="flex flex-wrap gap-1">
@@ -293,7 +340,7 @@ function SdrPage() {
                   );
                 })}
                 {!filaFiltrada.length && (
-                  <TableRow><TableCell colSpan={6} className="py-8 text-center text-muted-foreground">Nenhuma empresa na fila. Use “Descobrir empresas” para começar.</TableCell></TableRow>
+                  <TableRow><TableCell colSpan={6} className="py-8 text-center text-muted-foreground">{fila.length ? "Nenhum lead com este filtro." : "Nenhuma empresa na fila. Use “Descobrir empresas” para começar."}</TableCell></TableRow>
                 )}
               </TableBody>
             </Table>
@@ -301,7 +348,7 @@ function SdrPage() {
         </TabsContent>
 
         <TabsContent value="abordagem">
-          <AbordagemSdr fila={fila} empresaId={empresaId == null ? null : String(empresaId)} podeEditar={perms.canUpdate} recarregar={recarregar} />
+          <AbordagemSdr fila={fila} empresaId={empresaId == null ? null : String(empresaId)} podeEditar={perms.canUpdate} podeConfigurar={perms.canUpdate && gestor} recarregar={recarregar} />
         </TabsContent>
 
         <TabsContent value="marketing">
