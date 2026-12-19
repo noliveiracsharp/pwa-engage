@@ -329,7 +329,7 @@ export function PlannerPainel({ me, empresaId, usuarios, onFechar, embutido, aco
   const coluna = (titulo: string, dia: string | null, lista: PlannerItem[]) => {
     const min = lista.reduce((s, i) => s + (i.estimativaMin ?? 0), 0);
     return (
-      <div key={titulo} onDragOver={(e) => e.preventDefault()} onDrop={() => soltar(dia)}
+      <div key={titulo} data-zona-soltar onDragOver={(e) => e.preventDefault()} onDrop={() => soltar(dia)}
         className={cn("flex min-h-40 flex-col rounded-xl border border-border bg-muted/40 p-2", dia === hoje() && "border-primary")}>
         <div className="mb-2 flex items-baseline justify-between text-xs">
           <b>{titulo}</b>
@@ -519,9 +519,10 @@ export function PlannerPainel({ me, empresaId, usuarios, onFechar, embutido, aco
           <Button size="icon" variant="outline" className="shrink-0 max-sm:size-10" aria-label="Próxima semana" onClick={() => setSemana(somarDias(semana, 7))}><ChevronRight className="h-4 w-4" /></Button>
           <span aria-live="polite" className="text-sm text-muted-foreground max-sm:w-full">{dataBR(dias[0]!)} a {dataBR(dias[5]!)}</span>
           {proprio && <span className="ml-auto text-xs text-muted-foreground max-md:hidden">Arraste as tarefas entre o backlog e os dias.</span>}
+          {proprio && <span className="w-full text-xs text-muted-foreground md:hidden">Toque e segure uma tarefa para movê-la entre o backlog e os dias.</span>}
         </div>
-        <div className="grid gap-2 md:grid-cols-[220px_repeat(6,minmax(0,1fr))]">
-          <div onDragOver={(e) => e.preventDefault()} onDrop={() => soltar(null)} className="rounded-xl border border-dashed border-border p-2">
+        <div data-arrastar-toque className="grid gap-2 md:grid-cols-[220px_repeat(6,minmax(0,1fr))]">
+          <div data-zona-soltar onDragOver={(e) => e.preventDefault()} onDrop={() => soltar(null)} className="rounded-xl border border-dashed border-border p-2">
             <div className="mb-2 flex items-center gap-1 text-xs font-bold"><Inbox className="h-3.5 w-3.5" /> Backlog ({backlog.length})</div>
             <div className="space-y-1.5">
               {backlog.map((i) => (

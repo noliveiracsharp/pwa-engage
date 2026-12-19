@@ -20,7 +20,9 @@
 - [x] Conferido com o usuário de teste em 320/390 px (claro e escuro) e 768/1280 px sem mudança no desktop; varredura de 34 telas sem vazamento lateral fora das tabelas.
 - [x] Vertical Condomínios (gestão): 17 seções e 45 abas conferidas em 390 e 320 px com o Condominio Conectcon; corrigidos Enquetes, Equipe, Preventivas, Estoque, Obras, Interfone, Assuntos & SLA, Gestão & Terceiros, Meu Condomínio, Espaços e Terceirizados; nome do condomínio na barra da seção e Transferências como ícone.
 - [ ] Portal do morador: conferir no celular entrando como morador — aguarda a senha do usuário teste@teste.com (as telas compartilhadas com a gestão já foram ajustadas).
-- [ ] Arrastar cartões no Kanban e tarefas no quadro do Planner não funciona por toque — aguarda o usuário dizer se quer mover pelo celular.
+- [x] Arrastar com o dedo (tocar e segurar) no Kanban, no quadro do Planner e nos quadros de Projetos e Tarefas, com rolagem automática na borda; mouse inalterado. Conferido em 390/320 px com toque simulado e gravação bloqueada, e no computador com o mouse.
+- [ ] Conferir o arrastar com o dedo em um iPhone e um Android reais após publicar — depende do aparelho do usuário.
+- [ ] Arrastar com o dedo nas demais telas (pastas de Projetos, ordenação de tabelas, montagem de Fluxos) — aguarda o usuário dizer se quer.
 
 ## Manutenções — técnico, registro e prestadora no condomínio
 - [x] Técnico que executa apontado em campo próprio e quem registrou guardado pelo banco, em ordens e preventivas (prestadora e condomínio), listas, calendário, relatório e link público.

@@ -22,6 +22,7 @@ import { VisualizadorGlobal } from "@/components/media/VisualizadorGlobal";
 import { NovaVersaoAviso } from "@/components/layout/NovaVersaoAviso";
 import { DialogoGlobal } from "@/components/layout/DialogoGlobal";
 import { DestaqueLinhas } from "@/components/layout/DestaqueLinhas";
+import { ArrastarPorToque } from "@/components/layout/ArrastarPorToque";
 
 function NotFoundComponent() {
   return (
@@ -155,6 +156,7 @@ function RootComponent() {
           <NovaVersaoAviso />
           <DialogoGlobal />
           <DestaqueLinhas />
+          <ArrastarPorToque />
           <VisualizadorArquivoHost />
           <PwaInstallPrompt />
         </AuthProvider>

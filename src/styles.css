@@ -886,3 +886,19 @@ tbody > tr:has(> :first-child input[type="checkbox"]:checked) > :first-child {
   tbody > tr[data-linha-ativa], tbody > tr[data-state="selected"], tbody > tr[aria-selected="true"] { background-color: transparent; }
   tbody > tr[data-linha-ativa] > :first-child, tbody > tr[data-state="selected"] > :first-child, tbody > tr[aria-selected="true"] > :first-child { box-shadow: none; }
 }
+
+/* Arrastar com o dedo (src/lib/arrastar-toque.ts): o toque longo não seleciona texto nem abre
+   o menu do aparelho, e a coluna sob o dedo fica marcada. */
+[data-arrastar-toque] [draggable="true"] { -webkit-touch-callout: none; }
+@media (pointer: coarse) {
+  [data-arrastar-toque] [draggable="true"] { user-select: none; }
+}
+html[data-arrastando-toque] { user-select: none; }
+html[data-arrastando-toque] [data-arrastar-toque] { scroll-snap-type: none; }
+[data-origem-toque] { opacity: 0.4; }
+[data-fantasma-toque] { box-shadow: 0 12px 28px -8px color-mix(in oklab, var(--foreground) 45%, transparent); }
+[data-zona-soltar][data-alvo-toque] {
+  outline: 2px solid var(--primary);
+  outline-offset: -2px;
+  background-color: color-mix(in oklab, var(--primary) 10%, transparent);
+}

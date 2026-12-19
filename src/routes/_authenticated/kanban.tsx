@@ -710,13 +710,17 @@ function KanbanPage() {
       )}
 
       {kanbanId && (
-        <div className="flex gap-4 overflow-x-auto pb-4 max-sm:snap-x max-sm:overscroll-x-contain">
+        <p className="text-xs text-muted-foreground md:hidden">Toque e segure um cartão para movê-lo de etapa.</p>
+      )}
+      {kanbanId && (
+        <div data-arrastar-toque className="flex gap-4 overflow-x-auto pb-4 max-sm:snap-x max-sm:overscroll-x-contain">
           {boardEtapas.map((etapa) => {
             const id = String(etapa["id"]);
             const cards = cardsVisiveis.get(id) ?? [];
             return (
               <div
                 key={id}
+                data-zona-soltar
                 onDragOver={(e) => e.preventDefault()}
                 onDrop={() => (dragEtapaId ? onDropEtapa(id) : onDrop(id))}
                 className={cn(

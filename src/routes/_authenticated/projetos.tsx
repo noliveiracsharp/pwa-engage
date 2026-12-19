@@ -514,9 +514,9 @@ function Painel({ d, perms, espacoId, onOpen }: { d: D; perms: Perms; espacoId: 
         </p>
       )}
       {modo === "kanban" && (
-        <div className="flex gap-3 overflow-x-auto pb-2">
+        <div data-arrastar-toque className="flex gap-3 overflow-x-auto pb-2">
           {grupos.map((g) => (
-            <section key={g.id} className="flex w-72 shrink-0 flex-col rounded-lg border border-border bg-card"
+            <section key={g.id} data-zona-soltar className="flex w-72 shrink-0 flex-col rounded-lg border border-border bg-card"
               onDragOver={(e) => { if (arrastando) e.preventDefault(); }}
               onDrop={() => { if (arrastando) moverStatus(arrastando, g.id); setArrastando(null); }}>
               <div className="flex items-center gap-2 border-b border-border px-3 py-2">

@@ -173,9 +173,9 @@ export function TarefasEspaco({ espacoId, espacos, projetos, tarefas, atividades
         espacoId={espacoId} espacoNome={String(espacos.find((e) => String(rowId(e)) === espacoId)?.["nome"] ?? "")} />
 
       {modo === "kanban" ? (
-        <div className="flex gap-3 overflow-x-auto pb-2">
+        <div data-arrastar-toque className="flex gap-3 overflow-x-auto pb-2">
           {grupos.map((g) => (
-            <section key={g.id || "sem"} className="flex w-72 shrink-0 flex-col rounded-lg border border-border bg-card"
+            <section key={g.id || "sem"} data-zona-soltar className="flex w-72 shrink-0 flex-col rounded-lg border border-border bg-card"
               onDragOver={(e) => { if (arrastando) e.preventDefault(); }}
               onDrop={() => { if (arrastando) void moverStatus(arrastando, g.id); setArrastando(null); }}>
               <div className="flex items-center gap-2 border-b border-border px-3 py-2">
