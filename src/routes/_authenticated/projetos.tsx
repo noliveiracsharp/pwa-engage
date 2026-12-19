@@ -798,7 +798,7 @@ function Detalhe({ projeto, d, perms, onBack }: { projeto: Row; d: D; perms: Per
           <p className="text-sm text-muted-foreground">{cli ? nomePessoa(cli) : "Sem cliente"}{nomeGestor(d, projeto) ? ` · Gestor: ${nomeGestor(d, projeto)}` : ""}{periodo(projeto[d.pc.ini], projeto[d.pc.fim]) ? ` · ${periodo(projeto[d.pc.ini], projeto[d.pc.fim])}` : ""}</p>
         </div>
         {completa && <Button variant="outline" onClick={imprimir}><Printer className="mr-1 h-4 w-4" />Imprimir / Exportar PDF</Button>}
-        <Button variant="outline" onClick={() => compartilhar(projeto)}><Share2 className="mr-1 h-4 w-4" />Compartilhar</Button>
+        {completa && <Button variant="outline" onClick={() => compartilhar(projeto)}><Share2 className="mr-1 h-4 w-4" />Compartilhar</Button>}
         <ProjetoPrint projeto={projeto} cliente={cli ? nomePessoa(cli) : "Sem cliente"} periodo={periodo(projeto[d.pc.ini], projeto[d.pc.fim])}
           tarefas={tarefas} atividades={ativs} gestor={nomeGestor(d, projeto)} usuarios={d.usuarios} empresaId={empresaId} pct={pr.pct}
           cols={{ nome: d.tc.nome, ini: d.tc.ini, fim: d.tc.fim, prio: d.tc.prio, resp: d.tc.resp, done: d.tc.done }} />
