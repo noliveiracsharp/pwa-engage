@@ -223,8 +223,14 @@ export async function excluirTarefaComFilhos(tarefaId: string): Promise<void> {
 
 /** Copia uma tarefa com todas as atividades e checklists, no fim do projeto. */
 export async function duplicarTarefa(t: Row, nomeCol: string, ordem: number): Promise<void> {
-  const { data, error } = await supabase.from("projetos_tarefas")
-    .insert({ ...limpar(t), [nomeCol]: `${String(t[nomeCol] ?? "")} (Cópia)`, ordem } as never).select("id").single();
+  const copia: Row = { ...limpar(t), [nomeCol]: `${String(t[nomeCol] ?? "")} (Cópia)`, ordem };
+  let { data, error } = await supabase.from("projetos_tarefas").insert(copia as never).select("id").single();
+  // Quem não é gestor e copia uma tarefa aberta por outra pessoa passa a ser quem abriu a cópia
+  // (o banco preenche), senão a cópia nasceria fora da visão de quem a criou.
+  if (error && /row-level security/i.test(error.message) && "criado_por" in copia) {
+    delete copia["criado_por"];
+    ({ data, error } = await supabase.from("projetos_tarefas").insert(copia as never).select("id").single());
+  }
   if (error) throw error;
   const novoId = String((data as Row)["id"]);
   const { data: ativs } = await tabelaLeitura(ATIVIDADES).eq("tarefa_id", String(t["id"]) as never).order("ordem");

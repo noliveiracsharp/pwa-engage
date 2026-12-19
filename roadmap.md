@@ -1,3 +1,9 @@
+## Perfil gestor em Projetos e Tarefas
+- [x] Banco: quem não é gestor vê a tarefa em que é responsável, que abriu ou em que tem atividade, e o projeto dela; Gestor do projeto e quem criou veem o projeto inteiro; atividades, checklists, anexos, dependências e comentários seguem a tarefa.
+- [x] Tela: aviso de visão parcial, andamento "das suas tarefas", confirmação ao sair de tarefa/atividade, excluir e imprimir projeto só para gestão ou dono; link do cliente abre o projeto inteiro para qualquer pessoa.
+- [ ] Rodar conectcon-perfil-gestor-projetos.sql, publicar e conferir com um analista e um gestor reais — depende do usuário no banco próprio.
+- [ ] Planner: tarefas pessoais e agendas dos colegas seguem visíveis para a empresa toda — aguarda o usuário dizer se também devem seguir a chave de gestor.
+
 ## Perfil gestor em Atendimentos e Chat
 - [x] Proteger lista, busca, mensagens, histórico e ações pelo mesmo escopo de empresa, responsável, participação e fila permitida.
 - [x] Adaptar abas e acesso direto ao Dashboard, preservando permissões e transferências (chat e painel do contato).

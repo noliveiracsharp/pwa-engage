@@ -67,8 +67,12 @@ function Compartilhado() {
 
   useEffect(() => {
     (async () => {
-      const ps = await trySelect("projetos", ["*, empresas(*)", "*"], (q) => q.eq("token_compartilhamento", token).limit(1));
-      const proj = ps[0];
+      // Projeto e tarefas pelo token (procedure): o link abre igual para o cliente e para um colaborador
+      // logado que não participa do projeto. Sem a procedure no banco, usa a leitura anterior.
+      const { data: base, error: eBase } = await supabase.rpc("compartilhado_projeto" as never, { p_token: token } as never);
+      const pacote = !eBase && base && typeof base === "object" ? (base as Row) : null;
+      const projRpc = pacote && pacote["projeto"] && typeof pacote["projeto"] === "object" ? (pacote["projeto"] as Row) : null;
+      const proj = projRpc ?? (eBase ? (await trySelect("projetos", ["*, empresas(*)", "*"], (q) => q.eq("token_compartilhamento", token).limit(1)))[0] : undefined);
       if (!proj) { setEstado("erro"); return; }
       let emp = one(proj["empresas"]);
       if (!emp && proj["empresa_id"]) {
@@ -77,7 +81,8 @@ function Compartilhado() {
       }
       const pid = pick(proj, ["id", "projeto_id"]);
       const col = C.tarefa.projeto[0]!;
-      const t = await trySelect(
+      const tRpc = pacote?.["tarefas"];
+      const t = projRpc && Array.isArray(tRpc) ? (tRpc as Row[]) : await trySelect(
         "projetos_tarefas",
         ["*, usuarios(nome)", "*"],
         (q) => q.eq(col, pid as never).order("ordem", { ascending: true }),

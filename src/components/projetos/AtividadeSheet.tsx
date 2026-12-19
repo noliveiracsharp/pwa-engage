@@ -18,7 +18,9 @@ import { Progress } from "@/components/ui/progress";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet";
-import { ResponsaveisPicker } from "@/components/projetos/ResponsaveisPicker";
+import { ResponsaveisPicker, responsaveisDe } from "@/components/projetos/ResponsaveisPicker";
+import { useMeuEscopo } from "@/lib/escopo-usuario";
+import { deixaDeVerPelaAtividade } from "@/lib/projetos-escopo";
 import { useTableRows, rowId, idColumn } from "@/lib/crud";
 import { useAudit } from "@/lib/audit";
 import { duplicarAtividade } from "@/lib/projetos";
@@ -37,6 +39,8 @@ export function AtividadeSheet({ atividade, isNew, tarefaId, projetoId, atividad
   const { stamp, empresaId, usuarioId } = useAudit();
   const { usuario } = useAuth();
   const { data: usuarios = [] } = useTableRows("usuarios");
+  const { data: projetos = [] } = useTableRows("projetos");
+  const escopo = useMeuEscopo();
   const open = Boolean(atividade) || isNew;
   const readOnly = isNew ? !perms.canCreate : !perms.canUpdate;
   const [form, setForm] = useState<Row>({});
@@ -58,6 +62,20 @@ export function AtividadeSheet({ atividade, isNew, tarefaId, projetoId, atividad
       nome: String(form["nome"]).trim(), descricao: form["descricao"] || null, responsaveis: resps,
       dt_inicio: form["dt_inicio"] || null, dt_fim: form["dt_fim"] || null, prioridade: form["prioridade"] ?? "Normal",
     };
+    // Quem não é gestor e se retira da atividade pode perder a tarefa de vista: avisa antes.
+    const tarefaRow = atividade && !escopo.gestor
+      ? qc.getQueriesData<Row[]>({ queryKey: ["table", "projetos_tarefas"] }).flatMap(([, v]) => (Array.isArray(v) ? v : [])).find((t) => String(rowId(t)) === tid)
+      : undefined;
+    if (atividade && tarefaRow && deixaDeVerPelaAtividade({
+      tarefa: tarefaRow, responsaveisTarefa: responsaveisDe(tarefaRow, "usuario_id"), atividadeId: aid,
+      responsaveisAtuais: Array.isArray(atividade["responsaveis"]) ? (atividade["responsaveis"] as unknown[]).map(String) : [],
+      novosResponsaveis: resps, escopo, atividades: atividadesDoProjeto,
+      projeto: projetos.find((p) => String(rowId(p)) === projetoId),
+    }) && !await confirmar({
+      title: "Sair desta atividade?",
+      description: "Esta atividade é o seu único vínculo com a tarefa. Ao salvar, a tarefa sai da sua lista e só a gestão ou os responsáveis poderão devolvê-la a você.",
+      confirmText: "Salvar e sair da tarefa",
+    })) return;
     let error;
     if (atividade) {
       ({ error } = await supabase.from(ATIVIDADES as never).update(stamp(base, false) as never).eq("id", aid as never));

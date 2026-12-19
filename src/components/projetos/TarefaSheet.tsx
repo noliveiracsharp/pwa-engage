@@ -17,12 +17,14 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet";
 import { useTableRows, rowId, idColumn } from "@/lib/crud";
 import { useAudit } from "@/lib/audit";
-import { C, PRIORIDADES, TIPOS_ITEM, filterPayload, isDone, prioridadeClass, progressoCor, resolveCol, tarefaPct, useCols } from "@/lib/projetos";
+import { ATIVIDADES, C, PRIORIDADES, TIPOS_ITEM, filterPayload, isDone, prioridadeClass, progressoCor, resolveCol, tarefaPct, useCols } from "@/lib/projetos";
 import type { Row } from "@/lib/row";
 import type { Perms } from "@/hooks/usePagePermissions";
 import { Switch } from "@/components/ui/switch";
-import { perguntar } from "@/components/layout/DialogoGlobal";
+import { confirmar, perguntar } from "@/components/layout/DialogoGlobal";
 import { ComentariosTarefa } from "@/components/projetos/ComentariosTarefa";
+import { useMeuEscopo } from "@/lib/escopo-usuario";
+import { deixaDeVerTarefa } from "@/lib/projetos-escopo";
 
 export function TarefaSheet({ tarefa, tarefasDoProjeto, projetoId, perms, onClose, isNew, espacoId, statusId, statusOpcoes, statusNomeCol }: {
   tarefa: Row | null; tarefasDoProjeto: Row[]; projetoId: string; perms: Perms; onClose: () => void; isNew: boolean;
@@ -34,6 +36,10 @@ export function TarefaSheet({ tarefa, tarefasDoProjeto, projetoId, perms, onClos
   const { usuario } = useAuth();
   const { data: usuarios = [] } = useTableRows("usuarios");
   const { data: tCols } = useCols("projetos_tarefas");
+  // Mesmas consultas da tela (já em cache): servem só para avisar quem está saindo da tarefa.
+  const escopo = useMeuEscopo();
+  const { data: atividades = [] } = useTableRows(ATIVIDADES, true, "ordem");
+  const { data: projetos = [] } = useTableRows("projetos");
   const allT = tarefasDoProjeto;
   const tc = {
     projeto: resolveCol(tCols, allT, C.tarefa.projeto),
@@ -68,6 +74,14 @@ export function TarefaSheet({ tarefa, tarefasDoProjeto, projetoId, perms, onClos
     if (tCols?.includes("comentarios_publicos")) base["comentarios_publicos"] = form["comentarios_publicos"] === true;
     if (tCols?.includes("tipo")) base["tipo"] = form["tipo"] || "Melhoria";
     if (tc.nome === tc.descricao) delete base[tc.descricao];
+    if (tarefa && deixaDeVerTarefa({
+      tarefa, responsaveisAtuais: responsaveisDe(tarefa, tc.resp), novosResponsaveis: resps, escopo, atividades,
+      projeto: projetos.find((p) => String(rowId(p)) === String(tarefa[tc.projeto] ?? "")),
+    }) && !await confirmar({
+      title: "Sair desta tarefa?",
+      description: "Você deixou de ser responsável por esta tarefa. Ao salvar, ela sai da sua lista e só a gestão ou os novos responsáveis poderão devolvê-la a você.",
+      confirmText: "Salvar e sair da tarefa",
+    })) return;
     let error;
     let novoId: unknown = tarefa ? rowId(tarefa) : null;
     if (tarefa) {

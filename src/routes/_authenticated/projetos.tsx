@@ -2,7 +2,7 @@ import { IniciaisResponsaveis, ResponsaveisPicker, responsaveisDe } from "@/comp
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
-import { ArrowLeft, ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, Pencil, Plus, Settings, Share2, Trash2, ListChecks, Download, List, Columns3, Printer } from "lucide-react";
+import { ArrowLeft, ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, Pencil, Plus, Settings, Share2, Trash2, ListChecks, Download, Info, List, Columns3, Printer } from "lucide-react";
 import { ProjetoPrint } from "@/components/projetos/ProjetoPrint";
 
 async function compartilhar(projeto: Row) {
@@ -51,6 +51,8 @@ import { ArrowDown, ArrowUp, Copy } from "lucide-react";
 import type { Row } from "@/lib/row";
 import { confirmar, perguntar } from "@/components/layout/DialogoGlobal";
 import { tabelaLeitura } from "@/lib/procedures-lista";
+import { useMeuEscopo } from "@/lib/escopo-usuario";
+import { AVISO_ESCOPO_PROJETO, AVISO_ESCOPO_PROJETOS, deixaDeVerTarefa, visaoCompletaDoProjeto } from "@/lib/projetos-escopo";
 
 export const Route = createFileRoute("/_authenticated/projetos")({
   staticData: { sitemap: false },
@@ -87,6 +89,8 @@ function useProjetoData(incluirConcluidas = false, tarefaLink?: string) {
   const { data: espacos = [] } = useTableRows(ESPACOS);
   const { data: templates = [] } = useTableRows("projetos_templates");
   const { data: atividades = [] } = useTableRows(ATIVIDADES, true, "ordem");
+  // Perfil gestor: o banco já devolve só o que o usuário acompanha; a tela adapta textos e botões.
+  const escopo = useMeuEscopo();
   const pc = {
     nome: resolveCol(pCols, projetos, C.projeto.nome),
     status: resolveCol(pCols, projetos, C.projeto.status),
@@ -109,7 +113,7 @@ function useProjetoData(incluirConcluidas = false, tarefaLink?: string) {
     ordem: resolveCol(sCols, status, C.status.ordem),
     cor: resolveCol(sCols, status, C.status.cor),
   };
-  return { atividades, espacos, templates, status, projetos, tarefas, parceiros, usuarios, pCols, tCols, pc, tc, sc, isLoading };
+  return { atividades, espacos, templates, status, projetos, tarefas, parceiros, usuarios, pCols, tCols, pc, tc, sc, isLoading, escopo, tarefasProntas: tarefasQ.isSuccess };
 }
 
 function ProjetosPage() {
@@ -125,6 +129,11 @@ function ProjetosPage() {
   // Link direto (aviso/WhatsApp/lista): abre o projeto da tarefa e a própria tarefa.
   const tarefaDireta = tarefaQ ? d.tarefas.find((t) => String(rowId(t)) === tarefaQ) ?? null : null;
   const projetoDaTarefa = tarefaDireta ? String(tarefaDireta[d.tc.projeto] ?? "") : "";
+  // Link de uma tarefa que não veio na lista: excluída ou fora do que o usuário acompanha.
+  const tarefaAusente = !!tarefaQ && d.tarefasProntas && !tarefaDireta;
+  useEffect(() => {
+    if (tarefaAusente) toast.info("Tarefa não encontrada ou fora do seu acesso.", { id: "tarefa-fora-do-acesso" });
+  }, [tarefaAusente]);
   useEffect(() => {
     if (projetoQ) setSelIdState(projetoQ);
     else if (projetoDaTarefa) setSelIdState(projetoDaTarefa);
@@ -174,6 +183,7 @@ function ProjetosPage() {
     <div className="flex flex-col gap-4 md:flex-row md:items-start">
       <EspacosSidebar espacos={d.espacos} ativo={espacoId} perms={perms} onSelect={(id) => { setAba(null); ir(id); }} onMoverProjeto={moverEspaco} />
       <div className="min-w-0 flex-1 space-y-3">
+        {!d.escopo.gestor && <AvisoEscopo texto={AVISO_ESCOPO_PROJETOS} />}
         {!espacoId && <FilaAguardando projetos={d.projetos} espacos={d.espacos} nomeCol={d.pc.nome} podeEditar={!!perms.canUpdate} onIniciar={async (pid, esp) => {
           await moverEspaco(pid, esp);
           await supabase.from("projetos").update({ aguardando_inicio: false } as never).eq("id", pid as never);
@@ -215,6 +225,16 @@ function ProjetosPage() {
       </div>
       {sheetDireta}
     </div>
+  );
+}
+
+/** Faixa discreta para quem não tem perfil de gestão: explica por que a lista é parcial. */
+function AvisoEscopo({ texto }: { texto: string }) {
+  return (
+    <p role="note" className="flex items-start gap-2 rounded-md border border-border bg-muted/40 px-3 py-2 text-sm text-muted-foreground">
+      <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+      <span className="min-w-0">{texto}</span>
+    </p>
   );
 }
 
@@ -440,11 +460,11 @@ function Painel({ d, perms, espacoId, onOpen }: { d: D; perms: Perms; espacoId: 
                           </div>
                           <div className="flex opacity-0 transition-opacity group-hover:opacity-100" onClick={(e) => e.stopPropagation()}>
                             {perms.canUpdate && <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => setForm(p)} aria-label="Editar"><Pencil className="h-3.5 w-3.5" /></Button>}
-                            {perms.canDelete && <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => excluir(p)} aria-label="Excluir"><Trash2 className="h-3.5 w-3.5 text-destructive" /></Button>}
+                            {perms.canDelete && visaoCompletaDoProjeto(p, d.escopo) && <Button size="icon" variant="ghost" className="h-7 w-7" onClick={() => excluir(p)} aria-label="Excluir"><Trash2 className="h-3.5 w-3.5 text-destructive" /></Button>}
                           </div>
                         </div>
                         <Progress value={pr.pct} className="h-2" />
-                        <p className="text-xs text-muted-foreground">{pr.ok} de {pr.total} tarefas concluídas · {pr.pct}%</p>
+                        <p className="text-xs text-muted-foreground">{pr.ok} de {pr.total} {visaoCompletaDoProjeto(p, d.escopo) ? "tarefas concluídas" : "das suas tarefas concluídas"} · {pr.pct}%</p>
                       </div>
                     );
   }
@@ -694,6 +714,8 @@ function Detalhe({ projeto, d, perms, onBack }: { projeto: Row; d: D; perms: Per
   const [nova, setNova] = useState(false);
   const [busca, setBusca] = useState("");
   const pr = progresso(d, pid);
+  // Sem perfil de gestão e sem ser o Gestor do projeto: vê só as próprias tarefas do projeto.
+  const completa = visaoCompletaDoProjeto(projeto, d.escopo);
   const cli = d.parceiros.find((x) => String(rowId(x)) === String(projeto[d.pc.parceiro]));
   const tarefaAberta = tarefas.find((t) => String(rowId(t)) === aberta) ?? null;
   const refresh = () => qc.invalidateQueries({ queryKey: ["table", "projetos_tarefas"] });
@@ -719,6 +741,16 @@ function Detalhe({ projeto, d, perms, onBack }: { projeto: Row; d: D; perms: Per
       if (n > 0) { toast.success(`${n} tarefa(s) importada(s).`); setEscolherTpl(false); }
       await refresh();
     } finally { setImportando(false); }
+  }
+  /** Troca de responsáveis direto na lista; avisa antes quando o próprio usuário sai da tarefa. */
+  async function trocarResponsaveis(t: Row, v: string[]) {
+    const saindo = deixaDeVerTarefa({ tarefa: t, responsaveisAtuais: responsaveisDe(t, d.tc.resp), novosResponsaveis: v, escopo: d.escopo, atividades: d.atividades, projeto });
+    if (saindo && !await confirmar({
+      title: "Sair desta tarefa?",
+      description: "Você deixará de ser responsável por esta tarefa. Ela sai da sua lista e só a gestão ou os novos responsáveis poderão devolvê-la a você.",
+      confirmText: "Sair da tarefa",
+    })) return;
+    await patch(t, { responsaveis: v, [d.tc.resp]: v[0] ?? null });
   }
   async function patch(t: Row, v: Row) {
     const { error } = await supabase.from("projetos_tarefas").update(filterPayload(v, d.tCols)).eq(idColumn(t), rowId(t) as never);
@@ -765,7 +797,7 @@ function Detalhe({ projeto, d, perms, onBack }: { projeto: Row; d: D; perms: Per
           <h1 className="truncate text-2xl font-bold text-foreground">{String(projeto[d.pc.nome] ?? "Projeto")}</h1>
           <p className="text-sm text-muted-foreground">{cli ? nomePessoa(cli) : "Sem cliente"}{nomeGestor(d, projeto) ? ` · Gestor: ${nomeGestor(d, projeto)}` : ""}{periodo(projeto[d.pc.ini], projeto[d.pc.fim]) ? ` · ${periodo(projeto[d.pc.ini], projeto[d.pc.fim])}` : ""}</p>
         </div>
-        <Button variant="outline" onClick={imprimir}><Printer className="mr-1 h-4 w-4" />Imprimir / Exportar PDF</Button>
+        {completa && <Button variant="outline" onClick={imprimir}><Printer className="mr-1 h-4 w-4" />Imprimir / Exportar PDF</Button>}
         <Button variant="outline" onClick={() => compartilhar(projeto)}><Share2 className="mr-1 h-4 w-4" />Compartilhar</Button>
         <ProjetoPrint projeto={projeto} cliente={cli ? nomePessoa(cli) : "Sem cliente"} periodo={periodo(projeto[d.pc.ini], projeto[d.pc.fim])}
           tarefas={tarefas} atividades={ativs} gestor={nomeGestor(d, projeto)} usuarios={d.usuarios} empresaId={empresaId} pct={pr.pct}
@@ -793,9 +825,10 @@ function Detalhe({ projeto, d, perms, onBack }: { projeto: Row; d: D; perms: Per
         </Dialog>
         {perms.canCreate && <Button onClick={() => setNova(true)}><Plus className="mr-1 h-4 w-4" />Nova tarefa</Button>}
       </div>
+      {!completa && <AvisoEscopo texto={AVISO_ESCOPO_PROJETO} />}
       <div className="flex items-center gap-3">
         <Progress value={pr.pct} className="h-2 max-w-sm" />
-        <span className="text-sm text-muted-foreground">{pr.ok}/{pr.total} · {pr.pct}%</span>
+        <span className="text-sm text-muted-foreground">{pr.ok}/{pr.total}{completa ? "" : " das suas tarefas"} · {pr.pct}%</span>
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <Input placeholder="Pesquisar tarefa…" value={busca} onChange={(e) => setBusca(e.target.value)} className="max-w-md" />
@@ -843,7 +876,7 @@ function Detalhe({ projeto, d, perms, onBack }: { projeto: Row; d: D; perms: Per
                     <div className="mt-1 flex items-center gap-2"><Progress value={tarefaPct(t, d.tc.done)} indicatorColor={progressoCor(tarefaPct(t, d.tc.done))} className="h-1 w-24 bg-muted" /><span className="text-xs text-muted-foreground">{tarefaPct(t, d.tc.done)}%</span></div>
                   </TableCell>
                   <TableCell onClick={(e) => e.stopPropagation()}>
-                    <ResponsaveisPicker disabled={!perms.canUpdate} usuarios={d.usuarios} value={responsaveisDe(t, d.tc.resp)} onChange={(v) => patch(t, { responsaveis: v, [d.tc.resp]: v[0] ?? null })} />
+                    <ResponsaveisPicker disabled={!perms.canUpdate} usuarios={d.usuarios} value={responsaveisDe(t, d.tc.resp)} onChange={(v) => void trocarResponsaveis(t, v)} />
                   </TableCell>
                   <TableCell>{fmtDate(t[d.tc.ini])}</TableCell>
                   <TableCell>{fmtDate(t[d.tc.fim])}</TableCell>
@@ -896,7 +929,7 @@ function Detalhe({ projeto, d, perms, onBack }: { projeto: Row; d: D; perms: Per
               );
             })}
             {tarefas.length === 0 && (
-              <TableRow><TableCell colSpan={8} className="py-8 text-center text-muted-foreground">Nenhuma tarefa neste projeto.</TableCell></TableRow>
+              <TableRow><TableCell colSpan={8} className="py-8 text-center text-muted-foreground">{completa ? "Nenhuma tarefa neste projeto." : "Você ainda não participa de nenhuma tarefa deste projeto."}</TableCell></TableRow>
             )}
           </TableBody>
           </SortableList>

@@ -29,7 +29,7 @@ const fields: Field[] = [
     options: [{ value: "condominio", label: ROTULO_VERTICAL.condominio }, { value: "geral", label: ROTULO_VERTICAL.geral }],
   },
   { fields: ["status"], label: "Perfil ativo", type: "boolean" },
-  { fields: ["is_gestor"], label: "Perfil de gestão (vê Ofertas, comissões, reembolsos e Atendimentos de toda a equipe e aprova reembolsos)", type: "boolean", full: true },
+  { fields: ["is_gestor"], label: "Perfil de gestão (vê Ofertas, comissões, reembolsos, Atendimentos, projetos e tarefas de toda a equipe e aprova reembolsos)", type: "boolean", full: true },
 ];
 
 const SCRIPT = "conectcon-perfis-por-empresa-padroes.sql";
