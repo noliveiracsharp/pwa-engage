@@ -125,6 +125,8 @@ export function ContatoPainel({ atendimento, pessoa, usuarios, participantes, et
   function otimista(patch: Row) {
     qc.setQueriesData<Row[]>({ queryKey: ["table", "atendimentos"] }, (rows) =>
       Array.isArray(rows) ? rows.map((r) => (text(rowId(r)) === atId ? { ...r, ...patch } : r)) : rows);
+    qc.setQueriesData<Row | null>({ queryKey: ["atendimento-autorizado"] }, (old) =>
+      old && text(rowId(old)) === atId ? { ...old, ...patch } : old);
   }
   // Update tolerante: se o cache de colunas falhar, remove a coluna inexistente apontada pelo banco e tenta de novo.
   async function atualizarAt(payload: Row) {
@@ -142,14 +144,11 @@ export function ContatoPainel({ atendimento, pessoa, usuarios, participantes, et
   }
   async function transferirAtendente(novoId: string) {
     if (!novoId || novoId === responsavel) return;
+    if (!(await preservarParticipacao())) return;
     const de = nomeUsuario(usuarios.find((u) => text(rowId(u)) === responsavel));
     const para = nomeUsuario(usuarios.find((u) => text(rowId(u)) === novoId));
     const { error } = await atualizarAt({ usuario_responsavel_id: novoId, modo: "Humano", modo_atendimento: "Humano" });
     if (error) { toast.error(error.message); return; }
-    if (responsavel && !meusPart.some((p) => text(p["usuario_id"]) === responsavel)) {
-      await supabase.from("atendimentos_participantes").insert({ atendimento_id: atId, usuario_id: responsavel });
-      void qc.invalidateQueries({ queryKey: ["table", "atendimentos_participantes"] }); void qc.invalidateQueries({ queryKey: ["table", "atendimentos", "painel"] });
-    }
     await notaInterna(`🔀 Atendimento transferido${responsavel ? ` de ${de}` : ""} para ${para}.`);
     void qc.invalidateQueries({ queryKey: ["table", "atendimentos"] });
     toast.success(`Transferido para ${para}.`);
@@ -170,6 +169,7 @@ export function ContatoPainel({ atendimento, pessoa, usuarios, participantes, et
   }
   async function transferirKanban(kbId: string) {
     if (!kbId || kbId === text(pick(atendimento, A.kanban))) return;
+    if (!(await preservarParticipacao())) return;
     const destino = kanbansDestino.find((k) => text(rowId(k)) === kbId);
     // Primeira etapa HUMANA do departamento (pula etapas de IA/robô) para cair em "Aguardando".
     const primeira = etapaHumano(etapas, kbId);
@@ -177,14 +177,24 @@ export function ContatoPainel({ atendimento, pessoa, usuarios, participantes, et
     const payload: Row = transferenciaPayload(kbId, primeira ? rowId(primeira) : null, etapas);
     const { error } = await atualizarAt(payload);
     if (error) { toast.error(error.message); return; }
-    if (responsavel && !meusPart.some((p) => text(p["usuario_id"]) === responsavel)) {
-      await supabase.from("atendimentos_participantes").insert({ atendimento_id: atId, usuario_id: responsavel });
-      void qc.invalidateQueries({ queryKey: ["table", "atendimentos_participantes"] }); void qc.invalidateQueries({ queryKey: ["table", "atendimentos", "painel"] });
-    }
     const nomeKb = text(pick(destino, ["nome", "descricao"]));
     await notaInterna(`🔀 Atendimento transferido de ${kanban ? text(pick(kanban, ["nome", "descricao"])) : "sem departamento"} para ${nomeKb}.`);
     void qc.invalidateQueries({ queryKey: ["table", "atendimentos"] });
     toast.success(`Enviado para ${nomeKb}.`);
+  }
+
+  async function preservarParticipacao() {
+    for (const uid of new Set([meuId, responsavel].filter(Boolean))) {
+      if (meusPart.some((p) => text(p["usuario_id"]) === uid)) continue;
+      const { error } = await supabase.from("atendimentos_participantes").insert({ atendimento_id: atId, usuario_id: uid });
+      if (error && error.code !== "23505") {
+        toast.error("Não foi possível preservar a participação. A transferência não foi realizada.");
+        return false;
+      }
+    }
+    void qc.invalidateQueries({ queryKey: ["table", "atendimentos_participantes"] });
+    void qc.invalidateQueries({ queryKey: ["atendimento-autorizado"] });
+    return true;
   }
 
   return (

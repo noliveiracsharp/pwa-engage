@@ -15,6 +15,7 @@ import { lerJornada, statusSla, duracaoCurta } from "@/lib/sla-etapa";
 import { agruparPor, calcularMetricas, type ItemMetrica, type Metricas } from "@/lib/atendimentos-dashboard";
 import { hojeISO } from "@/lib/financeiro";
 import { CartaoIndicador, FaixaIndicadores, corIndicador } from "@/components/layout/FaixaIndicadores";
+import { useGestaoAtendimentos } from "@/hooks/useGestaoAtendimentos";
 
 export const Route = createFileRoute("/_authenticated/atendimentos_/dashboard")({
   staticData: { sitemap: false },
@@ -38,10 +39,12 @@ const pct = (v: number | null) => (v === null ? "—" : `${v.toFixed(0)}%`);
 function DashboardAtendimentos() {
   const { isMaster } = useAuth();
   const perm = usePagePermissions("/atendimentos/gerencial");
-  const { data: atendimentos = [] } = useTableRows("atendimentos");
-  const { data: usuarios = [] } = useTableRows("usuarios");
-  const { data: kanbans = [] } = useTableRows("kanban_nome");
-  const { data: etapas = [] } = useTableRows("kanban_etapas");
+  const { gestor, carregando } = useGestaoAtendimentos();
+  const autorizado = isMaster || (gestor && perm.canRead);
+  const { data: atendimentos = [] } = useTableRows("atendimentos", autorizado);
+  const { data: usuarios = [] } = useTableRows("usuarios", autorizado);
+  const { data: kanbans = [] } = useTableRows("kanban_nome", autorizado);
+  const { data: etapas = [] } = useTableRows("kanban_etapas", autorizado);
   const [desde, setDesde] = useState(inicioMes());
   const [ate, setAte] = useState(hojeISO());
 
@@ -67,7 +70,8 @@ function DashboardAtendimentos() {
     });
   }, [atendimentos, usuarios, kanbans, etapas, desde, ate]);
 
-  if (!perm.loading && !perm.canRead && !isMaster) {
+  if (carregando || perm.loading) return <p className="p-6 text-sm text-muted-foreground">Conferindo acesso…</p>;
+  if (!autorizado) {
     return <p className="p-6 text-sm text-muted-foreground">Este painel é exclusivo do perfil gerencial.</p>;
   }
   const geral = calcularMetricas(itens);

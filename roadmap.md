@@ -1,3 +1,9 @@
+## Perfil gestor em Atendimentos e Chat
+- [x] Proteger lista, busca, mensagens, histórico e ações pelo mesmo escopo de empresa, responsável, participação e fila permitida.
+- [x] Adaptar abas e acesso direto ao Dashboard, preservando permissões e transferências (chat e painel do contato).
+- [x] 27 testes aprovados; interface conferida em 1280/390/320 px com respostas simuladas, incluindo Histórico de participação encerrada e bloqueio do Dashboard. Script entregue para o banco próprio.
+- [ ] Executar conectcon-perfil-gestor-atendimentos.sql, publicar e conferir atendente/gestor com conversas reais — depende do usuário no banco próprio.
+
 # Roadmap
 
 ## Navegação no celular

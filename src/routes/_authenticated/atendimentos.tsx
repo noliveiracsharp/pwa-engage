@@ -26,6 +26,8 @@ import {
 } from "@/lib/atendimentos";
 import { AvaliacaoSelo } from "@/components/atendimentos/Pesquisa";
 import { BuscaAtendimentosDialog } from "@/components/atendimentos/BuscaAtendimentosDialog";
+import { useGestaoAtendimentos } from "@/hooks/useGestaoAtendimentos";
+import { atendimentoNoEscopo } from "@/lib/atendimentos-escopo";
 
 export const Route = createFileRoute("/_authenticated/atendimentos")({
   staticData: { sitemap: false },
@@ -68,7 +70,8 @@ const DashboardAba = lazy(() => import("@/routes/_authenticated/atendimentos_.da
 function AtendimentosPage() {
   const { isMaster } = useAuth();
   const perm = usePagePermissions("/atendimentos/gerencial");
-  const gerencial = perm.canRead || isMaster;
+  const { gestor } = useGestaoAtendimentos();
+  const gerencial = isMaster || (gestor && perm.canRead);
   const [aba, setAba] = useState<"chat" | "dash">("chat");
   if (!gerencial) return <AtendimentosChat />;
   const btn = (k: "chat" | "dash", label: string) => (
@@ -95,6 +98,20 @@ function AtendimentosChat({ comAbas = false }: { comAbas?: boolean }) {
   const { isMaster, usuario, empresa } = useAuth();
   const usuarioId = usuario ? text(rowId(usuario)) : "";
   const empresaId = empresa ? text(rowId(empresa)) : "";
+  const { gestor } = useGestaoAtendimentos();
+
+  // Abrir por ID (busca, Kanban, protocolo ou duplicidade) também confirma o acesso no banco.
+  const { data: detalhe, isLoading: carregandoDetalhe, error: erroDetalhe } = useQuery({
+    queryKey: ["atendimento-autorizado", empresaId, usuarioId, gestor, id],
+    enabled: !!id && !!usuarioId && !!empresaId,
+    staleTime: 0,
+    refetchInterval: 20_000,
+    queryFn: async (): Promise<Row | null> => {
+      const { data, error } = await supabase.rpc("fn_atendimentos_aviso" as never, { p_atendimento_id: id } as never);
+      if (error) throw error;
+      return data && typeof data === "object" && !Array.isArray(data) ? data as Row : null;
+    },
+  });
 
   // Tela inteira por procedures (sem consultas diretas): conversas + cadastros de apoio.
   const { data: painelRpc = [], isLoading, error: erroPainel } = useQuery({
@@ -148,6 +165,7 @@ function AtendimentosChat({ comAbas = false }: { comAbas?: boolean }) {
           Array.isArray(old) ? old.map((a) => (text(rowId(a)) === nid ? { ...a, ...novo } : a)) : old);
       }
       clearTimeout(t);
+      void qcLista.invalidateQueries({ queryKey: ["atendimento-autorizado"] });
       t = setTimeout(() => { void qcLista.invalidateQueries({ queryKey: ["table", "atendimentos", "painel"] }); }, 1500);
     }).subscribe();
     return () => { clearTimeout(t); void supabase.removeChannel(ch); };
@@ -170,7 +188,7 @@ function AtendimentosChat({ comAbas = false }: { comAbas?: boolean }) {
     return map;
   }, [atendimentos]);
   const acessoKb = useKanbansPermitidos();
-  const gerencial = usePagePermissions("/atendimentos/gerencial").canRead || isMaster;
+  const gerencial = gestor;
   void meusKanbans;
   const kanbans = useMemo(() => {
     if (isMaster || gerencial) return allKanbans;
@@ -198,7 +216,7 @@ function AtendimentosChat({ comAbas = false }: { comAbas?: boolean }) {
   const EXTRAS = useMemo(() => [{ key: "encerrados" as Rapido, label: "Encerrados" }, gerencial ? { key: "todos" as Rapido, label: "Todos" } : { key: "historico" as Rapido, label: "Histórico" }], [gerencial]);
   const [sub, setSub] = useState<Sub>("todas");
   const [rapido, setRapido] = useState<Rapido>("minhas");
-  useEffect(() => { if (!gerencial && rapido === "todos") setRapido("historico"); if (gerencial && rapido === "historico") setRapido("todos"); }, [gerencial, rapido]);
+  useEffect(() => { if (!gerencial && (rapido === "todos" || rapido === "equipe")) setRapido("minhas"); if (gerencial && rapido === "historico") setRapido("todos"); }, [gerencial, rapido]);
   const [busca, setBusca] = useState("");
   const [buscaModo, setBuscaModo] = useState<"encerrados" | "todos" | "historico" | null>(null);
   const [painel, setPainel] = useState(true);
@@ -231,8 +249,12 @@ function AtendimentosChat({ comAbas = false }: { comAbas?: boolean }) {
   const visiveis = useMemo(() => {
     const permitidos = new Set(kanbans.map((k) => text(rowId(k))));
     // Sem departamento (triagem, ex.: chegou só uma imagem): a equipe precisa ver, senão o chamado fica num limbo.
-    return atendimentos.filter((a) => isMaster || gerencial || !text(pick(a, A.kanban)) || permitidos.has(text(pick(a, A.kanban))) || text(pick(a, A.responsavel)) === usuarioId);
-  }, [atendimentos, kanbans, isMaster, gerencial, usuarioId]);
+    return atendimentos.filter((a) => (detalhe && String(detalhe["empresa_id"] ?? "") === empresaId && text(rowId(detalhe)) === text(rowId(a))) || atendimentoNoEscopo(a, {
+      gestor, usuarioId, empresaId,
+      participa: meuParticipa.has(text(rowId(a))),
+      departamentoPermitido: !text(pick(a, A.kanban)) || permitidos.has(text(pick(a, A.kanban))),
+    }));
+  }, [atendimentos, kanbans, gestor, usuarioId, empresaId, meuParticipa, detalhe]);
   function naAba(a: Row, aba: Rapido) {
     const enc = isEncerrado(a, etapas);
     if (aba === "encerrados") return enc;
@@ -278,19 +300,9 @@ function AtendimentosChat({ comAbas = false }: { comAbas?: boolean }) {
       .sort((x, y) => (y.quando?.getTime() ?? 0) - (x.quando?.getTime() ?? 0));
   }, [atendimentos, etapas, kanbans, isMaster, usuarioId, instFiltro, depFiltro, rapido, sub, busca, pessoasMap, participantes, ultimas, visiveis, meuParticipa]);
 
-  const encontrado = atendimentos.find((a) => text(rowId(a)) === id);
-  // Transferido para um departamento que não vejo: mantém a conversa aberta com o último estado conhecido.
-  const ultimoAtivo = useRef<Row | null>(null);
-  if (encontrado) ultimoAtivo.current = encontrado;
-  else if (ultimoAtivo.current && text(rowId(ultimoAtivo.current)) !== id) ultimoAtivo.current = null;
-  const ativo = encontrado ?? (id ? ultimoAtivo.current ?? undefined : undefined);
-  const sumiuRef = useRef<string | null>(null);
-  useEffect(() => {
-    if (id && !encontrado && ultimoAtivo.current && sumiuRef.current !== id) {
-      sumiuRef.current = id;
-      toast.info("Atendimento transferido para outra fila. Ele continua aberto aqui até você fechar.");
-    }
-  }, [id, encontrado]);
+  const encontrado = visiveis.find((a) => text(rowId(a)) === id);
+  const ativo = detalhe && String(detalhe["empresa_id"] ?? "") === empresaId
+    ? { ...encontrado, ...detalhe } : undefined;
   // Só tira da tela quando o atendimento aberto ACABOU de ser encerrado; abrir um já encerrado (busca/Kanban) deve funcionar.
   const estadoAnterior = useRef<{ id: string; encerrado: boolean } | null>(null);
   useEffect(() => {
@@ -488,7 +500,7 @@ function AtendimentosChat({ comAbas = false }: { comAbas?: boolean }) {
       {ativo ? (
         <ChatPainel
           atendimento={ativo}
-          pessoa={pessoasMap.get(text(pick(ativo, A.pessoa)))}
+          pessoa={(ativo["_pessoa"] as Row | undefined) ?? pessoasMap.get(text(pick(ativo, A.pessoa)))}
           instancia={instMap.get(text(pick(ativo, A.instancia)))}
           kanbans={kanbansDestino}
           etapas={etapas}
@@ -500,7 +512,7 @@ function AtendimentosChat({ comAbas = false }: { comAbas?: boolean }) {
       ) : (
         <div className="hidden flex-1 flex-col items-center justify-center gap-3 bg-background text-muted-foreground md:flex">
           <MessageSquare className="h-12 w-12" />
-          <p>Selecione uma conversa para começar.</p>
+          <p>{id ? carregandoDetalhe ? "Conferindo acesso à conversa…" : erroDetalhe ? "Não foi possível confirmar o acesso à conversa." : "Conversa indisponível ou fora do seu acesso." : "Selecione uma conversa para começar."}</p>
         </div>
       )}
 
@@ -509,7 +521,7 @@ function AtendimentosChat({ comAbas = false }: { comAbas?: boolean }) {
         <div className="fixed inset-0 z-40 flex bg-card md:static md:z-auto">
           <ContatoPainel
             atendimento={ativo}
-            pessoa={pessoasMap.get(text(pick(ativo, A.pessoa)))}
+            pessoa={(ativo["_pessoa"] as Row | undefined) ?? pessoasMap.get(text(pick(ativo, A.pessoa)))}
             usuarios={usuarios}
             participantes={participantes}
             etiquetas={etiquetas}

@@ -335,6 +335,8 @@ export function ChatPainel({ atendimento, pessoa, instancia, kanbans, etapas, no
     // Atualização imediata na lista (sem esperar recarregar do banco).
     qc.setQueriesData({ queryKey: ["table", "atendimentos"] }, (old: unknown) =>
       Array.isArray(old) ? old.map((r: Row) => (text(rowId(r)) === text(id) ? { ...r, ...(data as Row) } : r)) : old);
+    qc.setQueriesData<Row | null>({ queryKey: ["atendimento-autorizado"] }, (old) =>
+      old && text(rowId(old)) === text(id) ? { ...old, ...(data as Row) } : old);
     qc.invalidateQueries({ queryKey: ["table", "atendimentos"] });
     toast.success(ok);
     return true;
@@ -996,6 +998,11 @@ export function ChatPainel({ atendimento, pessoa, instancia, kanbans, etapas, no
         onSalvar={(kanbanId, etapaId) => {
           const trocouDep = kanbanId !== text(pick(atendimento, A.kanban));
           const executar = async () => {
+            // Antes de mudar a fila, preserva a participação enquanto ainda há acesso à origem.
+            if (trocouDep && usuarioId !== undefined) {
+              const { error } = await supabase.from("atendimentos_participantes").insert({ atendimento_id: id, usuario_id: usuarioId });
+              if (error && error.code !== "23505") { toast.error("Não foi possível preservar sua participação. A transferência não foi realizada."); return false; }
+            }
             const ok = await atualizarAtendimento(
               { kanban_nome_id: kanbanId, ...etapaPayload(etapaId || null, etapas), ...(alvo?.["is_default_encerrado"] === true ? {} : { encerrado_em: null, modo: "Humano", modo_atendimento: "Humano" }), ...(trocouDep ? { usuario_responsavel_id: null } : {}) },
               trocouDep ? "Atendimento transferido de departamento." : "Atendimento movido.",
