@@ -1,3 +1,4 @@
+import { consultaPorProcedure } from "@/lib/consulta-rpc";
 import { useEffect } from "react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
@@ -14,7 +15,7 @@ export function useAvisosLeads(usuarioId: unknown) {
     let parado = false;
     const desde = new Date(Date.now() - 2 * 864e5).toISOString();
     const checar = async () => {
-      const { data, error } = await supabase.from("orcamentos" as never)
+      const { data, error } = await consultaPorProcedure(supabase, "orcamentos" as never, () => supabase.from("orcamentos" as never))
         .select("id, descricao, origem_lead, created_at")
         .eq("usuario_id", uid as never).eq("proxima_acao_obs", "Primeiro contato com o lead" as never)
         .gte("created_at", desde as never).order("created_at", { ascending: false }).limit(20);

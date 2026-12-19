@@ -1,3 +1,4 @@
+import { consultaPorProcedure } from "@/lib/consulta-rpc";
 import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { AlertCircle, CheckCircle2, Loader2, Pencil, Plus, Send, Trash2 } from "lucide-react";
@@ -54,7 +55,7 @@ export function EmpresaEmailCanais({ empresaId, readOnly }: { empresaId: string;
   });
 
   useEffect(() => {
-    void supabase.from("empresas_email_canais" as never).select("id").limit(1).then(({ error: e }) => setSemScript(!!e));
+    void consultaPorProcedure(supabase, "empresas_email_canais" as never, () => supabase.from("empresas_email_canais" as never)).select("id").limit(1).then(({ error: e }) => setSemScript(!!e));
     void supabase.rpc("email_canais_com_senha" as never, { p_empresa_id: empresaId } as never).then(({ data }) => setComSenha(((data ?? []) as unknown[]).map((x) => String(typeof x === "object" && x ? Object.values(x)[0] : x))));
   }, [empresaId, canais]);
 

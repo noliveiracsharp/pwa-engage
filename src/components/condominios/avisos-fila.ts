@@ -1,3 +1,4 @@
+import { consultaPorProcedure } from "@/lib/consulta-rpc";
 /**
  * Fila de envio de avisos em segundo plano. Vive fora dos componentes: fechar a janela do aviso
  * ou trocar de tela dentro do sistema não interrompe o envio. Cada aviso é processado a partir das
@@ -44,7 +45,7 @@ function origemPublica() {
 export async function buscarTodos(tabela: string, filtro: (q: any) => any, colunas = "*"): Promise<Row[]> {
   const out: Row[] = [];
   for (let de = 0; ; de += 1000) {
-    const { data, error } = await filtro(db.from(tabela).select(colunas)).order("id").range(de, de + 999);
+    const { data, error } = await filtro(consultaPorProcedure(db, tabela, () => db.from(tabela)).select(colunas)).order("id").range(de, de + 999);
     if (error) throw new Error(error.message);
     out.push(...((data ?? []) as Row[]));
     if (!data || data.length < 1000) return out;
@@ -116,9 +117,9 @@ async function processar({ avisoId, empresaId, nomeCondominio }: { avisoId: stri
     // Alguns envios em paralelo: rápido para 2.000+ unidades sem estourar o provedor.
     await Promise.all(Array.from({ length: Math.min(PARALELO, envios.length) }, async () => { while (i < envios.length) await um(envios[i++]!); }));
 
-    const { count: ok } = await db.from("cond_avisos_envios").select("id", { count: "exact", head: true }).eq("aviso_id", avisoId).eq("status", "enviado");
-    const { count: fa } = await db.from("cond_avisos_envios").select("id", { count: "exact", head: true }).eq("aviso_id", avisoId).eq("status", "falha");
-    const { data: atual } = await db.from("cond_avisos").select("status").eq("id", avisoId).single();
+    const { count: ok } = await consultaPorProcedure(db, "cond_avisos_envios", () => db.from("cond_avisos_envios")).select("id", { count: "exact", head: true }).eq("aviso_id", avisoId).eq("status", "enviado");
+    const { count: fa } = await consultaPorProcedure(db, "cond_avisos_envios", () => db.from("cond_avisos_envios")).select("id", { count: "exact", head: true }).eq("aviso_id", avisoId).eq("status", "falha");
+    const { data: atual } = await consultaPorProcedure(db, "cond_avisos", () => db.from("cond_avisos")).select("status").eq("id", avisoId).single();
     await db.from("cond_avisos").update({ enviados: ok ?? 0, falhas: fa ?? 0, finalizado_em: new Date().toISOString(), ...(atual?.status === "enviando" ? { status: "enviado" } : {}) }).eq("id", avisoId);
     atualizar(avisoId, { estado: "concluido" });
   } catch (x) {

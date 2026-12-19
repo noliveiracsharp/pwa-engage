@@ -1,3 +1,4 @@
+import { consultaPorProcedure } from "@/lib/consulta-rpc";
 import { abrirArquivo } from "@/components/layout/VisualizadorArquivo";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -413,13 +414,13 @@ function GruposTarefa({ me, empresaId, selecionados, onAplicar }: {
   const { data: grupos = [] } = useQuery({
     queryKey: key, enabled: !!me && !!empresaId,
     queryFn: async () => {
-      const { data: meus } = await supabase.from("chat_interno_participantes").select("canal_id").eq("usuario_id", me);
+      const { data: meus } = await consultaPorProcedure(supabase, "chat_interno_participantes", () => supabase.from("chat_interno_participantes")).select("canal_id").eq("usuario_id", me);
       const ids = ((meus ?? []) as Row[]).map((m) => String(m["canal_id"]));
       if (!ids.length) return [] as { id: string; nome: string; membros: string[] }[];
-      const { data: canais } = await supabase.from("chat_interno_canais").select("id,nome,tipo,empresa_id").in("id", ids).eq("tipo", "grupo");
+      const { data: canais } = await consultaPorProcedure(supabase, "chat_interno_canais", () => supabase.from("chat_interno_canais")).select("id,nome,tipo,empresa_id").in("id", ids).eq("tipo", "grupo");
       const lista = ((canais ?? []) as Row[]).filter((c) => !empresaId || String(c["empresa_id"]) === empresaId);
       if (!lista.length) return [];
-      const { data: parts } = await supabase.from("chat_interno_participantes").select("canal_id,usuario_id").in("canal_id", lista.map((c) => String(c["id"])));
+      const { data: parts } = await consultaPorProcedure(supabase, "chat_interno_participantes", () => supabase.from("chat_interno_participantes")).select("canal_id,usuario_id").in("canal_id", lista.map((c) => String(c["id"])));
       return lista.map((c) => ({
         id: String(c["id"]), nome: String(c["nome"] ?? "Grupo"),
         membros: ((parts ?? []) as Row[]).filter((x) => String(x["canal_id"]) === String(c["id"])).map((x) => String(x["usuario_id"])),

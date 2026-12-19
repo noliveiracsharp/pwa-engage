@@ -1,3 +1,4 @@
+import { projecaoColunas } from "@/lib/consulta-rpc";
 import { useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Star } from "lucide-react";
@@ -89,6 +90,7 @@ export function usePesquisaSatisfacao() {
   }
 
   async function enviarPesquisa(p: Pedido) {
+    if (!colsMsg?.length) { toast.error("Aguarde o carregamento dos campos da mensagem."); return; }
     const atId = text(pick(p.atendimento, ["id"]));
     const instId = pick(p.atendimento, A.instancia);
     let instancia = p.instancia;
@@ -107,7 +109,7 @@ export function usePesquisaSatisfacao() {
       usuario_id: usuarioId, empresa_id: empresaId, instancia_id: instId, status_envio: "pendente",
     };
     const { data: salva, error } = await supabase
-      .from("atendimentos_mensagem").insert(filterPayload(payload, colsMsg)).select().single();
+      .from("atendimentos_mensagem").insert(filterPayload(payload, colsMsg)).select(projecaoColunas(colsMsg)).returns<Row[]>().single();
     if (error) { toast.error(`Não foi possível registrar a pesquisa: ${error.message}`); return; }
     // Nova pesquisa: limpa a nota anterior até o cliente responder.
     if (atId) {

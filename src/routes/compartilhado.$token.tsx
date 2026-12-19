@@ -12,7 +12,6 @@ import { Badge } from "@/components/ui/badge";
 import { atividadePct, C, fmtDate, isDone, periodo, prioridadeClass, progressoCor, tarefaPct } from "@/lib/projetos";
 import { pick, type Row } from "@/lib/row";
 import { LegendaBlocos } from "@/components/projetos/LegendaCores";
-import { tabelaLeitura } from "@/lib/procedures-lista";
 
 export const Route = createFileRoute("/compartilhado/$token")({
   staticData: { sitemap: false },
@@ -35,14 +34,6 @@ const DAY = 86_400_000;
 const toTime = (v: unknown) => (v ? new Date(String(v).slice(0, 10) + "T00:00:00").getTime() : NaN);
 const one = (v: unknown): Row | undefined => (Array.isArray(v) ? (v[0] as Row) : (v as Row) ?? undefined);
 
-/** Tenta selects com join; se o relacionamento não existir, cai para "*". */
-async function trySelect(table: string, selects: string[], apply: (q: any) => any): Promise<Row[]> {
-  for (const s of selects) {
-    const { data, error } = await apply(supabase.from(table).select(s));
-    if (!error) return (data ?? []) as Row[];
-  }
-  return [];
-}
 
 function Compartilhado() {
   const { token } = Route.useParams();
@@ -68,25 +59,19 @@ function Compartilhado() {
   useEffect(() => {
     (async () => {
       // Projeto e tarefas pelo token (procedure): o link abre igual para o cliente e para um colaborador
-      // logado que não participa do projeto. Sem a procedure no banco, usa a leitura anterior.
+      // logado que não participa do projeto. Nunca retorna às tabelas em caso de erro.
       const { data: base, error: eBase } = await supabase.rpc("compartilhado_projeto" as never, { p_token: token } as never);
       const pacote = !eBase && base && typeof base === "object" ? (base as Row) : null;
       const projRpc = pacote && pacote["projeto"] && typeof pacote["projeto"] === "object" ? (pacote["projeto"] as Row) : null;
-      const proj = projRpc ?? (eBase ? (await trySelect("projetos", ["*, empresas(*)", "*"], (q) => q.eq("token_compartilhamento", token).limit(1)))[0] : undefined);
+      const proj = projRpc;
       if (!proj) { setEstado("erro"); return; }
       let emp = one(proj["empresas"]);
       if (!emp && proj["empresa_id"]) {
-        const { data } = await tabelaLeitura("empresas").eq("id", proj["empresa_id"] as never).maybeSingle();
+        const { data } = await supabase.rpc("compartilhado_empresa" as never, { p_token: token } as never);
         emp = (data as Row) ?? undefined;
       }
-      const pid = pick(proj, ["id", "projeto_id"]);
-      const col = C.tarefa.projeto[0]!;
       const tRpc = pacote?.["tarefas"];
-      const t = projRpc && Array.isArray(tRpc) ? (tRpc as Row[]) : await trySelect(
-        "projetos_tarefas",
-        ["*, usuarios(nome)", "*"],
-        (q) => q.eq(col, pid as never).order("ordem", { ascending: true }),
-      );
+      const t = Array.isArray(tRpc) ? tRpc as Row[] : [];
       const { data: rs } = await supabase.rpc("compartilhado_responsaveis" as never, { p_token: token } as never);
       const mapa = new Map<string, { nome: string; departamento: string }>();
       for (const r of ((rs ?? []) as Row[])) mapa.set(String(r["id"]), { nome: String(r["nome"] ?? ""), departamento: String(r["departamento"] ?? "") });

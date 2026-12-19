@@ -1,3 +1,4 @@
+import { consultaPorProcedure } from "@/lib/consulta-rpc";
 import { JORNADA_24H, JORNADA_COMERCIAL_PADRAO, lerJornada, type Jornada } from "@/lib/sla-etapa";
 import { useEffect, useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
@@ -343,8 +344,8 @@ export function KanbanConfigDialog({
     .sort((x, y) => Number(x["ordem"] ?? 0) - Number(y["ordem"] ?? 0));
 
   const contarOrcamentos = async () => {
-    const { count } = await supabase
-      .from("orcamentos")
+    const { count } = await consultaPorProcedure(supabase, "orcamentos", () => supabase
+      .from("orcamentos"))
       .select("id", { count: "exact", head: true })
       .eq("kanban_nome_id" as never, kanbanId as never);
     return count ?? 0;

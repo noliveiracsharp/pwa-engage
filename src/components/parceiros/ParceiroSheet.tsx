@@ -1,3 +1,4 @@
+import { consultaPorProcedure } from "@/lib/consulta-rpc";
 import { useEffect, useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
@@ -102,7 +103,7 @@ async function gravarFiscalEmpresa(id: string, dados: Record<string, string | nu
 async function gravarFiscalNovo(doc: string, dados: Record<string, string | null>): Promise<void> {
   for (let i = 0; i < 6; i++) {
     await new Promise((ok) => setTimeout(ok, 1500));
-    const { data } = await supabase.from("parceiros").select("id").eq("documento", doc as never).order("created_at", { ascending: false }).limit(1);
+    const { data } = await consultaPorProcedure(supabase, "parceiros", () => supabase.from("parceiros")).select("id").eq("documento", doc as never).order("created_at", { ascending: false }).limit(1);
     const id = (data as { id?: string }[] | null)?.[0]?.id;
     if (id) { await gravarFiscalEmpresa(id, dados); return; }
   }
@@ -220,7 +221,7 @@ export function ParceiroSheet({ open, onOpenChange, record, readOnly: roTela, sa
   useEffect(() => {
     if (!open || !recId) return;
     let vivo = true;
-    void supabase.from("empresas").select(FISCAL_EMPRESA.join(",")).eq("id", recId as never).maybeSingle().then(({ data }) => {
+    void consultaPorProcedure(supabase, "empresas", () => supabase.from("empresas")).select(FISCAL_EMPRESA.join(",")).eq("id", recId as never).maybeSingle().then(({ data }) => {
       if (!vivo || !data) return;
       const d = data as unknown as Record<string, unknown>;
       setF((p) => ({ ...p, ...Object.fromEntries(FISCAL_EMPRESA.map((k) => [k, d[k] == null ? "" : String(d[k])])) }));
@@ -231,7 +232,7 @@ export function ParceiroSheet({ open, onOpenChange, record, readOnly: roTela, sa
     setWl(vazioWl()); setWlMudou(false);
     if (!open || !recId || !condo) return;
     let vivo = true;
-    void supabase.from("empresas").select(WL_KEYS.join(",")).eq("id", recId as never).maybeSingle().then(({ data }) => {
+    void consultaPorProcedure(supabase, "empresas", () => supabase.from("empresas")).select(WL_KEYS.join(",")).eq("id", recId as never).maybeSingle().then(({ data }) => {
       if (!vivo || !data) return;
       const d = data as unknown as Record<string, unknown>;
       setWl(Object.fromEntries(WL_KEYS.map((k) => [k, d[k] == null ? "" : String(d[k])])) as Record<WlKey, string>);

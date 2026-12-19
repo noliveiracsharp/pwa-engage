@@ -47,7 +47,7 @@ function TemplatesPage() {
 
   async function criar() {
     if (!novo.trim()) return;
-    const { data, error } = await supabase.from(T).insert(filterPayload(stamp({ nome: novo.trim() }, true), cols) as never).select().maybeSingle();
+    const { data, error } = await supabase.from(T).insert(filterPayload(stamp({ nome: novo.trim() }, true), cols) as never).select("id").maybeSingle();
     if (error) { console.error(error); toast.error(error.message); return; }
     setNovo(""); await refresh();
     if (data) setSel(String(rowId(data as never)));

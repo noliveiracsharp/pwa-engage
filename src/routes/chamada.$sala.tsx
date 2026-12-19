@@ -1,3 +1,4 @@
+import { consultaPorProcedure } from "@/lib/consulta-rpc";
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { Video } from "lucide-react";
@@ -38,7 +39,7 @@ function ChamadaPublica() {
     const uid = usuario?.["id"] ? String(usuario["id"]) : "";
     if (usuario?.["nome"]) setNome((n) => n || String(usuario["nome"]));
     if (!rid || !uid) return;
-    void (supabase.from("reunioes" as never) as any).select("criado_por,sala").eq("id", rid).maybeSingle()
+    void (consultaPorProcedure(supabase, "reunioes", () => supabase.from("reunioes" as never)) as any).select("criado_por,sala").eq("id", rid).maybeSingle()
       .then(({ data }: { data: { criado_por: string; sala: string } | null }) => setOrg(!!data && data.sala === sala && String(data.criado_por) === uid));
   }, [usuario, sala]);
   const valida = /^atendeai-[a-z0-9]+$/.test(sala);

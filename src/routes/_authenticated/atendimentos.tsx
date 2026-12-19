@@ -1,3 +1,4 @@
+import { consultaPorProcedure } from "@/lib/consulta-rpc";
 import { usePagePermissions } from "@/hooks/usePagePermissions";
 import { useKanbansPermitidos } from "@/hooks/useKanbansPermitidos";
 import { ProtocoloBadge } from "@/components/atendimentos/ProtocoloBadge";
@@ -176,7 +177,7 @@ function AtendimentosChat({ comAbas = false }: { comAbas?: boolean }) {
     queryKey: ["table", "usuario_kanban", usuarioId],
     enabled: false && !!usuarioId && !isMaster,
     queryFn: async (): Promise<string[]> => {
-      const { data, error } = await supabase.from("usuario_kanban").select("kanban_nome_id").eq("usuario_id", usuarioId);
+      const { data, error } = await consultaPorProcedure(supabase, "usuario_kanban", () => supabase.from("usuario_kanban")).select("kanban_nome_id").eq("usuario_id", usuarioId);
       if (error) throw error;
       return ((data ?? []) as Row[]).map((r) => text(r["kanban_nome_id"]));
     },

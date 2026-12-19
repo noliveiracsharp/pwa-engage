@@ -1,3 +1,4 @@
+import { consultaPorProcedure } from "@/lib/consulta-rpc";
 import { useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { adicionarAviso } from "@/lib/avisos";
@@ -15,7 +16,7 @@ export function useAvisosFrota(ativo: boolean) {
     const checar = async () => {
       const [{ data: planos, error }, { data: veiculos }] = await Promise.all([
         tabelaLeitura("veiculos_manutencao_planos").neq("ativo", false),
-        supabase.from("veiculos").select("id, placa, modelo, km_atual"),
+        consultaPorProcedure(supabase, "veiculos", () => supabase.from("veiculos")).select("id, placa, modelo, km_atual"),
       ]);
       if (parado || error || !planos?.length) return;
       const vById = new Map(((veiculos ?? []) as Row[]).map((v) => [String(v["id"]), v]));

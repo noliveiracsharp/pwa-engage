@@ -1,3 +1,4 @@
+import { consultaPorProcedure } from "@/lib/consulta-rpc";
 import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { AlertTriangle, Pencil, Phone, Plus, Search, Trash2 } from "lucide-react";
@@ -28,7 +29,7 @@ export function InterfoneRamais({ condominioId, canUpdate }: { condominioId: str
   const qc = useQueryClient();
   const chave = ["cond", "interfone_ramais", condominioId];
   const q = useQuery({ queryKey: chave, queryFn: async () => { const r = await tabelaLeitura("cond_interfone_ramais").eq("condominio_id", condominioId).order("nome"); if (r.error) throw r.error; return (r.data ?? []) as Row[]; } });
-  const espQ = useQuery({ queryKey: ["cond", "espacos_sel", condominioId], queryFn: async () => { const r = await db.from("cond_espacos").select("id,nome").eq("condominio_id", condominioId); return (r.data ?? []) as Row[]; } });
+  const espQ = useQuery({ queryKey: ["cond", "espacos_sel", condominioId], queryFn: async () => { const r = await consultaPorProcedure(db, "cond_espacos", () => db.from("cond_espacos")).select("id,nome").eq("condominio_id", condominioId); return (r.data ?? []) as Row[]; } });
   const [busca, setBusca] = useState("");
   const [f, setF] = useState<typeof VAZIO | null>(null);
   const [salvando, setSalvando] = useState(false);

@@ -1,3 +1,4 @@
+import { consultaPorProcedure } from "@/lib/consulta-rpc";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import type { ModelosContrato, SecaoContrato } from "@/lib/propostas";
@@ -11,7 +12,7 @@ export function useModelosContrato(empresaId: string | null | undefined, enabled
     enabled: enabled && !!empresaId,
     staleTime: 60_000,
     queryFn: async (): Promise<ModelosContrato> => {
-      const { data, error } = await db.from("contratos_modelos").select("secao,conteudo").eq("empresa_id", empresaId);
+      const { data, error } = await consultaPorProcedure(db, "contratos_modelos", () => db.from("contratos_modelos")).select("secao,conteudo").eq("empresa_id", empresaId);
       if (error) return {}; // tabela ainda não criada: usa o padrão
       const out: ModelosContrato = {};
       for (const r of (data ?? []) as Array<{ secao: SecaoContrato; conteudo: string | null }>) {

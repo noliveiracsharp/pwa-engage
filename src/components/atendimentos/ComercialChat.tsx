@@ -1,3 +1,4 @@
+import { projecaoColunas } from "@/lib/consulta-rpc";
 import { useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -81,8 +82,9 @@ export function ComercialChat({ atendimento, pessoa, instancia, usuarios, orcame
   }
 
   async function enviarCliente(conteudo: string) {
+    if (!colsMsg?.length) { toast.error("Aguarde o carregamento dos campos da mensagem."); return; }
     const payload = { atendimento_id: atId, mensagem: conteudo, conteudo, texto: conteudo, tipo: "texto", msg_interna: false, usuario_id: usuarioId, empresa_id: empresaId, instancia_id: pick(atendimento, A.instancia), status_envio: "pendente" };
-    const { data, error } = await supabase.from("atendimentos_mensagem").insert(filterPayload(payload, colsMsg) as never).select().single();
+    const { data, error } = await supabase.from("atendimentos_mensagem").insert(filterPayload(payload, colsMsg) as never).select(projecaoColunas(colsMsg)).returns<Row[]>().single();
     if (error) return void toast.error(error.message);
     const mid = (data as Row | null)?.["id"];
     try {

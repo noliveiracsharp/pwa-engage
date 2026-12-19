@@ -1,3 +1,4 @@
+import { projecaoColunas } from "@/lib/consulta-rpc";
 import { comprimirImagem } from "@/lib/image-compress";
 import { dispararPush } from "@/lib/push";
 import { UploadInfo } from "@/components/ui/upload-info";
@@ -326,7 +327,8 @@ export function ChatPainel({ atendimento, pessoa, instancia, kanbans, etapas, no
   );
 
   async function atualizarAtendimento(values: Row, ok: string) {
-    const { data, error } = await supabase.from("atendimentos").update(filterPayload(values, colsAt)).eq("id", id).select().single();
+    if (!colsAt?.length) { toast.error("Aguarde o carregamento dos campos do atendimento."); return false; }
+    const { data, error } = await supabase.from("atendimentos").update(filterPayload(values, colsAt)).eq("id", id).select(projecaoColunas(colsAt)).returns<Row[]>().single();
     if (error || !data) {
       console.error(error);
       toast.error(error?.message ?? "Não foi possível confirmar a alteração do atendimento.");
@@ -344,6 +346,8 @@ export function ChatPainel({ atendimento, pessoa, instancia, kanbans, etapas, no
 
   async function enviar(conteudo: string, extra: Row = {}) {
     if (!conteudo.trim() && !extra["midia_url"]) return;
+    if (!colsMsg?.length) { toast.error("Aguarde o carregamento dos campos da mensagem antes de enviar."); return; }
+    const projecao = projecaoColunas(colsMsg);
     setEnviando(true);
     const payload: Row = {
       atendimento_id: id,
@@ -373,15 +377,20 @@ export function ChatPainel({ atendimento, pessoa, instancia, kanbans, etapas, no
     const chaveMsgs = ["table", "atendimentos_mensagem", "at", id];
     const tmpId = `tmp-${Date.now()}`;
     qc.setQueryData<Row[]>(chaveMsgs, (old) => [...(old ?? []), { ...payload, id: tmpId, created_at: new Date().toISOString() }]);
-    const { data: salva, error } = await supabase.from("atendimentos_mensagem").insert(filterPayload(payload, colsMsg)).select().single();
-    if (error) {
+    let persistida = false;
+    try {
+    const { data: salva, error } = await supabase.from("atendimentos_mensagem").insert(filterPayload(payload, colsMsg)).select(projecao).returns<Row[]>().single();
+    if (error || !salva) {
       setEnviando(false);
       qc.setQueryData<Row[]>(chaveMsgs, (old) => (old ?? []).filter((m) => m["id"] !== tmpId));
       setTexto(textoAnterior);
+      setRespondendo(citada);
+      setOfuscacao(ofuscacao);
       console.error(error);
-      toast.error(error.message);
+      toast.error(error?.message ?? "Não foi possível confirmar o registro da mensagem.");
       return;
     }
+    persistida = true;
     qc.setQueryData<Row[]>(chaveMsgs, (old) => {
       const sem = (old ?? []).filter((m) => m["id"] !== tmpId && m["id"] !== (salva as Row)["id"]);
       return [...sem, salva as Row];
@@ -435,6 +444,13 @@ export function ChatPainel({ atendimento, pessoa, instancia, kanbans, etapas, no
       void qc.invalidateQueries({ queryKey: ["table", "atendimentos_mensagem", "ultimas"] });
       })();
     }
+    } catch (e) {
+      if (!persistida) {
+        qc.setQueryData<Row[]>(chaveMsgs, (old) => (old ?? []).filter((m) => m["id"] !== tmpId));
+        setTexto(textoAnterior); setRespondendo(citada); setOfuscacao(ofuscacao);
+      }
+      toast.error(persistida ? "Mensagem salva, mas uma atualização posterior falhou. Não reenvie a mensagem." : e instanceof Error ? e.message : "Não foi possível registrar a mensagem.");
+    } finally { setEnviando(false); }
   }
 
   /** Nome do atendente em negrito no início da mensagem do WhatsApp. */
@@ -452,6 +468,7 @@ export function ChatPainel({ atendimento, pessoa, instancia, kanbans, etapas, no
   }
 
   async function iniciarChamada(video: boolean) {
+    if (!colsMsg?.length) { toast.error("Aguarde o carregamento dos campos da mensagem."); return; }
     const sala = novaSala();
     const quem = autores.get(text(usuarioId)) || "O atendente";
     const link = linkConvite(sala, video);
@@ -463,12 +480,13 @@ export function ChatPainel({ atendimento, pessoa, instancia, kanbans, etapas, no
   }
 
   async function enviarConvite(conteudo: string, ok = "Convite da chamada enviado ao cliente", autorId?: unknown) {
+    if (!colsMsg?.length) { toast.error("Aguarde o carregamento dos campos da mensagem."); return; }
     // Convite sempre vai para o cliente, mesmo se o modo nota interna estiver ligado.
     const payload: Row = {
       atendimento_id: id, mensagem: conteudo, conteudo, texto: conteudo, tipo: "texto", msg_interna: false,
       usuario_id: autorId ?? usuarioId, empresa_id: empresaId, instancia_id: pick(atendimento, A.instancia), status_envio: "pendente",
     };
-    const { data: salva, error } = await supabase.from("atendimentos_mensagem").insert(filterPayload(payload, colsMsg)).select().single();
+    const { data: salva, error } = await supabase.from("atendimentos_mensagem").insert(filterPayload(payload, colsMsg)).select(projecaoColunas(colsMsg)).returns<Row[]>().single();
     if (error) { toast.error(error.message); return; }
     const mid = (salva as Row | null)?.["id"];
     try {

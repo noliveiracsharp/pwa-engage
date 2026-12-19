@@ -1,3 +1,4 @@
+import { consultaPorProcedure } from "@/lib/consulta-rpc";
 import { useEffect, useState } from "react";
 import { Copy, KeyRound, Loader2 } from "lucide-react";
 import { toast } from "sonner";
@@ -17,7 +18,7 @@ export function CaptacaoLeads({ canEdit }: { canEdit: boolean }) {
 
   useEffect(() => {
     if (!empresaId) return;
-    void supabase.from("empresas").select("leads_chave").eq("id", String(empresaId)).maybeSingle()
+    void consultaPorProcedure(supabase, "empresas", () => supabase.from("empresas")).select("leads_chave").eq("id", String(empresaId)).maybeSingle()
       .then(({ data }) => { setChave(((data as Record<string, unknown> | null)?.["leads_chave"] as string) ?? null); setLido(true); });
   }, [empresaId]);
 

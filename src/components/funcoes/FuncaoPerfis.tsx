@@ -117,7 +117,7 @@ export function FuncaoPerfis({ funcaoId, vertical = "geral" }: Props) {
     setSaving(true);
     const { data, error } = await supabase.from("perfil")
       .insert(empresaId !== undefined ? { descricao, empresa_id: empresaId, ...(condominio ? { vertical: "condominio" } : {}) } : { descricao })
-      .select().single();
+      .select("id").single();
     setSaving(false);
     if (error) {
       toast.error(error.message);

@@ -28,9 +28,11 @@ export const Route = createFileRoute("/api/public/widget-mensagem")({
           return json({ ok: false, erro: "dados" }, 400);
         }
         const texto = c.texto.trim();
+        const segredo = segredoServidor();
+        if (!segredo) return json({ ok: false, erro: "serviço não configurado" }, 503);
         const db = clienteBanco();
         const { data, error } = await db.rpc("widget_fluxo_receber", {
-          p_segredo: segredoServidor(), p_sessao: c.sessao, p_atendimento: c.atendimento, p_texto: texto,
+          p_segredo: segredo, p_sessao: c.sessao, p_atendimento: c.atendimento, p_texto: texto,
         });
         if (error) {
           if (/Conversa não encontrada|Sessão inválida/i.test(error.message)) return json({ ok: false, erro: "conversa" }, 404);

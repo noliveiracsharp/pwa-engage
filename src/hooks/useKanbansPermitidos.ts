@@ -1,3 +1,4 @@
+import { consultaPorProcedure } from "@/lib/consulta-rpc";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/useAuth";
@@ -13,7 +14,7 @@ export function useKanbansPermitidos() {
     queryKey: ["table", "perfil_kanban"],
     enabled: !isMaster && !!usuario,
     queryFn: async (): Promise<VinculoPerfilKanban[]> => {
-      const { data, error } = await supabase.from("perfil_kanban" as never).select("kanban_nome_id, perfil_id");
+      const { data, error } = await consultaPorProcedure(supabase, "perfil_kanban" as never, () => supabase.from("perfil_kanban" as never)).select("kanban_nome_id, perfil_id");
       if (error) throw error;
       return ((data ?? []) as Row[]).map((r) => ({
         kanban_nome_id: String(r["kanban_nome_id"]),

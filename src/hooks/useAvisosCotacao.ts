@@ -1,3 +1,4 @@
+import { consultaPorProcedure } from "@/lib/consulta-rpc";
 import { useEffect } from "react";
 import { supabase } from "@/integrations/supabase/client";
 import { type Row } from "@/lib/row";
@@ -26,7 +27,7 @@ export function useAvisosCotacao() {
       });
       if (som) tocarSom("cliente" as never);
     };
-    void supabase.from("cotacoes").select("id, numero, status").eq("empresa_id", empresaId as never).eq("status", "aguardando_aprovacao" as never)
+    void consultaPorProcedure(supabase, "cotacoes", () => supabase.from("cotacoes")).select("id, numero, status").eq("empresa_id", empresaId as never).eq("status", "aguardando_aprovacao" as never)
       .then(({ data }) => (data ?? []).forEach((c) => avisar(c as Row, false)));
     const ch = supabase
       .channel(`cotacoes-aprov-${empresaId}`)

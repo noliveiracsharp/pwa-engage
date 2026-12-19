@@ -1,3 +1,4 @@
+import { consultaPorProcedure } from "@/lib/consulta-rpc";
 import { imprimirDre } from "@/components/relatorios/DreRelatorioPDF";
 import { TituloRelatorio, type TituloRelatorioDados } from "@/components/financeiro/TituloRelatorio";
 import { Carregando } from "@/components/financeiro/Carregando";
@@ -70,7 +71,7 @@ async function replicarItensTitulo(origemId: string, destinos: string[]) {
   const { data: itens, error } = await lerTabela("financeiro_titulos_itens", (q) => q.eq("titulo_id", origemId));
   if (error || !itens?.length) return;
   const linhas = itens as Row[];
-  const { data: tits, error: e1 } = await supabase.from("financeiro_titulos").select("id,valor").in("id", [origemId, ...ids] as never);
+  const { data: tits, error: e1 } = await consultaPorProcedure(supabase, "financeiro_titulos", () => supabase.from("financeiro_titulos")).select("id,valor").in("id", [origemId, ...ids] as never);
   if (e1) throw e1;
   const valorDe = new Map(((tits ?? []) as Row[]).map((t) => [text(t["id"]), Number(t["valor"]) || 0]));
   const base = linhas.reduce((s, l) => s + (Number(l["valor"]) || 0), 0) || valorDe.get(origemId) || 0;
@@ -384,7 +385,7 @@ function Titulos({ tipo, perms }: { tipo: TipoTitulo; perms: Perms }) {
     queryFn: async () => {
       const out: Row[] = [];
       for (let i = 0; i < seriesIds.length; i += 150) {
-        const { data, error } = await supabase.from("financeiro_titulos").select("id,origem_tipo,origem_id,descricao,vencimento").eq("tipo", tipo).eq("origem_tipo", "manual").in("origem_id", seriesIds.slice(i, i + 150));
+        const { data, error } = await consultaPorProcedure(supabase, "financeiro_titulos", () => supabase.from("financeiro_titulos")).select("id,origem_tipo,origem_id,descricao,vencimento").eq("tipo", tipo).eq("origem_tipo", "manual").in("origem_id", seriesIds.slice(i, i + 150));
         if (error) throw error;
         out.push(...((data ?? []) as Row[]));
       }

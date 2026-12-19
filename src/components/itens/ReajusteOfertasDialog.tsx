@@ -1,3 +1,4 @@
+import { consultaPorProcedure } from "@/lib/consulta-rpc";
 import { useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Lock } from "lucide-react";
@@ -33,7 +34,7 @@ export function ReajusteOfertasDialog({ open, onOpenChange, itemId, itemNome, no
     enabled: open && !!itemId,
     queryKey: ["reajuste-ofertas", itemId],
     queryFn: async () => {
-      const { data: li, error } = await db.from("orcamento_itens").select("orcamento_id").eq("item_id", itemId);
+      const { data: li, error } = await consultaPorProcedure(db, "orcamento_itens", () => db.from("orcamento_itens")).select("orcamento_id").eq("item_id", itemId);
       if (error) throw error;
       const ids = [...new Set((li ?? []).map((r: any) => String(r.orcamento_id)))];
       if (!ids.length) return { ofertas: [] as any[], etapas: [] as EtapaRef[] };

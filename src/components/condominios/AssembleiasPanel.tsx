@@ -1,3 +1,4 @@
+import { consultaPorProcedure } from "@/lib/consulta-rpc";
 import { tr, useIdioma } from "@/lib/i18n";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -348,10 +349,10 @@ function Detalhe({ assembleia: a, blocos, unidades, perms, onVoltar, onEditar, o
   };
   const gerarPreAssembleia = async () => {
     if (!(await confirmar({ title: "Gerar Pré-Assembleia?", description: "Será criada uma enquete em rascunho no módulo Enquetes & Pesquisas, com uma pergunta por pauta. Revise e publique por lá.", confirmText: "Gerar enquete" }))) return;
-    const { data: ps, error: e1 } = await db.from("cond_assembleia_pautas").select("id,titulo,ordem").eq("assembleia_id", id).order("ordem");
+    const { data: ps, error: e1 } = await consultaPorProcedure(db, "cond_assembleia_pautas", () => db.from("cond_assembleia_pautas")).select("id,titulo,ordem").eq("assembleia_id", id).order("ordem");
     if (e1) { toast.error(erroMsg(e1)); return; }
     const ids = (ps ?? []).map((p: Row) => p["id"]);
-    const { data: ops } = ids.length ? await db.from("cond_assembleia_opcoes_voto").select("pauta_id,descricao,ordem").in("pauta_id", ids).order("ordem") : { data: [] };
+    const { data: ops } = ids.length ? await consultaPorProcedure(db, "cond_assembleia_opcoes_voto", () => db.from("cond_assembleia_opcoes_voto")).select("pauta_id,descricao,ordem").in("pauta_id", ids).order("ordem") : { data: [] };
     const { data: nova, error } = await db.from("cond_enquetes").insert({
       condominio_id: s(a["condominio_id"]), titulo: `Pré-Assembleia: ${s(a["titulo"])}`, status: "rascunho",
       descricao: `<p>Consulta prévia, sem valor de voto, para conhecer a opinião dos condôminos sobre as pautas da ${s(a["tipo"])} "${s(a["titulo"])}".</p>`,

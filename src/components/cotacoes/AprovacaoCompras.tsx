@@ -1,3 +1,4 @@
+import { consultaPorProcedure } from "@/lib/consulta-rpc";
 import { useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CheckCircle2, Clock, ShieldCheck, Star, X, XCircle } from "lucide-react";
@@ -202,7 +203,7 @@ export function PainelAprovacaoCotacao({ cotacaoId, valorTotal, onSituacao, chil
     enabled: empresaId != null && Boolean(cfg?.limiteMensal),
     queryFn: async () => {
       const ini = new Date(); ini.setDate(1); ini.setHours(0, 0, 0, 0);
-      const { data } = await supabase.from("pedidos_compra").select("total,cotacao_id,status").eq("empresa_id", empresaId as never).gte("created_at", ini.toISOString());
+      const { data } = await consultaPorProcedure(supabase, "pedidos_compra", () => supabase.from("pedidos_compra")).select("total,cotacao_id,status").eq("empresa_id", empresaId as never).gte("created_at", ini.toISOString());
       return ((data ?? []) as Row[]).filter((p) => String(p["cotacao_id"] ?? "") !== cotacaoId && !/cancel/i.test(String(p["status"] ?? ""))).reduce((s, p) => s + (Number(p["total"]) || 0), 0);
     },
   });

@@ -1,3 +1,4 @@
+import { consultaPorProcedure } from "@/lib/consulta-rpc";
 import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Accessibility, Ban, IdCard, Loader2, ShieldCheck, SlidersHorizontal, UserRound } from "lucide-react";
@@ -41,7 +42,7 @@ function usePreferenciasCatalogo() {
   return useQuery({
     queryKey: ["cond", "catalogo", "cond_preferencias_catalogo"],
     queryFn: async (): Promise<PreferenciaCatalogo[]> => {
-      const { data, error } = await db.from("cond_preferencias_catalogo").select("chave,descricao,publico,padrao,ordem").eq("ativo", true).order("ordem");
+      const { data, error } = await consultaPorProcedure(db, "cond_preferencias_catalogo", () => db.from("cond_preferencias_catalogo")).select("chave,descricao,publico,padrao,ordem").eq("ativo", true).order("ordem");
       if (error) return [];
       return data ?? [];
     },
@@ -53,7 +54,7 @@ function useProfissoes() {
     queryKey: ["cond", "catalogo", "cond_profissoes"],
     staleTime: 60 * 60 * 1000,
     queryFn: async (): Promise<string[]> => {
-      const { data, error } = await db.from("cond_profissoes").select("titulo").order("titulo").limit(5000);
+      const { data, error } = await consultaPorProcedure(db, "cond_profissoes", () => db.from("cond_profissoes")).select("titulo").order("titulo").limit(5000);
       if (error) return [];
       return (data ?? []).map((r: Row) => s(r["titulo"]));
     },
@@ -136,7 +137,7 @@ export function PessoaDialog({ unidadeId, lado, papeis, gestor, pessoa, vinculo,
       }
       let vincId = s(vinculo?.["id"]);
       if (!vincId) {
-        const { data } = await db.from("cond_unidades_vinculos").select("id").eq("cond_unidade_id", unidadeId).eq("usuario_id", uid).maybeSingle();
+        const { data } = await consultaPorProcedure(db, "cond_unidades_vinculos", () => db.from("cond_unidades_vinculos")).select("id").eq("cond_unidade_id", unidadeId).eq("usuario_id", uid).maybeSingle();
         vincId = s(data?.id);
       }
       if (vincId) {

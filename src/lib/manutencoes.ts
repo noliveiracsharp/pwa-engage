@@ -1,3 +1,4 @@
+import { consultaPorProcedure } from "@/lib/consulta-rpc";
 import { supabase } from "@/integrations/supabase/client";
 import { instanciaParaAvisos, ordenarParaAvisos } from "@/lib/instancia-finalidade";
 import { comprimirImagem } from "@/lib/image-compress";
@@ -109,7 +110,7 @@ export function prazoSla(abertura: Date, prioridade: string) {
 
 export async function proximoNumeroOs(empresaId: string | number | undefined) {
   const ano = new Date().getFullYear();
-  let q = supabase.from("manutencao_os").select("numero").like("numero", `OS-${ano}-%`);
+  let q = consultaPorProcedure(supabase, "manutencao_os", () => supabase.from("manutencao_os")).select("numero").like("numero", `OS-${ano}-%`);
   if (empresaId !== undefined) q = q.eq("empresa_id", String(empresaId));
   const { data } = await q;
   let max = 0;

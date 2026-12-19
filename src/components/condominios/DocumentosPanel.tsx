@@ -1,3 +1,4 @@
+import { consultaPorProcedure } from "@/lib/consulta-rpc";
 import { useQueryClient } from "@tanstack/react-query";
 import { useEffect, useMemo, useState } from "react";
 import { Activity, AlertTriangle, Paperclip, Settings2, RotateCcw, CalendarClock, Eye, Megaphone, Send, FileText, FolderOpen, Loader2, Pencil, Plus, Search, Trash2, X } from "lucide-react";
@@ -328,7 +329,7 @@ function CategoriasDialog({ condominioId, rows, contagem, onClose }: { condomini
   }
   async function idDe(codigo: string): Promise<string> {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const { data, error } = await (supabase as any).from("cond_documentos_categorias").select("id").eq("condominio_id", condominioId).eq("codigo", codigo).single();
+    const { data, error } = await consultaPorProcedure((supabase as any), "cond_documentos_categorias", () => (supabase as any).from("cond_documentos_categorias")).select("id").eq("condominio_id", condominioId).eq("codigo", codigo).single();
     if (error) throw error;
     return data.id as string;
   }

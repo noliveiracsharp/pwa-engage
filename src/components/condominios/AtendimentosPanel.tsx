@@ -1,3 +1,4 @@
+import { consultaPorProcedure } from "@/lib/consulta-rpc";
 import { buscarDiretoria } from "./diretoria-data";
 import { CartaoIndicador, COR_SITUACAO, FaixaIndicadores, corIndicador } from "@/components/layout/FaixaIndicadores";
 import { ehDiretoria, FUNCOES_DIRETIVAS_UNIDADE, podeResponderAtendimento, rotuloCargo } from "@/lib/cond-equipe";
@@ -75,7 +76,7 @@ export function AtendimentosPanel({ condominioId, nomeCondominio, blocos, unidad
   const horarios = normalizarHorarios(config?.["horarios"]);
   const { data: espacos = [] } = useQuery({
     queryKey: ["cond", "cond_espacos", "condominio_id", condominioId], enabled: !!condominioId,
-    queryFn: async (): Promise<Row[]> => ((await db.from("cond_espacos").select("id,nome").eq("condominio_id", condominioId)).data ?? []) as Row[],
+    queryFn: async (): Promise<Row[]> => ((await consultaPorProcedure(db, "cond_espacos", () => db.from("cond_espacos")).select("id,nome").eq("condominio_id", condominioId)).data ?? []) as Row[],
   });
   const { data: mencionaveis = [] } = useQuery({
     queryKey: ["cond", "atend-mencionaveis", condominioId], enabled: !!condominioId,
@@ -364,7 +365,7 @@ function Desempenho({ ctx }: { ctx: CtxAtend }) {
     queryFn: async (): Promise<Row[]> => {
       const out: Row[] = [];
       for (let i = 0; i < ids.length; i += 200) {
-        const { data } = await db.from("cond_atend_mensagens").select("atendimento_id,autor_id,autor_nome,autor_gestao,interna,created_at").in("atendimento_id", ids.slice(i, i + 200)).order("created_at");
+        const { data } = await consultaPorProcedure(db, "cond_atend_mensagens", () => db.from("cond_atend_mensagens")).select("atendimento_id,autor_id,autor_nome,autor_gestao,interna,created_at").in("atendimento_id", ids.slice(i, i + 200)).order("created_at");
         out.push(...((data ?? []) as Row[]));
       }
       return out;
@@ -372,7 +373,7 @@ function Desempenho({ ctx }: { ctx: CtxAtend }) {
   });
   const { data: cond } = useQuery({
     queryKey: ["cond", "empresa-doc", condominioId],
-    queryFn: async () => (await db.from("empresas").select("nome,titulo,logo,cnpj_cpf").eq("id", condominioId).maybeSingle()).data as Row | null,
+    queryFn: async () => (await consultaPorProcedure(db, "empresas", () => db.from("empresas")).select("nome,titulo,logo,cnpj_cpf").eq("id", condominioId).maybeSingle()).data as Row | null,
   });
 
   // Tempo de resposta da equipe: da última fala do morador (ou abertura) até a resposta da gestão, em horas úteis.
@@ -530,7 +531,7 @@ function Assuntos({ condominioId, assuntos, canEdit }: { condominioId: string; a
   });
   const { data: equipe = [] } = useQuery({
     queryKey: ["cond", "cond_equipe", "condominio_id", condominioId],
-    queryFn: async (): Promise<Row[]> => ((await db.from("cond_equipe").select("id,nome,cargo,vinculo,status").eq("condominio_id", condominioId)).data ?? []) as Row[],
+    queryFn: async (): Promise<Row[]> => ((await consultaPorProcedure(db, "cond_equipe", () => db.from("cond_equipe")).select("id,nome,cargo,vinculo,status").eq("condominio_id", condominioId)).data ?? []) as Row[],
   });
   // Corpo diretivo vindo das unidades (síndico, subsíndico, conselheiros) e usuários da administradora (empresa ativa).
   // A administradora é a vinculada ao condomínio (nunca a empresa da sessão, que pode ser a empresa mãe).
@@ -538,12 +539,12 @@ function Assuntos({ condominioId, assuntos, canEdit }: { condominioId: string; a
     queryKey: ["cond", "atend-resp-extras", condominioId],
     queryFn: async (): Promise<Row[]> => {
       const out: Row[] = [];
-      let cond: Row | null = (await db.from("parceiros").select("tipo_gestao,administradora_id").eq("id", condominioId).maybeSingle()).data as Row | null;
-      if (!cond?.["administradora_id"]) cond = ((await db.from("empresas").select("tipo_gestao,administradora_id").eq("id", condominioId).maybeSingle()).data as Row | null) ?? cond;
+      let cond: Row | null = (await consultaPorProcedure(db, "parceiros", () => db.from("parceiros")).select("tipo_gestao,administradora_id").eq("id", condominioId).maybeSingle()).data as Row | null;
+      if (!cond?.["administradora_id"]) cond = ((await consultaPorProcedure(db, "empresas", () => db.from("empresas")).select("tipo_gestao,administradora_id").eq("id", condominioId).maybeSingle()).data as Row | null) ?? cond;
       const empId = cond && s(cond["tipo_gestao"]) !== "autogestao" ? s(cond["administradora_id"]) : "";
       let admNome = "Administradora";
       if (empId) {
-        const { data: e } = await db.from("empresas").select("titulo,nome").eq("id", empId).maybeSingle();
+        const { data: e } = await consultaPorProcedure(db, "empresas", () => db.from("empresas")).select("titulo,nome").eq("id", empId).maybeSingle();
         admNome = s((e as Row | null)?.["titulo"]) || s((e as Row | null)?.["nome"]) || admNome;
       }
       for (const membro of await buscarDiretoria(condominioId)) {
@@ -553,7 +554,7 @@ function Assuntos({ condominioId, assuntos, canEdit }: { condominioId: string; a
           cargo: membro["cargo"], rotulo: `${FUNCOES_DIRETIVAS_UNIDADE[f]?.label ?? f}${membro["unidade_label"] ? ` (${s(membro["unidade_label"])})` : ""}` });
       }
       if (empId) {
-        const { data: adm } = await db.from("usuarios").select("id,nome,email,celular,cargo,status").eq("empresa_id", empId);
+        const { data: adm } = await consultaPorProcedure(db, "usuarios", () => db.from("usuarios")).select("id,nome,email,celular,cargo,status").eq("empresa_id", empId);
         for (const pz of (adm ?? []) as Row[]) {
           if (pz["status"] === false) continue;
           out.push({ chave: `a:${s(pz["id"])}`, usuario_id: pz["id"], nome: s(pz["nome"]) || s(pz["email"]), email: pz["email"], celular: pz["celular"], cargo: "assistente", vinculo: "administradora", rotulo: s(pz["cargo"]) ? `${s(pz["cargo"])} (${admNome})` : admNome });

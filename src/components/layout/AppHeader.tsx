@@ -1,3 +1,4 @@
+import { consultaPorProcedure } from "@/lib/consulta-rpc";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { HelpCircle, LogOut, Menu, Moon, RotateCw, Sun, User } from "lucide-react";
@@ -79,7 +80,7 @@ export function AppHeader({ onToggleSidebar }: { onToggleSidebar: () => void }) 
     queryKey: ["perfil-nome", String(perfilId ?? "")],
     enabled: perfilId !== undefined && perfilId !== null && String(perfilId) !== "",
     queryFn: async () => {
-      const { data } = await supabase.from("perfil").select("descricao").eq("id", perfilId as never).maybeSingle();
+      const { data } = await consultaPorProcedure(supabase, "perfil", () => supabase.from("perfil")).select("descricao").eq("id", perfilId as never).maybeSingle();
       return String((data as { descricao?: string } | null)?.descricao ?? "");
     },
   });

@@ -1,3 +1,4 @@
+import { consultaPorProcedure } from "@/lib/consulta-rpc";
 import { useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, FileText, Pencil, Plus, Tags, X } from "lucide-react";
@@ -21,7 +22,7 @@ export function useCategoriasFinanceiro(tipo: TipoTitulo) {
   const q = useQuery({
     queryKey: chave(tipo, empresaId),
     queryFn: async () => {
-      let req = supabase.from("financeiro_categorias" as never).select("id,nome,ativo,tipo").eq("tipo", tipo);
+      let req = consultaPorProcedure(supabase, "financeiro_categorias" as never, () => supabase.from("financeiro_categorias" as never)).select("id,nome,ativo,tipo").eq("tipo", tipo);
       if (empresaId) req = req.eq("empresa_id", empresaId as never);
       const { data, error } = await req;
       if (error) return null;

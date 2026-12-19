@@ -1,3 +1,4 @@
+import { projecaoColunas } from "@/lib/consulta-rpc";
 import { useChecklistGate } from "@/components/kanban/ChecklistGate";
 import { etiquetasDoQuadro } from "@/lib/etiquetas";
 import { useEffect, useState } from "react";
@@ -92,9 +93,10 @@ export function ContatoPainel({ atendimento, pessoa, usuarios, participantes, et
   const pesquisa = usePesquisaSatisfacao();
   const checklist = useChecklistGate();
   async function aplicarEtapa(etId: string, encerrando = false) {
+    if (!colsAt?.length) { toast.error("Aguarde o carregamento dos campos do atendimento."); return false; }
     // Ao encerrar, quem encerra fica como responsável (a avaliação vai para ele).
     const body = { ...etapaPayload(etId, etapas), ...(encerrando && meuId ? { usuario_responsavel_id: meuId } : {}) };
-    const { data, error } = await supabase.from("atendimentos").update(filterPayload(body, colsAt)).eq("id", atId).select().single();
+    const { data, error } = await supabase.from("atendimentos").update(filterPayload(body, colsAt)).eq("id", atId).select(projecaoColunas(colsAt)).returns<Row[]>().single();
     if (error || !data) { toast.error(error?.message ?? "Não foi possível confirmar a alteração."); return false; }
     otimista(data as Row);
     qc.invalidateQueries({ queryKey: ["table", "atendimentos"] });
@@ -130,9 +132,10 @@ export function ContatoPainel({ atendimento, pessoa, usuarios, participantes, et
   }
   // Update tolerante: se o cache de colunas falhar, remove a coluna inexistente apontada pelo banco e tenta de novo.
   async function atualizarAt(payload: Row) {
+    if (!colsAt?.length) return { error: { message: "Aguarde o carregamento dos campos do atendimento." } };
     let body = filterPayload(payload, colsAt);
     for (let i = 0; i < 6; i++) {
-      const { data, error } = await supabase.from("atendimentos").update(body as never).eq("id", atId).select().single();
+      const { data, error } = await supabase.from("atendimentos").update(body as never).eq("id", atId).select(projecaoColunas(colsAt)).returns<Row[]>().single();
       const col = error?.code === "PGRST204" ? /'([^']+)' column/.exec(error.message)?.[1] : undefined;
       if (!col || !(col in body)) {
         if (!error && data) otimista(data as Row);

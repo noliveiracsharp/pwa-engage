@@ -1,3 +1,4 @@
+import { consultaPorProcedure } from "@/lib/consulta-rpc";
 import { textoDetalhe } from "@/lib/orcamentos";
 import { supabase } from "@/integrations/supabase/client";
 import { lerTabela } from "@/lib/procedures-lista";
@@ -7,8 +8,8 @@ import { linhasDoTitulo, valoresFiscaisDoTitulo, type FonteRateio } from "@/lib/
 
 /** Quantos títulos uma origem já gerou (evita duplicar). */
 export async function contarTitulosDaOrigem(origemIds: string[], tipos: OrigemTitulo[]) {
-  const { count, error } = await supabase
-    .from("financeiro_titulos")
+  const { count, error } = await consultaPorProcedure(supabase, "financeiro_titulos", () => supabase
+    .from("financeiro_titulos"))
     .select("id", { count: "exact", head: true })
     .in("origem_id", origemIds)
     .in("origem_tipo", tipos);

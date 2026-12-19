@@ -1,3 +1,4 @@
+import { consultaPorProcedure } from "@/lib/consulta-rpc";
 import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Check, Loader2, LogOut, Pencil, Search, Trash2, UserMinus, UserPlus } from "lucide-react";
@@ -34,7 +35,7 @@ export function GerenciarGrupo({ open, onOpenChange, canal, me, meuNome, usuario
   const { data: membrosIds = [], isLoading } = useQuery({
     queryKey: key, enabled: open,
     queryFn: async () => {
-      const { data, error } = await supabase.from("chat_interno_participantes").select("usuario_id").eq("canal_id", canalId);
+      const { data, error } = await consultaPorProcedure(supabase, "chat_interno_participantes", () => supabase.from("chat_interno_participantes")).select("usuario_id").eq("canal_id", canalId);
       if (error) throw error;
       return ((data ?? []) as Row[]).map((r) => String(r["usuario_id"]));
     },

@@ -1,3 +1,4 @@
+import { consultaPorProcedure } from "@/lib/consulta-rpc";
 import { useEffect, useMemo, useState } from "react";
 import { CheckCheck, Loader2 } from "lucide-react";
 import { toast } from "sonner";
@@ -24,14 +25,14 @@ export function ConciliacaoPainel({ conta, movs, onFeito }: { conta: Row; movs: 
 
   useEffect(() => {
     void (async () => {
-      let q = supabase.from("financeiro_titulos").select("id,tipo,valor,valor_pago,vencimento,descricao,parceiro_id").eq("status", "aberto");
+      let q = consultaPorProcedure(supabase, "financeiro_titulos", () => supabase.from("financeiro_titulos")).select("id,tipo,valor,valor_pago,vencimento,descricao,parceiro_id").eq("status", "aberto");
       if (empresaId) q = q.eq("empresa_id", empresaId);
       const { data, error } = await q.limit(1000);
       if (error) { toast.error(error.message); setTitulos([]); return; }
       const ids = [...new Set((data ?? []).map((t) => text((t as Row)["parceiro_id"])).filter(Boolean))];
       const nomes = new Map<string, string>();
       if (ids.length) {
-        const { data: ps } = await supabase.from("parceiros").select("id,nome_fantasia,razao_social").in("id", ids);
+        const { data: ps } = await consultaPorProcedure(supabase, "parceiros", () => supabase.from("parceiros")).select("id,nome_fantasia,razao_social").in("id", ids);
         for (const p of (ps ?? []) as Row[]) nomes.set(text(rowId(p)), text(p["nome_fantasia"] || p["razao_social"]));
       }
       setTitulos((data ?? []).map((r) => {

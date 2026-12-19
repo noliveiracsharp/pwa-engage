@@ -1,3 +1,4 @@
+import { projecaoColunas } from "@/lib/consulta-rpc";
 import { useMemo, useState } from "react";
 import { etiquetasDoQuadro } from "@/lib/etiquetas";
 import { useQueryClient } from "@tanstack/react-query";
@@ -69,6 +70,7 @@ export function NovoAtendimentoDialog({ open, onOpenChange, instancias, kanbans,
     if (!inst || !kanban) { toast.error("Escolha a instância e o departamento."); return; }
     if (!novo && !pessoaId) { toast.error("Selecione ou cadastre o contato."); return; }
     if (novo && (!nome.trim() || digitos(fone).length < 10)) { toast.error("Informe nome e telefone com DDD."); return; }
+    if (!colsAt?.length) { toast.error("Aguarde o carregamento dos campos do atendimento."); return; }
     setSalvando(true);
     try {
       // 1. Pessoa
@@ -81,7 +83,7 @@ export function NovoAtendimentoDialog({ open, onOpenChange, instancias, kanbans,
           const { data, error } = await supabase
             .from("pessoas")
             .insert(filterPayload({ nome: nome.trim(), telefone: fone, empresa_id: empresaId, status: true }, colsPes))
-            .select()
+            .select("id")
             .single();
           if (error) throw error;
           pid = text(rowId(data as Row));
@@ -117,7 +119,7 @@ export function NovoAtendimentoDialog({ open, onOpenChange, instancias, kanbans,
         usuario_responsavel_id: usuarioId,
         empresa_id: empresaId,
       };
-      const { data: novoAt, error: eAt } = await supabase.from("atendimentos").insert(filterPayload(at, colsAt)).select().single();
+      const { data: novoAt, error: eAt } = await supabase.from("atendimentos").insert(filterPayload(at, colsAt)).select(projecaoColunas(colsAt)).returns<Row[]>().single();
       if (eAt) throw eAt;
       const aid = text(rowId(novoAt as Row));
       // 3. Etiquetas iniciais

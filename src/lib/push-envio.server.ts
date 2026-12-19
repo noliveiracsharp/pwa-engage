@@ -6,8 +6,8 @@ import { VAPID_PUBLICA } from "@/lib/push";
 type Aparelho = { endpoint: string; p256dh: string; auth: string };
 type Item = { id: string; titulo: string; corpo: string | null; url: string | null; tag: string | null; urgente: boolean; aparelhos: Aparelho[] };
 
-/** Segredo do servidor: variável de ambiente ou o padrão gravado em cond_interfone_segredo (hospedagens sem .env). */
-export const segredoServidor = (): string => process.env["INTERFONE_WHATS_SEGREDO"] || "d4bffe1933df9294d26844db8e6697ecb6e40e1923deae5a";
+/** Somente a chave privada configurada. Ausência nunca usa um valor público padrão. */
+export const segredoServidor = (): string | null => process.env["INTERFONE_WHATS_SEGREDO"] || null;
 
 const novoDb = () => createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, { auth: { persistSession: false, autoRefreshToken: false, storage: undefined } });
 
@@ -26,6 +26,7 @@ async function chavePrivada(db: any, segredo: string): Promise<string | null> {
 /** Envia as notificações pendentes da fila. Só roda no servidor. */
 export async function enviarPushPendentes(): Promise<{ enviados: number; erro?: string }> {
   const segredo = segredoServidor();
+  if (!segredo) return { enviados: 0, erro: "não configurado" };
   const db = novoDb();
   const privada = await chavePrivada(db, segredo);
   if (!privada) return { enviados: 0, erro: "não configurado" };

@@ -75,7 +75,7 @@ export function AbordagemSdr({ fila, empresaId, podeEditar, podeConfigurar, reca
       if (!temCanal(l, d.passo.canal)) { pulados++; await supabase.from("sdr_leads" as never).update(avancar as never).eq("id", l["id"] as never); continue; }
       try {
         if (d.passo.canal === "email") {
-          const { data, error } = await supabase.functions.invoke("cobranca-regua", { body: { acao: "sdr_email", lead_id: l["id"], assunto: preencherTexto(d.passo.assunto || "{{minha_empresa}}", vars), mensagem: texto, canal_id: canalEmail || undefined } });
+          const { data, error } = await supabase.functions.invoke("cobranca-regua", { body: { acao: "sdr_email", empresa_id: empresaId, lead_id: l["id"], assunto: preencherTexto(d.passo.assunto || "{{minha_empresa}}", vars), mensagem: texto, canal_id: canalEmail || undefined } });
           if (error || (data as { erro?: string })?.erro) throw new Error((data as { erro?: string })?.erro || "Motor de e-mail desatualizado (publique a versão 6).");
         } else {
           if (!inst) throw new Error("Nenhum WhatsApp conectado.");

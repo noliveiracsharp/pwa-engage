@@ -1,3 +1,4 @@
+import { consultaPorProcedure } from "@/lib/consulta-rpc";
 import { useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -38,7 +39,7 @@ export function BarraAprovacaoCotacao() {
       const { data: pend } = await tabelaLeitura("cotacoes").eq("empresa_id", empresaId as never).eq("status", "aguardando_aprovacao" as never);
       const rows = (pend ?? []) as Row[];
       if (!rows.length) return [] as Row[];
-      const { data: votos } = await supabase.from("cotacao_aprovacoes" as never).select("cotacao_id").eq("usuario_id", uid as never).in("cotacao_id", rows.map((p) => String(p["id"])) as never);
+      const { data: votos } = await consultaPorProcedure(supabase, "cotacao_aprovacoes" as never, () => supabase.from("cotacao_aprovacoes" as never)).select("cotacao_id").eq("usuario_id", uid as never).in("cotacao_id", rows.map((p) => String(p["id"])) as never);
       const votadas = new Set(((votos ?? []) as Row[]).map((v) => String(v["cotacao_id"])));
       return rows.filter((p) => !votadas.has(String(p["id"])));
     },

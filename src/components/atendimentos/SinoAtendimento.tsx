@@ -66,7 +66,7 @@ export function SinoBotao(p: Props) {
     const atalho = await perguntar({ title: "Salvar modelo", description: "Dê um atalho curto. O modelo também fica disponível nas Notas rápidas (digite / no chat).", placeholder: "ex.: espera", confirmText: "Salvar" });
     if (!atalho?.trim()) return;
     const linha = { empresa_id: p.empresaId, atalho: atalho.trim().replace(/^\//, ""), descricao: msg.trim() };
-    const { data, error } = await supabase.from("empresas_notasrapidas").insert(linha as never).select().single();
+    const { data, error } = await supabase.from("empresas_notasrapidas").insert(linha as never).select("id,empresa_id,atalho,descricao").single();
     if (error) { toast.error(error.message); return; }
     setExtras((e) => [...e, data as Row]);
     toast.success("Modelo salvo.");

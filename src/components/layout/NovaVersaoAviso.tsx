@@ -24,9 +24,8 @@ async function buscarBuild(): Promise<string | null> {
 /** Versão marcada como "Atual" em /admin/versoes. */
 async function buscarVersaoAtual(): Promise<string | null> {
   try {
-    const { data } = await db.from("sistema_versoes").select("versao").eq("is_atual", true)
-      .order("major", { ascending: false }).order("minor", { ascending: false }).order("patch", { ascending: false }).limit(1);
-    return ((data ?? [])[0]?.versao as string) ?? null;
+    const { data } = await db.rpc("fn_sistema_versao_atual");
+    return typeof data === "string" ? data : null;
   } catch {
     return null;
   }

@@ -1,3 +1,4 @@
+import { consultaPorProcedure } from "@/lib/consulta-rpc";
 import { useEffect } from "react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
@@ -97,7 +98,7 @@ export function useAvisosAtivacao(usuarioId: unknown) {
     if (!uid || typeof window === "undefined") return;
     let parado = false;
     const checar = async () => {
-      const { data, error } = await supabase.from("orcamentos" as never)
+      const { data, error } = await consultaPorProcedure(supabase, "orcamentos" as never, () => supabase.from("orcamentos" as never))
         .select("id, numero, descricao, situacao, ativacao_concluida_em")
         .eq("usuario_id", uid as never).is("ativacao_concluida_em", null).ilike("situacao", "%ativa%").limit(30);
       if (parado || error || !data) return;
@@ -127,7 +128,7 @@ export function useAvisosAssinatura(usuarioId: unknown) {
     if (!uid || typeof window === "undefined") return;
     let parado = false;
     const checar = async () => {
-      const { data, error } = await supabase.from("orcamentos" as never)
+      const { data, error } = await consultaPorProcedure(supabase, "orcamentos" as never, () => supabase.from("orcamentos" as never))
         .select("id, numero, empresa_id, usuario_id, assinado_em, assinado_nome")
         .eq("usuario_id", uid as never).not("assinado_em", "is", null).is("assinatura_avisada_em", null).limit(20);
       if (parado || error || !data) return;

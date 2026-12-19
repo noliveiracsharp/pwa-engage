@@ -1,3 +1,4 @@
+import { consultaPorProcedure } from "@/lib/consulta-rpc";
 import { supabase } from "@/integrations/supabase/client";
 import { pick, type Row } from "@/lib/row";
 import { tabelaDoKanban } from "@/lib/orcamento-kanban";
@@ -58,7 +59,7 @@ export async function executarHandoff(etapaId: string, origem: Row, tipo: Origem
   const destino = destinoDaEtapa(etapa as Row | null);
   if (!destino) return null;
   const tabela = (await tabelaDoKanban(destino.kanban)) ?? "atendimentos";
-  const { data: et } = await supabase.from("kanban_etapas").select("descricao").eq("id", destino.etapa).maybeSingle();
+  const { data: et } = await consultaPorProcedure(supabase, "kanban_etapas", () => supabase.from("kanban_etapas")).select("descricao").eq("id", destino.etapa).maybeSingle();
   const card = cardDestino(origem, tipo, tabela, destino, String((et as Row | null)?.["descricao"] ?? ""));
   if (!card) return { ok: false, msg: "Card não criado no outro quadro: a origem não tem contato vinculado ou o destino é de Ofertas." };
   try {

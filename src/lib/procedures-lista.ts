@@ -56,7 +56,7 @@ export async function lerProcedure<T = Record<string, unknown>>(fn: string, args
 export async function lerTabela(tabela: string, montar: (q: any) => any): Promise<{ data: any; error: any }> {
   const { fn, q } = consultaTabela(tabela);
   const r = await montar(q);
-  if (procedureAusente(fn, r.error)) return { ...r, error: { ...r.error, message: "Atualização de consultas pendente: execute conectcon-consultas-sem-asterisco.sql no banco e recarregue a tela." } };
+  if (procedureAusente(fn, r.error)) return { ...r, error: { ...r.error, message: "Atualização de consultas pendente: execute conectcon-consultas-sdr-v2.sql no banco e recarregue a tela." } };
   return r;
 }
 

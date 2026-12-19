@@ -1,3 +1,4 @@
+import { consultaPorProcedure } from "@/lib/consulta-rpc";
 import { abrirArquivo } from "@/components/layout/VisualizadorArquivo";
 import { comprimirImagem } from "@/lib/image-compress";
 import { CitacaoNoBalao, FaixaResposta, lerCitacao, type Citacao } from "@/components/chat/Citacao";
@@ -62,7 +63,7 @@ const TABLE = "chat_interno_mensagens";
 type Sel = { tipo: "direto"; outro: Row } | { tipo: "grupo"; canal: Row };
 
 async function meusCanais(me: string) {
-  const { data, error } = await supabase.from("chat_interno_participantes").select("canal_id").eq("usuario_id", me);
+  const { data, error } = await consultaPorProcedure(supabase, "chat_interno_participantes", () => supabase.from("chat_interno_participantes")).select("canal_id").eq("usuario_id", me);
   if (error) throw error;
   return ((data ?? []) as Row[]).map((r) => String(r["canal_id"]));
 }
@@ -71,10 +72,10 @@ async function meusCanais(me: string) {
 export async function canalDireto(me: string, outroId: string, empresaId: string) {
   const mine = await meusCanais(me);
   if (mine.length) {
-    const { data } = await supabase.from("chat_interno_participantes").select("canal_id").eq("usuario_id", outroId).in("canal_id", mine);
+    const { data } = await consultaPorProcedure(supabase, "chat_interno_participantes", () => supabase.from("chat_interno_participantes")).select("canal_id").eq("usuario_id", outroId).in("canal_id", mine);
     const ids = ((data ?? []) as Row[]).map((r) => String(r["canal_id"]));
     if (ids.length) {
-      const { data: c } = await supabase.from("chat_interno_canais").select("id").eq("tipo", "direto").in("id", ids).limit(1);
+      const { data: c } = await consultaPorProcedure(supabase, "chat_interno_canais", () => supabase.from("chat_interno_canais")).select("id").eq("tipo", "direto").in("id", ids).limit(1);
       if (c?.[0]) return String((c[0] as Row)["id"]);
     }
   }

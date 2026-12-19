@@ -18,7 +18,7 @@ describe('consultas nunca retornam às tabelas', () => {
  it('procedure ausente informa instalação e não abre caminho direto', async () => {
   mock.rpc.mockReturnValue(Promise.resolve({data:null,error:{code:'PGRST202',message:'missing'}}));
   const r=await lerTabela('itens',q=>q);
-  expect(r.error.message).toContain('conectcon-consultas-sem-asterisco.sql');
+  expect(r.error.message).toContain('conectcon-consultas-sdr-v2.sql');
   expect(mock.from).not.toHaveBeenCalled();
  });
  it('preserva filtros, ordem, projeção e paginação',async()=>{

@@ -65,3 +65,5 @@
 - Touch drag: src/lib/arrastar-toque.ts replays native drag events on long-press inside `data-arrastar-toque` areas (`data-zona-soltar` marks drop columns), so each board keeps a single drop handler for mouse and touch.
 
 - Planner reads use company-authorized fn_planner_* SECURITY DEFINER RPCs with restrictive RLS on legacy paths; profile scope never falls back to broad reads, and agenda caches include the active company to prevent cross-company leakage.
+
+- Nominal reads migrated through consultaPorProcedure retain the original authenticated client; its type-only table factory is never executed, and count/head are passed to rpc options, not select.

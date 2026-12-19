@@ -21,6 +21,7 @@ export const Route = createFileRoute("/api/public/interfone-whats")({
         // Push primeiro: a chamada já foi enfileirada no banco ao ser criada, mesmo sem WhatsApp configurado.
         await enviarPushPendentes().catch(() => undefined);
         const segredo = segredoServidor();
+        if (!segredo) return Response.json({ ok: false, erro: "Serviço de avisos não configurado." }, { status: 503 });
         const db = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, { auth: { persistSession: false, autoRefreshToken: false, storage: undefined } });
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         const { data, error } = await (db as any).rpc("cond_interfone_whats", { p_id: p.data.id, p_token: p.data.token, p_segredo: segredo });

@@ -1,3 +1,4 @@
+import { consultaPorProcedure } from "@/lib/consulta-rpc";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CartaoIndicador, COR_SITUACAO, FaixaIndicadores } from "@/components/layout/FaixaIndicadores";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -77,13 +78,13 @@ const diaBr = (iso: unknown) => (iso ? new Date(s(iso)).toLocaleDateString("sv-S
 
 /** Técnico e registro gravados pelo banco na ordem; vazio enquanto o script de autoria não foi aplicado. */
 async function autoriaDaOs(os: Row): Promise<Row> {
-  const { data, error } = await db.from("manutencao_os").select("tecnico_nome,criado_por_nome,created_at,plano_id").eq("id", os["id"]).maybeSingle();
+  const { data, error } = await consultaPorProcedure(db, "manutencao_os", () => db.from("manutencao_os")).select("tecnico_nome,criado_por_nome,created_at,plano_id").eq("id", os["id"]).maybeSingle();
   return error || !data ? os : { ...os, ...(data as Row) };
 }
 
 /** Cria (ou reaproveita) a OS preventiva de um plano numa data; nunca duplica plano+dia. */
 async function gerarOsDoPlano(condominioId: string, p: Row, data: string, ativos: Row[], modelos: Row[]): Promise<{ os: Row; nova: boolean }> {
-  const { data: existentes, error: e1 } = await db.from("manutencao_os").select("id,numero,status,token,tipo,equipamento,descricao,data_prevista,checklist,ativo_id,modelo_id,prioridade,observacoes,solicitante,local,concluido_em")
+  const { data: existentes, error: e1 } = await consultaPorProcedure(db, "manutencao_os", () => db.from("manutencao_os")).select("id,numero,status,token,tipo,equipamento,descricao,data_prevista,checklist,ativo_id,modelo_id,prioridade,observacoes,solicitante,local,concluido_em")
     .eq("condominio_id", condominioId).eq("plano_id", p["id"]);
   if (e1) throw e1;
   const ja = ((existentes ?? []) as Row[]).find((o) => diaBr(o["data_prevista"]) === data);
@@ -853,7 +854,7 @@ function Relatorio({ condominioId, nomeCondominio, os, externas, planos, ativos 
   const emp = useEmpresaAtiva();
   const { data: cond } = useQuery({
     queryKey: ["cond", "empresa-doc", condominioId],
-    queryFn: async () => (await db.from("empresas").select("nome,titulo,logo,cnpj_cpf").eq("id", condominioId).maybeSingle()).data as Row | null,
+    queryFn: async () => (await consultaPorProcedure(db, "empresas", () => db.from("empresas")).select("nome,titulo,logo,cnpj_cpf").eq("id", condominioId).maybeSingle()).data as Row | null,
   });
   const ini0 = new Date(); ini0.setDate(1);
   const [de, setDe] = useState(ini0.toLocaleDateString("sv-SE"));

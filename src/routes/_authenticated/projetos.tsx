@@ -598,7 +598,7 @@ function ProjetoDialog({ d, espacoId, original, onClose }: { d: D; espacoId: str
       const { error } = await supabase.from("projetos").update(payload as never).eq(idColumn(original), rowId(original) as never);
       if (error) { console.error(error); toast.error(error.message); return; }
     } else {
-      const { data: criado, error } = await supabase.from("projetos").insert(payload as never).select().maybeSingle();
+      const { data: criado, error } = await supabase.from("projetos").insert(payload as never).select("id").maybeSingle();
       if (error) { console.error(error); toast.error(error.message); return; }
       if (templateId !== "none" && criado) {
         const n = await aplicarTemplate(d, templateId, rowId(criado as Row), 0, stamp);

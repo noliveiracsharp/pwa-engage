@@ -1,3 +1,4 @@
+import { consultaPorProcedure } from "@/lib/consulta-rpc";
 import { useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { useQueryClient } from "@tanstack/react-query";
@@ -25,7 +26,7 @@ export function ConsultorComercial({ orcamentoId, contexto, empresaId, readOnly 
       const { data: ses } = await supabase.auth.getSession();
       const token = ses.session?.access_token;
       if (!token) return void toast.error("Sessão expirada. Entre novamente.");
-      const { data: timeline } = await supabase.from("orcamento_interacoes" as never)
+      const { data: timeline } = await consultaPorProcedure(supabase, "orcamento_interacoes" as never, () => supabase.from("orcamento_interacoes" as never))
         .select("tipo, descricao, created_at").eq("orcamento_id", orcamentoId).order("created_at", { ascending: true });
       const r = await gerar({ data: { token, contexto: JSON.stringify({ ...contexto, linha_do_tempo: timeline ?? [] }).slice(0, 59000) } });
       if (r.erro) return void toast.error(r.erro);

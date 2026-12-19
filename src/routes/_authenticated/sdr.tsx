@@ -1,3 +1,4 @@
+import { consultaPorProcedure } from "@/lib/consulta-rpc";
 import { useMemo, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -69,7 +70,7 @@ function SdrPage() {
     queryKey: ["sdr_leads", "responsavel-instalado"],
     enabled: perms.canRead,
     staleTime: 10 * 60_000,
-    queryFn: async () => !(await supabase.from("sdr_leads" as never).select("responsavel_id").limit(0)).error,
+    queryFn: async () => !(await consultaPorProcedure(supabase, "sdr_leads" as never, () => supabase.from("sdr_leads" as never)).select("responsavel_id").limit(0)).error,
   });
   const gestor = escopo.gestor || !comResponsavel;
   const distribui = escopo.gestor && comResponsavel;

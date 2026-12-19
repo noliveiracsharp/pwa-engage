@@ -1,3 +1,4 @@
+import { consultaPorProcedure } from "@/lib/consulta-rpc";
 import { useEffect, useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { PackageCheck } from "lucide-react";
@@ -49,14 +50,14 @@ export function ReceberPedidoDialog({ pedido, empresaId, onClose, onDone }: { pe
     try {
       const documento = `Pedido ${String(pedido["numero"] ?? id.slice(0, 8))}`;
       if (entrada) {
-        const ja = await supabase.from("estoque_movimentacoes").select("id", { count: "exact", head: true }).eq("empresa_id", emp).eq("documento", documento);
+        const ja = await consultaPorProcedure(supabase, "estoque_movimentacoes", () => supabase.from("estoque_movimentacoes")).select("id", { count: "exact", head: true }).eq("empresa_id", emp).eq("documento", documento);
         if (ja.error) throw ja.error;
         if ((ja.count ?? 0) > 0) msgs.push("estoque já tinha recebido este pedido");
         else {
           const itens = await tabelaLeitura("pedidos_compra_itens").eq("pedido_id", id);
           if (itens.error) throw itens.error;
           const ids = [...new Set((itens.data ?? []).map((i: { item_id?: unknown }) => String(i.item_id ?? "")).filter(Boolean))];
-          const cad = ids.length ? await supabase.from("itens").select("id, controla_estoque").in("id", ids) : { data: [], error: null };
+          const cad = ids.length ? await consultaPorProcedure(supabase, "itens", () => supabase.from("itens")).select("id, controla_estoque").in("id", ids) : { data: [], error: null };
           if (cad.error) throw cad.error;
           const controla = new Set((cad.data ?? []).filter((c) => c.controla_estoque !== false).map((c) => String(c.id)));
           const movs = entradasDoPedido((itens.data ?? []) as Row[], controla);

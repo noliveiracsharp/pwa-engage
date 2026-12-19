@@ -1,3 +1,4 @@
+import { consultaPorProcedure } from "@/lib/consulta-rpc";
 import { buscarDiretoria } from "./diretoria-data";
 import { useMemo, useState, type ReactNode } from "react";
 import { useQuery } from "@tanstack/react-query";
@@ -396,10 +397,10 @@ function AprovadoresDialog({ condominioId, valor, onClose, onAplicar }: { condom
           usuario_id: membro["usuario_id"] ?? null, equipe_id: membro["equipe_id"], nome: membro["nome"], email: membro["email"],
           perfil: ROTULO_FUNCAO[s(membro["funcao"])] ?? s(membro["cargo"]) });
       }
-      const { data: c } = await db().from("empresas").select("administradora_id").eq("id", condominioId).maybeSingle();
+      const { data: c } = await consultaPorProcedure(db(), "empresas", () => db().from("empresas")).select("administradora_id").eq("id", condominioId).maybeSingle();
       const adm = s((c as Row | null)?.["administradora_id"]);
       if (adm) {
-        const { data: au } = await db().from("usuarios").select("id,nome,email,status").eq("empresa_id", adm);
+        const { data: au } = await consultaPorProcedure(db(), "usuarios", () => db().from("usuarios")).select("id,nome,email,status").eq("empresa_id", adm);
         for (const p of (au ?? []) as Row[]) if (p["status"] !== false) add({ chave: `u:${s(p["id"])}`, usuario_id: p["id"], nome: s(p["nome"]) || s(p["email"]), email: s(p["email"]), perfil: "Administradora" });
       }
       return [...out.values()].sort((a, b) => ordemNatural(s(a["nome"]), s(b["nome"])));

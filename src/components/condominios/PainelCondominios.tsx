@@ -1,3 +1,4 @@
+import { consultaPorProcedure } from "@/lib/consulta-rpc";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { Briefcase, Building, Building2, Car, Crown, DoorOpen, KeyRound, PawPrint, ParkingSquare, Search, ShieldCheck, Star, Users, X } from "lucide-react";
@@ -25,7 +26,7 @@ type Cond = { value: string; label: string };
 const db = supabase as any;
 
 async function linhas(tabela: string, colunas: string): Promise<Row[]> {
-  const { data, error } = await db.from(tabela).select(colunas);
+  const { data, error } = await consultaPorProcedure(db, tabela, () => db.from(tabela)).select(colunas);
   if (error) return [];
   return (data ?? []) as Row[];
 }

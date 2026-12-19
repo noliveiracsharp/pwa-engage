@@ -1,3 +1,4 @@
+import { consultaPorProcedure } from "@/lib/consulta-rpc";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
@@ -92,8 +93,8 @@ export function useSaveOrcamento() {
       header = await vincularKanban(header, original);
       if (header["total_liquido"] === undefined && linhas.length) header = { ...totaisDasLinhas(linhas), ...header };
       if (!original && header["blocos_selecionados"] === undefined && header["empresa_id"]) {
-        const { data: padrao } = await supabase
-          .from("orcamentos_templates" as never)
+        const { data: padrao } = await consultaPorProcedure(supabase, "orcamentos_templates" as never, () => supabase
+          .from("orcamentos_templates" as never))
           .select("conteudo")
           .eq("empresa_id", String(header["empresa_id"]))
           .eq("tipo", TIPO_MODELO_PADRAO)
@@ -129,8 +130,8 @@ export function useSaveOrcamento() {
         if (!numero) {
           // Fallback: gatilho ausente — numera pelo maior sequencial do ano/empresa.
           const ano = yearOf(created["dt_orcamento"]) ?? new Date().getFullYear();
-          let q = supabase
-            .from("orcamentos")
+          let q = consultaPorProcedure(supabase, "orcamentos", () => supabase
+            .from("orcamentos"))
             .select("sequencia")
             .eq("ano", ano)
             .order("sequencia", { ascending: false })
@@ -149,8 +150,8 @@ export function useSaveOrcamento() {
       }
 
       // ---- linhas -------------------------------------------------------
-      const { data: existentes, error: readErr } = await supabase
-        .from("orcamento_itens")
+      const { data: existentes, error: readErr } = await consultaPorProcedure(supabase, "orcamento_itens", () => supabase
+        .from("orcamento_itens"))
         .select("id")
         .eq("orcamento_id", id);
       if (readErr) throw readErr;

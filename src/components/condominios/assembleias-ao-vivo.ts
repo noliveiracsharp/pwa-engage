@@ -1,3 +1,4 @@
+import { consultaPorProcedure } from "@/lib/consulta-rpc";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 
@@ -11,7 +12,7 @@ export function useAssembleiasAoVivo(condominioId: string | null | undefined): n
     enabled: !!condominioId,
     refetchInterval: 30_000,
     queryFn: async () => {
-      const { count, error } = await db.from("cond_assembleias").select("id", { count: "exact", head: true })
+      const { count, error } = await consultaPorProcedure(db, "cond_assembleias", () => db.from("cond_assembleias")).select("id", { count: "exact", head: true })
         .eq("condominio_id", condominioId).in("status", ["em_andamento", "sessao_permanente"]);
       if (error) return 0;
       return count ?? 0;

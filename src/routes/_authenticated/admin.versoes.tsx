@@ -1,3 +1,4 @@
+import { consultaPorProcedure } from "@/lib/consulta-rpc";
 import { useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
@@ -291,8 +292,8 @@ function SugestoesTab() {
       const uids = [...new Set(sugestoes.map((s) => s.usuario_id).filter(Boolean))];
       const eids = [...new Set(sugestoes.map((s) => s.empresa_id).filter(Boolean))];
       const [u, e] = await Promise.all([
-        uids.length ? db.from("usuarios").select("id,nome").in("id", uids) : { data: [] },
-        eids.length ? db.from("empresas").select("id,nome").in("id", eids) : { data: [] },
+        uids.length ? consultaPorProcedure(db, "usuarios", () => db.from("usuarios")).select("id,nome").in("id", uids) : { data: [] },
+        eids.length ? consultaPorProcedure(db, "empresas", () => db.from("empresas")).select("id,nome").in("id", eids) : { data: [] },
       ]);
       const map: Record<string, string> = {};
       for (const r of [...(u.data ?? []), ...(e.data ?? [])]) map[r.id] = r.nome;

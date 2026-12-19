@@ -1,3 +1,4 @@
+import { consultaPorProcedure } from "@/lib/consulta-rpc";
 import { useQuery } from "@tanstack/react-query";
 import { supabase } from "@/integrations/supabase/client";
 import { normalizarColunas } from "@/lib/orcamento-kanban";
@@ -165,7 +166,7 @@ export function mediaAtividades(ativs: Row[]): number | null {
 
 /** Recalcula e grava o progresso da tarefa a partir das suas atividades. */
 export async function sincronizarTarefa(tarefaId: string, tCols?: string[]): Promise<void> {
-  const { data } = await supabase.from(ATIVIDADES as never).select("progresso, situacao").eq("tarefa_id", tarefaId as never);
+  const { data } = await consultaPorProcedure(supabase, ATIVIDADES as never, () => supabase.from(ATIVIDADES as never)).select("progresso, situacao").eq("tarefa_id", tarefaId as never);
   const media = mediaAtividades((data ?? []) as Row[]);
   if (media === null) return;
   const payload: Row = { progresso: media, situacao: media >= 100 ? "Concluída" : "Em andamento" };
@@ -182,7 +183,7 @@ function limpar(r: Row): Row {
 
 /** Copia uma atividade (com checklist) para a tarefa informada, no fim da lista. */
 export async function duplicarAtividade(a: Row, tarefaId: string, sufixo = " (Cópia)"): Promise<string> {
-  const { data: irmas } = await supabase.from(ATIVIDADES as never).select("ordem").eq("tarefa_id", tarefaId as never);
+  const { data: irmas } = await consultaPorProcedure(supabase, ATIVIDADES as never, () => supabase.from(ATIVIDADES as never)).select("ordem").eq("tarefa_id", tarefaId as never);
   const ordem = ((irmas ?? []) as Row[]).reduce((m, x) => Math.max(m, Number(x["ordem"] ?? 0)), -1) + 1;
   const { data, error } = await supabase.from(ATIVIDADES as never)
     .insert({ ...limpar(a), tarefa_id: tarefaId, nome: `${String(a["nome"] ?? "")}${sufixo}`, ordem } as never).select("id").single();
@@ -204,7 +205,7 @@ export async function duplicarAtividade(a: Row, tarefaId: string, sufixo = " (C�
 
 /** Exclui a tarefa e tudo que pertence a ela (atividades, dependências, checklists e anexos). */
 export async function excluirTarefaComFilhos(tarefaId: string): Promise<void> {
-  const { data: ats } = await supabase.from(ATIVIDADES as never).select("id").eq("tarefa_id", tarefaId as never);
+  const { data: ats } = await consultaPorProcedure(supabase, ATIVIDADES as never, () => supabase.from(ATIVIDADES as never)).select("id").eq("tarefa_id", tarefaId as never);
   const ids = ((ats ?? []) as Row[]).map((a) => String(a["id"]));
   if (ids.length) {
     await supabase.from("projetos_atividades_dependencias" as never).delete().in("atividade_id", ids as never);

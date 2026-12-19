@@ -1,3 +1,4 @@
+import { consultaPorProcedure } from "@/lib/consulta-rpc";
 import { comprimirImagem } from "@/lib/image-compress";
 import { supabase } from "@/integrations/supabase/client";
 
@@ -42,7 +43,7 @@ export async function proximoNumero(
   empresaId: string | number | undefined,
 ) {
   const ano = new Date().getFullYear();
-  let q = supabase.from(tabela).select("numero").like("numero", `${prefixo}-${ano}-%`);
+  let q = consultaPorProcedure(supabase, tabela, () => supabase.from(tabela)).select("numero").like("numero", `${prefixo}-${ano}-%`);
   if (empresaId !== undefined) q = q.eq("empresa_id", String(empresaId));
   const { data } = await q;
   let max = 0;

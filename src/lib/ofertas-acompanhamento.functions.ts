@@ -1,3 +1,4 @@
+import { consultaPorProcedure } from "@/lib/consulta-rpc";
 import { createServerFn } from "@tanstack/react-start";
 import { getRequestHeader } from "@tanstack/react-start/server";
 import { exigirLogin } from "./auth-guard";
@@ -18,7 +19,7 @@ export const verificarNumeroWhatsApp = createServerFn({ method: "POST" }).middle
     const { data: empresa, error: empErro } = await db.rpc("acompanhamento_empresa");
     if (empErro || !empresa) return { status: "indisponivel" as const, mensagem: "Consulta indisponível. Confira a instalação e as permissões." };
     if (!data.atualizar) {
-      const { data: cache } = await db.from("whatsapp_verificacoes").select("possui,verificado_em").eq("empresa_id", empresa).eq("telefone", telefone).maybeSingle();
+      const { data: cache } = await consultaPorProcedure(db, "whatsapp_verificacoes", () => db.from("whatsapp_verificacoes")).select("possui,verificado_em").eq("empresa_id", empresa).eq("telefone", telefone).maybeSingle();
       if (cache && Date.now() - Date.parse(cache.verificado_em) < 86400000) return { status: cache.possui ? "possui" as const : "nao_possui" as const };
     }
     const { data: instancias, error } = await (db.rpc as any)("fn_lista_empresas_instancias").eq("empresa_id", empresa);

@@ -1,3 +1,4 @@
+import { consultaPorProcedure } from "@/lib/consulta-rpc";
 import { useMemo, useState } from "react";
 import { CartaoIndicador, COR_SITUACAO, FaixaIndicadores } from "@/components/layout/FaixaIndicadores";
 import { useQueryClient } from "@tanstack/react-query";
@@ -403,7 +404,7 @@ export function MateriaisOs({ condominioId, osId, editavel, nomeCondominio = "",
 export async function avisarCompra(condominioId: string, texto: string) {
   const [{ data: cfg }, { data: equipe }] = await Promise.all([
     tabelaLeitura("cond_estoque_config").eq("condominio_id", condominioId).maybeSingle(),
-    db.from("cond_equipe").select("nome,cargo,celular,fim").eq("condominio_id", condominioId),
+    consultaPorProcedure(db, "cond_equipe", () => db.from("cond_equipe")).select("nome,cargo,celular,fim").eq("condominio_id", condominioId),
   ]);
   const tel = new Set<string>();
   if (cfg?.responsavel_celular) tel.add(String(cfg.responsavel_celular).replace(/\D/g, ""));

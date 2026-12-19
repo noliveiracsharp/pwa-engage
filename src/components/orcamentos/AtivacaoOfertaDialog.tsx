@@ -1,3 +1,4 @@
+import { consultaPorProcedure } from "@/lib/consulta-rpc";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { FolderKanban, Package, Rocket, ShoppingCart, Wallet } from "lucide-react";
@@ -87,7 +88,7 @@ export function AtivacaoOfertaDialog({ open, onOpenChange, oferta, cliente, empr
     void (async () => {
       try {
         const itens = await itensDaOferta(id);
-        const cots = await supabase.from("cotacoes").select("id").eq("orcamento_id", id);
+        const cots = await consultaPorProcedure(supabase, "cotacoes", () => supabase.from("cotacoes")).select("id").eq("orcamento_id", id);
         const cotIds = ((cots.data ?? []) as Row[]).map((c) => String(c["id"]));
         let vencedores = new Map<string, { fornecedorId: string; preco: number }>();
         const grupoPorItem = new Map<string, string>();
@@ -100,7 +101,7 @@ export function AtivacaoOfertaDialog({ open, onOpenChange, oferta, cliente, empr
           vencedores = vencedoresPorItem(itensCot, (pr.data ?? []) as Row[]);
           for (const it of itensCot) if (it["grupo"]) grupoPorItem.set(String(it["item_id"]), String(it["grupo"]));
         }
-        let q = supabase.from("pedidos_compra").select("id", { count: "exact", head: true });
+        let q = consultaPorProcedure(supabase, "pedidos_compra", () => supabase.from("pedidos_compra")).select("id", { count: "exact", head: true });
         q = cotIds.length ? q.or(`orcamento_id.eq.${id},cotacao_id.in.(${cotIds.join(",")})`) : q.eq("orcamento_id", id);
         const ped = await q;
         if (!vivo) return;
@@ -154,13 +155,13 @@ export function AtivacaoOfertaDialog({ open, onOpenChange, oferta, cliente, empr
   /** Saída do estoque dos produtos que controlam estoque; comodato vira remessa para o local do cliente. */
   async function baixarEstoqueDaOferta(): Promise<string> {
     const documento = documentoEstoqueOferta(oferta!["numero"], id);
-    const ja = await supabase.from("estoque_movimentacoes").select("id", { count: "exact", head: true }).eq("empresa_id", emp).eq("documento", documento);
+    const ja = await consultaPorProcedure(supabase, "estoque_movimentacoes", () => supabase.from("estoque_movimentacoes")).select("id", { count: "exact", head: true }).eq("empresa_id", emp).eq("documento", documento);
     if (ja.error) throw ja.error;
     if ((ja.count ?? 0) > 0) return "estoque já tinha sido baixado";
     const itens = await itensDaOferta(id);
     const ids = [...new Set(itens.map((i) => String(i["item_id"] ?? "")).filter(Boolean))];
     if (!ids.length) return "";
-    const cad = await supabase.from("itens").select("id, controla_estoque").in("id", ids);
+    const cad = await consultaPorProcedure(supabase, "itens", () => supabase.from("itens")).select("id, controla_estoque").in("id", ids);
     if (cad.error) throw cad.error;
     const controla = new Set((cad.data ?? []).filter((c) => c.controla_estoque !== false).map((c) => String(c.id)));
     const movs = movimentosEstoqueDaOferta(itens, controla);

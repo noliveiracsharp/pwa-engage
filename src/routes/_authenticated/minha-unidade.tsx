@@ -1,3 +1,4 @@
+import { consultaPorProcedure } from "@/lib/consulta-rpc";
 import { DocumentosPanel } from "@/components/condominios/DocumentosPanel";
 import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
@@ -103,7 +104,7 @@ function MinhaUnidade() {
     queryKey: ["portal", "assembleias", condId],
     enabled: !!condId,
     queryFn: async () => {
-      const { data } = await db.from("cond_assembleias").select("id,titulo,status,data_primeira").eq("condominio_id", condId).in("status", ASSEMBLEIA_ATIVA);
+      const { data } = await consultaPorProcedure(db, "cond_assembleias", () => db.from("cond_assembleias")).select("id,titulo,status,data_primeira").eq("condominio_id", condId).in("status", ASSEMBLEIA_ATIVA);
       return (data ?? []) as Row[];
     },
   });

@@ -1,3 +1,4 @@
+import { consultaPorProcedure } from "@/lib/consulta-rpc";
 import { useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -29,7 +30,7 @@ export function KanbanPerfisAcesso({ kanbanId, empresaId }: { kanbanId: string; 
     queryKey: ["perfil_kanban", kanbanId],
     enabled: !!kanbanId,
     queryFn: async () => {
-      const { data, error } = await supabase.from("perfil_kanban" as never).select("perfil_id").eq("kanban_nome_id", kanbanId);
+      const { data, error } = await consultaPorProcedure(supabase, "perfil_kanban" as never, () => supabase.from("perfil_kanban" as never)).select("perfil_id").eq("kanban_nome_id", kanbanId);
       if (error) throw error;
       return ((data ?? []) as Row[]).map((r) => String(r["perfil_id"]));
     },

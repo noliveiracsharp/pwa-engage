@@ -1,3 +1,4 @@
+import { consultaPorProcedure } from "@/lib/consulta-rpc";
 import { createContext, useContext, useState, type ReactNode } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
@@ -268,7 +269,7 @@ function PainelCompras() {
       if (!lista.includes(uid)) return [] as Row[];
       const pend = await rowsOf("cotacoes", empresaId, (q) => q.eq("status", "aguardando_aprovacao"));
       if (!pend.length) return [] as Row[];
-      const { data: votos } = await supabase.from("cotacao_aprovacoes" as never).select("cotacao_id").eq("usuario_id", uid as never).in("cotacao_id", pend.map((p) => String(p["id"])) as never);
+      const { data: votos } = await consultaPorProcedure(supabase, "cotacao_aprovacoes" as never, () => supabase.from("cotacao_aprovacoes" as never)).select("cotacao_id").eq("usuario_id", uid as never).in("cotacao_id", pend.map((p) => String(p["id"])) as never);
       const votadas = new Set(((votos ?? []) as Row[]).map((v) => String(v["cotacao_id"])));
       return pend.filter((p) => !votadas.has(String(p["id"])));
     },

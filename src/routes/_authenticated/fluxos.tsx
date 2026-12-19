@@ -339,7 +339,7 @@ function FluxosPage() {
     const inicio: FluxoNode = { id: "inicio", type: "bloco", position: { x: 80, y: 160 }, data: { tipo: "gatilho", ...dadosPadrao("gatilho") } };
     const { data, error } = await supabase.from("fluxos_atendimento")
       .insert({ nome: `Novo fluxo ${fluxos.length + 1}`, empresa_id: empresaId, nos: [inicio], conexoes: [] })
-      .select().single();
+      .select("id").single();
     if (error) { toast.error("Não foi possível criar o fluxo", { description: error.message }); return; }
     await qc.invalidateQueries({ queryKey: ["fluxos_atendimento"] });
     setFluxoId(String((data as Row)["id"]));
@@ -458,7 +458,7 @@ function FluxosPage() {
     ];
     const { data, error } = await supabase.from("fluxos_atendimento")
       .insert({ nome: String(nomeNovo).trim(), empresa_id: empresaId, nos: [inicio, ...nosNovos], conexoes: ligNovas, ativo: false })
-      .select().single();
+      .select("id").single();
     if (error) { toast.error("Não foi possível criar o fluxo", { description: error.message }); return; }
     const novoId = String((data as Row)["id"]);
     const subId = `subfluxo-${Date.now().toString(36)}`;

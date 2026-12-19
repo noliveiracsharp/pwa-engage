@@ -1,3 +1,4 @@
+import { consultaPorProcedure } from "@/lib/consulta-rpc";
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { toast } from 'sonner';
@@ -88,7 +89,7 @@ export function GerarNotasDialog({empresaId,titulos=[],nomeParceiro,onClose,onSa
  const ofertas=origem==='oferta'?(!rec&&id?[id]:[]):[...new Set(ofertasIntegrais)];
  if(ofertas.length){
  // Nota integral da venda: as parcelas pontuais viram só boleto ("Não emitir nota fiscal").
- const {data:tits}=await supabase.from('financeiro_titulos').select('id,tipo,status,categoria,nao_emitir_nf,vencimento,parceiro_id,origem_id').eq('origem_tipo','oferta').in('origem_id',ofertas);
+ const {data:tits}=await consultaPorProcedure(supabase, 'financeiro_titulos', () => supabase.from('financeiro_titulos')).select('id,tipo,status,categoria,nao_emitir_nf,vencimento,parceiro_id,origem_id').eq('origem_tipo','oferta').in('origem_id',ofertas);
  // Todas as parcelas recebem o valor integral das notas; só a 1ª fica "com nota", as demais só boleto.
  for(const p of planoFiscalParcelas((tits??[]) as Row[],previa.map(n=>({tipo:n.tipo,valor:n.valor,parceiro_id:String(n.parceiro_id??''),orcamento_id:String(n.orcamento_id??'')})))){
  const {error}=await supabase.from('financeiro_titulos').update(p.campos as never).eq('id',p.id); if(!error&&p.campos.nao_emitir_nf)travadas++;

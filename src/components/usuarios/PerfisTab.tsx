@@ -1,3 +1,4 @@
+import { consultaPorProcedure } from "@/lib/consulta-rpc";
 import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Download } from "lucide-react";
@@ -64,8 +65,8 @@ export function PerfisTab() {
     queryKey: ["perfil-minha-ordem", text(pick(usuario, ["perfil_id", "id_perfil"]))],
     enabled: !isMaster && Boolean(pick(usuario, ["perfil_id", "id_perfil"])),
     queryFn: async () => {
-      const { data } = await supabase
-        .from("perfil")
+      const { data } = await consultaPorProcedure(supabase, "perfil", () => supabase
+        .from("perfil"))
         .select("ordem")
         .eq("id", pick(usuario, ["perfil_id", "id_perfil"]) as never)
         .maybeSingle();

@@ -1,3 +1,4 @@
+import { consultaPorProcedure } from "@/lib/consulta-rpc";
 import { useMemo, useState } from "react";
 import { useAudit } from "@/lib/audit";
 import { ROTULO_VERTICAL, perfisDaEmpresa, verticalDoPerfil } from "@/lib/perfil-vertical";
@@ -323,7 +324,7 @@ function UsuariosPage() {
   const { data: ordemPerfil = new Map<string, number>() } = useQuery({
     queryKey: ["perfil-ordens"],
     queryFn: async () => {
-      const { data, error } = await supabase.from("perfil").select("id, ordem");
+      const { data, error } = await consultaPorProcedure(supabase, "perfil", () => supabase.from("perfil")).select("id, ordem");
       if (error) throw error;
       return new Map((data ?? []).map((p: Row) => [text(p["id"]), Number(p["ordem"])]));
     },

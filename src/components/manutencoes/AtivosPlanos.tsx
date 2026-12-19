@@ -1,3 +1,4 @@
+import { consultaPorProcedure } from "@/lib/consulta-rpc";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -218,8 +219,8 @@ export async function gerarPreventivas(empresaId: unknown): Promise<number> {
   }) satisfies PlanoPreventiva), new Date().toLocaleDateString("sv-SE"));
   if (!pendentes.length) return 0;
   const [{ data: modelos }, { data: ativos }] = await Promise.all([
-    supabase.from("manutencao_modelos").select("id,itens"),
-    supabase.from("manutencao_ativos" as never).select("id,nome,local"),
+    consultaPorProcedure(supabase, "manutencao_modelos", () => supabase.from("manutencao_modelos")).select("id,itens"),
+    consultaPorProcedure(supabase, "manutencao_ativos" as never, () => supabase.from("manutencao_ativos" as never)).select("id,nome,local"),
   ]);
   const listaModelos = ((modelos ?? []) as Row[]).map((m) => ({ id: text(m["id"]), itens: m["itens"] }));
   const listaAtivos = ((ativos ?? []) as Row[]).map((a) => ({ id: text(a["id"]), nome: text(a["nome"]), local: text(a["local"]) || null }));

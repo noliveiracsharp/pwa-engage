@@ -1,3 +1,4 @@
+import { consultaPorProcedure } from "@/lib/consulta-rpc";
 import { useEffect, useRef } from "react";
 import { useAuth } from "@/hooks/useAuth";
 import { deveNotificar, type VinculoPerfilKanban } from "@/lib/kanban-acesso";
@@ -36,7 +37,7 @@ export function useNotificacoesChat() {
           if (String(pick(at as Row, A.modo) ?? "").toUpperCase() === "IA") return;
           const { usuario: u, isMaster: master } = ctx.current;
           if (!master && vinculos.current === null) {
-            const { data: vs } = await supabase.from("perfil_kanban" as never).select("kanban_nome_id, perfil_id");
+            const { data: vs } = await consultaPorProcedure(supabase, "perfil_kanban" as never, () => supabase.from("perfil_kanban" as never)).select("kanban_nome_id, perfil_id");
             vinculos.current = ((vs ?? []) as Row[]).map((r) => ({ kanban_nome_id: String(r["kanban_nome_id"]), perfil_id: String(r["perfil_id"]) }));
           }
           const s = (x: unknown) => (x === undefined || x === null || x === "" ? null : String(x));
