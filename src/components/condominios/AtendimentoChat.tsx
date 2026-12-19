@@ -149,7 +149,7 @@ export function NovoAtendimentoSheet({ ctx, base, onClose }: { ctx: CtxAtend; ba
         origem_id: origem || null, status: "pendente_resposta",
         prazo_sla: prazoSla(new Date(), Number(as?.["sla_horas"] ?? 24), horarios).toISOString(),
       };
-      const { data, error } = await db.from("cond_atendimentos").insert(registro).select("*").single();
+      const { data, error } = await db.from("cond_atendimentos").insert(registro).select("id,numero,titulo").single();
       if (error) throw error;
       const n = await notificarInteracao(ctx, data as Row, gestao ? "A administração abriu um atendimento para você." : "Novo atendimento aberto por um morador.", v.texto);
       toast.success(`Atendimento ${numeroTicket((data as Row)["numero"])} aberto.${n ? ` ${n} aviso(s) por WhatsApp.` : ""}`);

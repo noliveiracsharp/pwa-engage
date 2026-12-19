@@ -1,3 +1,4 @@
+import { tabelaLeitura } from "@/lib/procedures-lista";
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { Eye, FileText, Pencil, Plus, Settings2, Trash2 } from 'lucide-react';
@@ -24,10 +25,10 @@ export function BibliotecaDocumentos({ selecionar, canCreate=false, canUpdate=fa
  const [edit,setEdit]=useState<DocumentoOficial | null | undefined>(); const [gerenciar,setGerenciar]=useState(false);
  const [nome,setNome]=useState(''); const [catEdit,setCatEdit]=useState<string | null>(null); const [busy,setBusy]=useState(false); const [limite,setLimite]=useState(200);
  const {data:docs=[],isLoading,error}=useQuery({queryKey:['documentos-oficiais',empresaId,limite],enabled:!!empresaId,queryFn:async():Promise<DocumentoOficial[]>=>{
-  const {data,error}=await db.from('documentos_oficiais').select('*').eq('empresa_id',empresaId).eq('ativo',true).order('titulo').order('id').limit(limite); if(error) throw error; return data ?? [];
+  const {data,error}=await tabelaLeitura('documentos_oficiais').eq('empresa_id',empresaId).eq('ativo',true).order('titulo').order('id').limit(limite); if(error) throw error; return data ?? [];
  }});
  const {data:categorias=[],error:erroCategorias}=useQuery({queryKey:['documentos-oficiais-categorias',empresaId],enabled:!!empresaId,queryFn:async():Promise<CategoriaOficial[]>=>{
-  const {data,error}=await db.from('documentos_oficiais_categorias').select('id,nome').eq('empresa_id',empresaId).order('nome');if(error)throw error;return (data ?? []).sort((a:CategoriaOficial,b:CategoriaOficial)=>a.nome.localeCompare(b.nome,'pt-BR'));
+  const {data,error}=await tabelaLeitura('documentos_oficiais_categorias').select('id,nome').eq('empresa_id',empresaId).order('nome');if(error)throw error;return (data ?? []).sort((a:CategoriaOficial,b:CategoriaOficial)=>a.nome.localeCompare(b.nome,'pt-BR'));
  }});
  async function atualizar(){await Promise.all([qc.invalidateQueries({queryKey:['documentos-oficiais']}),qc.invalidateQueries({queryKey:['documentos-oficiais-categorias']})]);}
  const filtrados=docs.filter(d=>(!cat || d.categoria_id===cat) && chaveCategoria(`${d.titulo} ${htmlParaTexto(d.descricao ?? '')} ${d.nome_arquivo} ${d.emissor ?? ''} ${d.numero_registro ?? ''}`).includes(chaveCategoria(busca)));
@@ -35,22 +36,22 @@ export function BibliotecaDocumentos({ selecionar, canCreate=false, canUpdate=fa
   if(!empresaId || !nome.trim() || (catEdit ? !canUpdate : !canCreate))return;
   if(categorias.some(c=>c.id!==catEdit && chaveCategoria(c.nome)===chaveCategoria(nome))){toast.error('Já existe uma categoria com esse nome.');return;}
   setBusy(true);try{
-   const {error}=catEdit ? await db.from('documentos_oficiais_categorias').update({nome:nome.trim()}).eq('id',catEdit).eq('empresa_id',empresaId).select().single() : await db.from('documentos_oficiais_categorias').insert({empresa_id:empresaId,nome:nome.trim()}).select().single();
+   const {error}=catEdit ? await db.from('documentos_oficiais_categorias').update({nome:nome.trim()}).eq('id',catEdit).eq('empresa_id',empresaId).select('id').single() : await db.from('documentos_oficiais_categorias').insert({empresa_id:empresaId,nome:nome.trim()}).select('id').single();
    if(error)throw error;await atualizar();setNome('');setCatEdit(null);toast.success('Categoria salva.');
   }catch(e){toast.error((e as Error).message);}finally{setBusy(false);}
  }
  async function excluirCategoria(c:CategoriaOficial){
   if(!canDelete || !await confirmar(`Excluir a categoria "${c.nome}"?`))return;
-  const {error}=await db.from('documentos_oficiais_categorias').delete().eq('id',c.id).eq('empresa_id',empresaId).select().single();
+  const {error}=await db.from('documentos_oficiais_categorias').delete().eq('id',c.id).eq('empresa_id',empresaId).select('id').single();
   if(error){toast.error(error.code==='23503'?'Mova os documentos para outra categoria antes de excluir.':error.message);return;}if(cat===c.id)setCat('');await atualizar();
  }
  async function salvarDocumento(payload:Record<string,unknown>){
   if(!empresaId || (edit ? !canUpdate : !canCreate))throw new Error('Você não tem permissão para salvar.');
-  const {error}=edit ? await db.from('documentos_oficiais').update(payload).eq('id',edit.id).eq('empresa_id',empresaId).select().single() : await db.from('documentos_oficiais').insert({...payload,empresa_id:empresaId}).select().single();
+  const {error}=edit ? await db.from('documentos_oficiais').update(payload).eq('id',edit.id).eq('empresa_id',empresaId).select('id').single() : await db.from('documentos_oficiais').insert({...payload,empresa_id:empresaId}).select('id').single();
   if(error)throw error;await atualizar();toast.success('Documento salvo.');
  }
  async function visualizar(d:DocumentoOficial){try{abrirArquivo({url:await urlAssinada(d.arquivo_url),titulo:d.titulo,nome:d.nome_arquivo,tipo:d.arquivo_tipo});}catch(e){toast.error((e as Error).message);}}
- async function excluir(d:DocumentoOficial){if(!canDelete || !await confirmar(`Excluir o documento "${d.titulo}" da biblioteca?`))return;const {error}=await db.from('documentos_oficiais').delete().eq('id',d.id).eq('empresa_id',empresaId).select().single();if(error)toast.error(error.message);else await atualizar();}
+ async function excluir(d:DocumentoOficial){if(!canDelete || !await confirmar(`Excluir o documento "${d.titulo}" da biblioteca?`))return;const {error}=await db.from('documentos_oficiais').delete().eq('id',d.id).eq('empresa_id',empresaId).select('id').single();if(error)toast.error(error.message);else await atualizar();}
  async function anexar(){if(!selecionar)return;setBusy(true);try{await selecionar(docs.filter(d=>selecionados.includes(d.id)));setSelecionados([]);}catch(e){toast.error((e as Error).message);}finally{setBusy(false);}}
  const pastas=[{id:'',nome:'Todos os documentos'},...categorias];
  return <div className="flex min-h-0 flex-col gap-4">

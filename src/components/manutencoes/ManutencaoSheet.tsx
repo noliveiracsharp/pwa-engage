@@ -136,7 +136,7 @@ export function ManutencaoSheet({ open, onOpenChange, record, inicial, onSaved }
         observacoes: f.observacoes.trim() || null, checklist, anexos, ...datas, ...extra,
       };
       if (record) {
-        const { data, error } = await supabase.from("manutencao_os").update(payload).eq("id", text(rowId(record))).select("*").single();
+        const { data, error } = await supabase.from("manutencao_os").update(payload).eq("id", text(rowId(record))).select("id,empresa_id,numero,token,assinado_nome,assinado_documento,assinatura_img,assinado_ip,assinado_em,plano_id,solicitante,tipo,prioridade,status,parceiro_id,pessoa_id,atendimento_id,tecnico_usuario_id,tecnico_nome,criado_por,criado_por_nome,modelo_id,ativo_id,equipamento,local,descricao,data_prevista,prazo_sla,iniciado_em,concluido_em,checklist,anexos,observacoes,created_at").single();
         if (error) throw error;
         return data as Row;
       }
@@ -145,7 +145,7 @@ export function ManutencaoSheet({ open, onOpenChange, record, inicial, onSaved }
         ...payload, numero, empresa_id: empresaId,
         pessoa_id: inicial?.pessoa_id || null, atendimento_id: inicial?.atendimento_id || null,
         prazo_sla: prazoSla(new Date(), f.prioridade).toISOString(),
-      }).select("*").single();
+      }).select("id,empresa_id,numero,token,assinado_nome,assinado_documento,assinatura_img,assinado_ip,assinado_em,plano_id,solicitante,tipo,prioridade,status,parceiro_id,pessoa_id,atendimento_id,tecnico_usuario_id,tecnico_nome,criado_por,criado_por_nome,modelo_id,ativo_id,equipamento,local,descricao,data_prevista,prazo_sla,iniciado_em,concluido_em,checklist,anexos,observacoes,created_at").single();
       if (error) throw error;
       return data as Row;
     },

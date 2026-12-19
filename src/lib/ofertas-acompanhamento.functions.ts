@@ -21,9 +21,9 @@ export const verificarNumeroWhatsApp = createServerFn({ method: "POST" }).middle
       const { data: cache } = await db.from("whatsapp_verificacoes").select("possui,verificado_em").eq("empresa_id", empresa).eq("telefone", telefone).maybeSingle();
       if (cache && Date.now() - Date.parse(cache.verificado_em) < 86400000) return { status: cache.possui ? "possui" as const : "nao_possui" as const };
     }
-    const { data: instancias, error } = await db.from("empresas_instancias").select("*").eq("empresa_id", empresa);
+    const { data: instancias, error } = await (db.rpc as any)("fn_lista_empresas_instancias").eq("empresa_id", empresa);
     if (error) return { status: "indisponivel" as const, mensagem: "Sem acesso à instância de WhatsApp da empresa." };
-    const inst = instancias?.find(i => i.status !== false && i.ativo !== false && i.tipo !== "chat" && i.instance_id && i.token);
+    const inst = instancias?.find((i: Record<string, any>) => i["status"] !== false && i["ativo"] !== false && i["tipo"] !== "chat" && i["instance_id"] && i["token"]);
     if (!inst) return { status: "indisponivel" as const, mensagem: "Nenhuma instância Z-API disponível para consulta." };
     try {
       const headers: Record<string,string> = {};

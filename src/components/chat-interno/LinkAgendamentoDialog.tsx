@@ -1,3 +1,4 @@
+import { tabelaLeitura } from "@/lib/procedures-lista";
 import { useEffect, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Copy, ExternalLink, Plus, Trash2 } from "lucide-react";
@@ -20,9 +21,9 @@ const DURACOES = [15, 20, 30, 45, 60, 90, 120];
 export function LinkAgendamentoDialog({ open, onOpenChange, me, empresaId, nome }: { open: boolean; onOpenChange: (o: boolean) => void; me: string; empresaId: string; nome: string }) {
   const qc = useQueryClient();
   const q = useQuery({
-    queryKey: ["planner-agendamento", me], enabled: open && !!me,
+    queryKey: ["planner-agendamento", me, empresaId], enabled: open && !!me,
     queryFn: async () => {
-      const r = await tb().select("*").eq("usuario_id", me).maybeSingle();
+      const r = await tabelaLeitura("planner_agendamento").eq("usuario_id", me).eq("empresa_id", empresaId).maybeSingle();
       if (r.error) throw r.error;
       return r.data as Row | null;
     },
@@ -53,7 +54,7 @@ export function LinkAgendamentoDialog({ open, onOpenChange, me, empresaId, nome 
       return void toast.error(m.includes("planner_agendamento") ? "Rode o script atendeai-link-agendamento.sql no banco." : m.includes("duplicate") || m.includes("unique") ? "Esse endereço já está em uso. Escolha outro." : m);
     }
     toast.success("Link de agendamento salvo.");
-    void qc.invalidateQueries({ queryKey: ["planner-agendamento", me] });
+    void qc.invalidateQueries({ queryKey: ["planner-agendamento", me, empresaId] });
     onOpenChange(false);
   };
 

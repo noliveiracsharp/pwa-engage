@@ -58,10 +58,10 @@
 
 - Receipt OCR: one reader (comprovante-ocr.server.ts) for Reembolsos and the WhatsApp Agent.
 - Atomic flow RPCs prevent partial handoffs.
-- Table reads use `fn_lista_<tabela>`/`fn_kanban_*` INVOKER RPCs (src/lib/procedures-lista.ts), falling back to the table until the SQL runs.
+- Table reads use `fn_lista_<tabela>`/`fn_kanban_*` INVOKER RPCs to preserve existing RLS; missing procedures must fail explicitly, never fall back to direct reads.
 - Flow resume: fluxo_webhook_receber resumes executions of active flows or flows called as subflows (fluxo_pode_retomar), since subflows stay inactive.
-- Chained reads use tabelaLeitura(tabela) (src/lib/procedures-lista.ts): records filters, runs fn_lista_<tabela>, falls back to the table until the SQL runs; every cond_* table has a procedure.
-- tabelaLeitura tries fn_lista_<tabela> for any table and retries the table on any RPC error (RLS still applies either way); browser-only — server functions keep their own clients.
+- Chained reads use tabelaLeitura(tabela) (src/lib/procedures-lista.ts): records filters and runs fn_lista_<tabela>, preserving authorization failures.
+- tabelaLeitura never retries tables after RPC errors; browser-only — server functions keep their own authenticated clients.
 - Touch drag: src/lib/arrastar-toque.ts replays native drag events on long-press inside `data-arrastar-toque` areas (`data-zona-soltar` marks drop columns), so each board keeps a single drop handler for mouse and touch.
 
 - Planner reads use company-authorized fn_planner_* SECURITY DEFINER RPCs with restrictive RLS on legacy paths; profile scope never falls back to broad reads, and agenda caches include the active company to prevent cross-company leakage.

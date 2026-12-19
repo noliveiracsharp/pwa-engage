@@ -5,15 +5,15 @@ import { supabase } from "@/integrations/supabase/client";
 export const TABELAS_PROCEDURE = new Set(["parceiros", "usuarios", "itens", "unidade_medida", "itens_marcas", "empresas", "kanban_nome", "kanban_etapas", "cotacoes",
   "financeiro_titulos", "financeiro_titulos_itens", "orcamento_itens", "pedidos_compra_itens", "cobranca_regua", "cobranca_envios"]);
 
-/** Procedures ainda não instaladas no banco: usa a leitura antiga até o script rodar. */
+/** Procedures ausentes: não tentar leituras diretas nem contornar falhas de autorização. */
 const indisponiveis = new Set<string>();
 
 export function procedureDaTabela(tabela: string): string | null {
   const fn = `fn_lista_${tabela}`;
-  return !indisponiveis.has(fn) ? fn : null;
+  return fn;
 }
 
-/** Erro de procedure inexistente: marca para não tentar de novo e indica que pode repetir pela tabela. */
+/** Erro de procedure inexistente: marca para não tentar de novo sem autorizar leitura direta. */
 export function procedureAusente(fn: string | null, error: { code?: string; message?: string } | null | undefined): boolean {
   if (!fn || !error) return false;
   const ausente = error.code === "PGRST202" || error.code === "42883" || /could not find the function/i.test(error.message ?? "");
@@ -26,7 +26,12 @@ export function procedureAusente(fn: string | null, error: { code?: string; mess
 export function consultaTabela(tabela: string): { fn: string | null; q: any } {
   const fn = procedureDaTabela(tabela);
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  return fn ? { fn, q: (supabase.rpc as any)(fn) } : { fn: null, q: supabase.from(tabela).select("*") };
+  return { fn, q: (supabase.rpc as any)(fn) };
+}
+
+/** Contagem via cabeçalhos da RPC, sem baixar linhas e sem ignorar count/head. */
+export function consultaContagem(tabela: string): any {
+  return (supabase.rpc as any)(`fn_lista_${tabela}`, {}, { count: "exact", head: true });
 }
 
 /** Lê todas as linhas de uma procedure em lotes de 1000. Retorna null se ela não existir no banco. */
@@ -46,17 +51,17 @@ export async function lerProcedure<T = Record<string, unknown>>(fn: string, args
   }
 }
 
-/** Lê pela procedure da tabela aplicando filtros; se a procedure ainda não existe no banco, repete pela tabela. */
+/** Lê somente pela procedure. Uma falha nunca autoriza repetir a consulta diretamente. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export async function lerTabela(tabela: string, montar: (q: any) => any): Promise<{ data: any; error: any }> {
   const { fn, q } = consultaTabela(tabela);
-  let r = await montar(q);
-  if (fn && r.error) { procedureAusente(fn, r.error); r = await montar(supabase.from(tabela as never).select("*")); }
+  const r = await montar(q);
+  if (procedureAusente(fn, r.error)) return { ...r, error: { ...r.error, message: "Atualização de consultas pendente: execute conectcon-consultas-sem-asterisco.sql no banco e recarregue a tela." } };
   return r;
 }
 
 /** Leitura encadeável pela procedure da tabela (mesma API de filtros do supabase-js: .eq/.in/.order/.maybeSingle...).
- *  Os filtros são gravados e aplicados ao executar; sem a procedure no banco, repete pela tabela. */
+ *  Os filtros são gravados e aplicados ao executar; erros são preservados, sem leitura direta. */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export function tabelaLeitura(tabela: string): any {
   const ops: [PropertyKey, unknown[]][] = [];

@@ -1,3 +1,4 @@
+import { tabelaLeitura } from "@/lib/procedures-lista";
 import { useEffect, useMemo, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
@@ -698,13 +699,13 @@ function Viewer({ rel, onClose }: { rel: Row; onClose: () => void }) {
     data = [],
     isFetching,
     error,
+    refetch,
   } = useQuery({
     queryKey: ["table", tabela, "relatorio", String(rowId(rel)), de, ate, dateCol],
-    enabled: Boolean(tabela),
+    enabled: false,
     queryFn: async () => {
-      let q = supabase
-        .from(tabela as never)
-        .select(colsSel.length ? colsSel.join(",") : "*") as any; // eslint-disable-line @typescript-eslint/no-explicit-any
+      let q = tabelaLeitura(tabela) as any;
+      if (colsSel.length) q = q.select(colsSel.join(",")); // eslint-disable-line @typescript-eslint/no-explicit-any
       for (const f of filtros) {
         if (!f.campo || f.campo.includes(".")) continue;
         if (f.operador === "ilike") q = q.ilike(f.campo, `%${f.valor}%`);
@@ -788,6 +789,7 @@ function Viewer({ rel, onClose }: { rel: Row; onClose: () => void }) {
             : "Tabela sem coluna de data"}{" "}
           · {data.length} registro(s)
         </p>
+        <Button disabled={!tabela || isFetching} onClick={() => void refetch()}>Processar</Button>
       </div>
       {grafico && data.length > 0 && <GraficoRelatorio rows={data} g={grafico} />}
       <div className="overflow-x-auto rounded-lg border border-border bg-card">

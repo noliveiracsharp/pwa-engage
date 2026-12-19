@@ -39,10 +39,9 @@ export function useTableRows(table: string, enabled = true, orderBy?: string, fi
     queryFn: async (): Promise<Row[]> => {
       // Busca em lotes de 1000 até trazer tudo (o banco corta cada resposta em 1000 linhas).
       type Res = { data: unknown; error: { code?: string } | null };
-      // Tabelas com procedure (fn_lista_<tabela>) leem por ela; as demais seguem pela tabela.
-      let fonte = consultaTabela(table);
+      // Todas as leituras usam procedure; erros não autorizam consultas alternativas.
       const base = () => {
-        let q = fonte.fn ? consultaTabela(table).q : tabelaLeitura(table);
+        let q = tabelaLeitura(table);
         if (table === "perfil") q = q.gt("ordem", 0) as typeof q;
         if (filtro) q = filtro.apply(q) as typeof q;
         if (orderBy) q = q.order(orderBy, { ascending: true }) as typeof q;
@@ -68,13 +67,8 @@ export function useTableRows(table: string, enabled = true, orderBy?: string, fi
       };
       const run = async (filtro?: (q: ReturnType<typeof base>) => ReturnType<typeof base>): Promise<Res> => {
         let r = await todos((f, t) => paged(filtro ? filtro(base()) : base(), f, t));
-        // Procedure ainda não instalada no banco: repete pela tabela.
-        if (procedureAusente(fonte.fn, r.error)) {
-          fonte = { fn: null, q: null };
-          r = await todos((f, t) => paged(filtro ? filtro(base()) : base(), f, t));
-        }
         // Tabela sem coluna "id": tenta sem a ordenação extra.
-        if (r.error && !orderBy) {
+        if (r.error?.code === "42703" && !orderBy) {
           return todos((f, t) => ((filtro ? filtro(base()) : base()).range(f, t) as unknown as PromiseLike<Res>));
         }
         return r;
@@ -96,11 +90,9 @@ export function useTableRows(table: string, enabled = true, orderBy?: string, fi
         // Filtra no banco (usa índice) em vez de trazer o catálogo de todas as empresas.
         const ids = [ctx, ...(paiCatalogo ? [paiCatalogo] : [])].join(",");
         res = await run((q) => (isMaster ? q.or(`empresa_id.in.(${ids}),empresa_id.is.null`) : q.in("empresa_id", ids.split(","))) as typeof q);
-        if (res.error) res = await run();
       } else if (ctx && !isEmpresas && !CATALOG_TABLES.has(table)) {
         // Com filtro próprio (que pode usar .or), evita um segundo "or" que o banco descartaria.
         res = await run((q) => ((isMaster || table === "perfil") && !filtro ? q.or(`empresa_id.eq.${ctx},empresa_id.is.null`) : q.eq("empresa_id", ctx)) as typeof q);
-        if (res.error) res = await run();
       } else {
         res = await run();
       }

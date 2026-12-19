@@ -48,7 +48,7 @@ export function GaleriaPanel({ condominioId, perms }: { condominioId: string; pe
   const q = useQuery({
     queryKey: chave,
     queryFn: async (): Promise<Row[]> => {
-      const r = await db.from("cond_albuns").select("*, cond_album_fotos(count)").eq("condominio_id", condominioId).order("data_evento", { ascending: false, nullsFirst: false });
+      const r = await db.rpc("fn_galeria_albuns_lista", { p_condominio_id: condominioId });
       if (r.error) throw r.error;
       return (r.data ?? []) as Row[];
     },
@@ -141,7 +141,7 @@ function AlbumView({ album, gestor, perms, onVoltar, onEditar, onMudou, editar, 
   const q = useQuery({
     queryKey: chave,
     queryFn: async (): Promise<Row[]> => {
-      const r = await db.from("cond_album_fotos").select("*, cond_foto_reacoes(tipo,usuario_id), cond_foto_comentarios(count)").eq("album_id", albumId).order("ordem").order("created_at");
+      const r = await db.rpc("fn_galeria_fotos_lista", { p_album_id: albumId });
       if (r.error) throw r.error;
       return (r.data ?? []) as Row[];
     },

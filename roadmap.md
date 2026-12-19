@@ -1,3 +1,11 @@
+## Consultas sem asterisco — etapa atual
+- [x] Retirar os select com asterisco explícitos em src; Documentos, campos personalizados, empresas, permissões, link do Planner e Galeria passam a usar procedures.
+- [x] Impedir leitura direta no mecanismo compartilhado após erro de procedure; script cria apenas procedures ausentes sobre tabelas com RLS, sem sobrescrever as existentes.
+- [x] Retornos de manutenção, etapa do Kanban e atendimento usam campos nominais; relatórios personalizados consultam somente ao clicar em Processar.
+- [x] 27 testes passaram; compilação OK; consultas reais do código servido conferidas com respostas simuladas em 1280/390/320 px, incluindo contagem sem download e erros sem leitura direta. Revisão independente: três achados corrigidos (token da OS, contagem e preservação da galeria).
+- [ ] Instalar o script no banco próprio antes de publicar e conferir dados reais — depende do usuário.
+- [ ] Migração integral das leituras diretas com colunas nominais e dos retornos implícitos dos outros módulos: ainda existem caminhos legados; não declarar o sistema inteiro migrado.
+
 ## Perfil gestor no Planner e Agendas
 - [x] Proteger tarefas pessoais, delegadas, reuniões, expediente e bloqueios no banco, sem alterar links públicos ou delegação.
 - [x] Usar a chave de gestão na seleção/sobreposição de agendas; preservar convites, edição e navegação mobile.

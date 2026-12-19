@@ -1,3 +1,4 @@
+import { tabelaLeitura } from "@/lib/procedures-lista";
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { fetchCnpj } from "@/lib/cnpj";
 import { nomeProprio } from "@/lib/nome-proprio";
@@ -272,7 +273,7 @@ export function ChildTable({ config, empresa, perms = FULL }: { config: ChildCon
     enabled: Boolean(empresaId),
     retry: false,
     queryFn: async (): Promise<Row[]> => {
-      const { data, error } = await supabase.from(config.table).select("*");
+      const { data, error } = await tabelaLeitura(config.table).eq("empresa_id", empresaId);
       if (error) throw error;
       return ((data ?? []) as Row[]).filter((row) => text(pick(row, ["empresa_id"])) === text(empresaId));
     },

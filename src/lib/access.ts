@@ -1,4 +1,3 @@
-import { supabase } from "@/integrations/supabase/client";
 import { pick, type Row } from "@/lib/row";
 import { isPerfilMaster } from "@/hooks/useAuth";
 import { tabelaLeitura } from "@/lib/procedures-lista";
@@ -73,9 +72,7 @@ export async function getAllowedPaths(userId: string, email?: string): Promise<s
       return [...ALWAYS_ALLOWED];
     }
 
-    const { data, error } = await supabase
-      .from("vw_menu_usuario_perfil")
-      .select("*")
+    const { data, error } = await tabelaLeitura("vw_menu_usuario_perfil")
       .eq("perfil_id", perfilId as string)
       .order("ordem_hierarquia");
     if (error) throw error;
@@ -92,7 +89,7 @@ export async function getAllowedPaths(userId: string, email?: string): Promise<s
       String(pick(row, ["path", "funcao_path", "rota", "url"], "/dashboard")),
     );
     // Menu plano: quem pode ler uma aba pode abrir a tela do módulo raiz que a contém.
-    const { data: fns } = await supabase.from("funcoes").select("id, path, funcoes_pai_id");
+    const { data: fns } = await tabelaLeitura("funcoes").select("id, path, funcoes_pai_id");
     const fnById = new Map(((fns ?? []) as Row[]).map((f) => [String(f["id"]), f]));
     for (const row of rows) {
       let pai = String(pick(row, ["funcao_pai_id", "funcoes_pai_id"]) ?? pick(fnById.get(String(pick(row, ["funcao_id", "funcoes_id"]) ?? "")) ?? {}, ["funcoes_pai_id"]) ?? "");

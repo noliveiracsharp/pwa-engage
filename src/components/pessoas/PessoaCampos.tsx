@@ -72,7 +72,7 @@ export function PessoaCampos({ pessoaId, templates = ["pessoas", "atendimento"],
     queryKey: ["table", tabela, text(pessoaId)],
     enabled: Boolean(pessoaId),
     queryFn: async (): Promise<Row[]> => {
-      const { data, error } = await (supabase.from as unknown as (t: string) => ReturnType<typeof supabase.from>)(tabela).select("*").eq(fk as never, pessoaId as never);
+      const { data, error } = await tabelaLeitura(tabela).eq(fk as never, pessoaId as never);
       if (error) throw error;
       return (data ?? []) as Row[];
     },

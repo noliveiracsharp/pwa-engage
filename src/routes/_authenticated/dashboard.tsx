@@ -19,7 +19,7 @@ import { pick, type Row } from "@/lib/row";
 import { etapasDoKanban, kanbanDoModulo, type EtapaKanban } from "@/lib/orcamento-kanban";
 import { ChecklistImplantacao } from "@/components/dashboard/ChecklistImplantacao";
 import { useIdioma, type ChaveTraducao } from "@/lib/i18n";
-import { tabelaLeitura } from "@/lib/procedures-lista";
+import { consultaContagem, tabelaLeitura } from "@/lib/procedures-lista";
 import { CartaoIndicador, FaixaIndicadores, COR_SITUACAO } from "@/components/layout/FaixaIndicadores";
 
 const normTxt = (v: unknown) => String(v ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().trim();
@@ -94,7 +94,7 @@ async function rowsOf(table: string, empId: unknown, build?: (q: any) => any): P
 
 async function countOf(table: string, empId: unknown, build?: (q: any) => any) {
   try {
-    let q: any = supabase.from(table as never).select("*", { count: "exact", head: true });
+    let q: any = consultaContagem(table);
     if (Array.isArray(empId)) q = q.in("empresa_id", empId);
     else if (empId !== undefined) q = q.eq("empresa_id", empId);
     if (build) q = build(q);
