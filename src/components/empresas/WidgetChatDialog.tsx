@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Copy } from "lucide-react";
 import { toast } from "sonner";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
@@ -11,9 +12,10 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { supabase } from "@/integrations/supabase/client";
 import type { Row } from "@/lib/row";
 import { WIDGET_ICONES, svgIcone } from "@/lib/widget-icones";
+import { tabelaLeitura } from "@/lib/procedures-lista";
 
-type Cfg = { titulo: string; boas_vindas: string; cor: string; posicao: "direita" | "esquerda"; pedir_telefone: boolean; icone: string; imagem: string };
-const PADRAO: Cfg = { titulo: "Fale conosco", boas_vindas: "Olá! Como podemos ajudar?", cor: "#0ea5e9", posicao: "direita", pedir_telefone: true, icone: "chat", imagem: "" };
+type Cfg = { titulo: string; boas_vindas: string; cor: string; posicao: "direita" | "esquerda"; pedir_telefone: boolean; icone: string; imagem: string; usar_fluxo: boolean; fluxo_id: string };
+const PADRAO: Cfg = { titulo: "Fale conosco", boas_vindas: "Olá! Como podemos ajudar?", cor: "#0ea5e9", posicao: "direita", pedir_telefone: true, icone: "chat", imagem: "", usar_fluxo: false, fluxo_id: "" };
 const fgDe = (hex: string) => {
   const h = hex.replace("#", "");
   if (!/^[0-9a-f]{6}$/i.test(h)) return "#ffffff";
@@ -24,6 +26,18 @@ const fgDe = (hex: string) => {
 export function WidgetChatDialog({ instancia, onClose }: { instancia: Row | null; onClose: () => void }) {
   const [cfg, setCfg] = useState<Cfg>(PADRAO);
   const [salvando, setSalvando] = useState(false);
+  const qc = useQueryClient();
+  const empresaId = instancia ? String(instancia["empresa_id"] ?? "") : "";
+  const fluxosQ = useQuery({
+    queryKey: ["fluxos_atendimento", "widget", empresaId],
+    enabled: !!empresaId,
+    queryFn: async (): Promise<Row[]> => {
+      const { data, error } = await tabelaLeitura("fluxos_atendimento").eq("empresa_id", empresaId).order("nome");
+      if (error) throw error;
+      return (data ?? []) as Row[];
+    },
+  });
+  const fluxos = [...(fluxosQ.data ?? [])].sort((a, b) => String(a["nome"] ?? "").localeCompare(String(b["nome"] ?? ""), "pt-BR"));
 
   useEffect(() => {
     if (instancia) setCfg({ ...PADRAO, ...((instancia["widget_config"] as Partial<Cfg>) ?? {}) });
@@ -37,11 +51,19 @@ export function WidgetChatDialog({ instancia, onClose }: { instancia: Row | null
   const fg = fgDe(cfg.cor);
 
   async function salvar() {
+    if (cfg.usar_fluxo && !fluxos.some((f) => String(f["id"]) === cfg.fluxo_id)) {
+      toast.error("Escolha o fluxo que vai atender o site.");
+      return;
+    }
     setSalvando(true);
     const { error } = await supabase.from("empresas_instancias").update({ widget_config: cfg } as never).eq("id", id as never);
     setSalvando(false);
     if (error) toast.error(`Não foi possível salvar: ${error.message}. Aplique o script atendeai-widget-chat.sql.`);
-    else toast.success("Widget salvo.");
+    else {
+      toast.success("Widget salvo.");
+      // A lista de instâncias guarda a configuração: sem isto, reabrir mostraria os valores antigos.
+      void qc.invalidateQueries({ queryKey: ["child", "empresas_instancias"] });
+    }
   }
 
   const set = <K extends keyof Cfg>(k: K, v: Cfg[K]) => setCfg((c) => ({ ...c, [k]: v }));
@@ -64,6 +86,30 @@ export function WidgetChatDialog({ instancia, onClose }: { instancia: Row | null
               </div>
             </div>
             <div className="flex items-center justify-between"><Label>Pedir telefone do visitante</Label><Switch checked={cfg.pedir_telefone} onCheckedChange={(v) => set("pedir_telefone", v)} /></div>
+            <div className="space-y-2 rounded-lg border border-border p-3">
+              <div className="flex items-center justify-between gap-3">
+                <Label htmlFor="widget-usar-fluxo">Triagem automática pelo Fluxo</Label>
+                <Switch id="widget-usar-fluxo" checked={cfg.usar_fluxo} onCheckedChange={(v) => set("usar_fluxo", v)} />
+              </div>
+              <p className="text-xs text-muted-foreground">
+                Ligada, o visitante é atendido primeiro pelo fluxo escolhido (menus, perguntas e IA) e só depois entra na fila da equipe. Desligada, a conversa vai direto para a equipe.
+              </p>
+              {cfg.usar_fluxo && (
+                <div>
+                  <Label htmlFor="widget-fluxo">Fluxo que atende o site</Label>
+                  <Select value={cfg.fluxo_id} onValueChange={(v) => set("fluxo_id", v)}>
+                    <SelectTrigger id="widget-fluxo"><SelectValue placeholder={fluxosQ.isLoading ? "Carregando…" : "Escolha um fluxo"} /></SelectTrigger>
+                    <SelectContent>
+                      {fluxos.map((f) => <SelectItem key={String(f["id"])} value={String(f["id"])}>{String(f["nome"] ?? "Sem nome")}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                  {!fluxosQ.isLoading && fluxos.length === 0 && (
+                    <p className="mt-1 text-xs text-muted-foreground">Esta empresa ainda não tem fluxos. Crie um em Fluxos de Atendimento.</p>
+                  )}
+                  <p className="mt-1 text-xs text-muted-foreground">O fluxo não precisa estar ativo no WhatsApp para atender o site.</p>
+                </div>
+              )}
+            </div>
             <div>
               <Label>Ícone do botão</Label>
               <div className="mt-1 grid grid-cols-6 gap-2">

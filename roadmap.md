@@ -247,7 +247,7 @@
 
 - [x] Fluxos: motor de execução no WhatsApp (aguarda atendeai-fluxos-motor.sql e "Ativar recebimento"); widget do site pendente
 - [x] Fluxos: base de conhecimento + nó de IA (já existia)
-- [ ] Fluxos: widget de chat para o site — aguarda definição do usuário
+- [x] Fluxos: chat do site atendido pelo fluxo escolhido na instância (triagem ligável; aguarda conectcon-widget-fluxos.sql)
 - [x] Planner Etapa 2: barra lateral com Criar, agendas unificadas, visão de Tarefas
 
 - [x] Manutenções Fase 2: relatório público /os/token, assinatura e aviso WhatsApp (aguarda atendeai-manutencoes-fase2.sql)

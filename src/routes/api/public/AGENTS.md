@@ -1,2 +1,3 @@
 - CRM Agent invites: dated items become `reunioes` (agente_pendente); sends reuse cobranca-regua `agente_reuniao_convite` (token+phone auth) — one mail engine.
 - CRM Agent: coworkers (crm_agente_equipe) become reunioes participantes, never empresas rows.
+- Site chat (widget) messages go through /api/public/widget-mensagem → widget_fluxo_receber (server-secret checked) → conduzirFluxo (src/lib/fluxos-conversa.server.ts), the same conductor zapi-webhook uses; the instance's webhook_token never reaches the browser and the flow is opt-in per chat instance (widget_config.usar_fluxo + fluxo_id), so one engine serves WhatsApp and the site.

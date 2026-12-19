@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { Send, X } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
+import { ehImagem, opcoesRapidas, partesMensagem, respostaDaOpcao } from "@/lib/widget-chat";
 
 export const Route = createFileRoute("/widget/$instanciaId")({
   staticData: { sitemap: false },
@@ -19,8 +20,9 @@ export const Route = createFileRoute("/widget/$instanciaId")({
   component: WidgetPage,
 });
 
-type Cfg = { titulo?: string; boas_vindas?: string; cor?: string; pedir_telefone?: boolean };
-type Msg = { id: string; mensagem: string | null; from_me: boolean; created_at: string };
+type Cfg = { titulo?: string; boas_vindas?: string; cor?: string; pedir_telefone?: boolean; robo?: boolean };
+type Msg = { id: string; mensagem: string | null; from_me: boolean; created_at: string; tipo?: string | null; midia_url?: string | null };
+type Entrega = "ok" | "encerrada" | "limite" | "falha";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const rpc = (fn: string, args: Record<string, unknown>) => (supabase.rpc as any)(fn, args);
@@ -37,6 +39,9 @@ function WidgetPage() {
   const [email, setEmail] = useState("");
   const [texto, setTexto] = useState("");
   const [msgs, setMsgs] = useState<Msg[]>([]);
+  // Uma mensagem por vez: evita duas respostas do robô para a mesma pergunta.
+  const [ocupado, setOcupado] = useState(false);
+  const [encerrada, setEncerrada] = useState(false);
   const fim = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -51,19 +56,51 @@ function WidgetPage() {
     });
   }, [chave, instanciaId]);
 
+  // Conversa em exibição: impede que uma leitura atrasada da conversa anterior volte para a tela.
+  const conversaRef = useRef("");
+  useEffect(() => { conversaRef.current = atId; }, [atId]);
+  const recarregar = useCallback(async () => {
+    const at = conversaRef.current;
+    if (!at || !sessao) return;
+    const [{ data }, st] = await Promise.all([
+      rpc("widget_mensagens", { p_sessao: sessao, p_atendimento: at }),
+      // Banco sem a função de situação: segue como conversa aberta.
+      rpc("widget_status", { p_sessao: sessao, p_atendimento: at }).then((r: { data: { encerrada?: boolean } | null }) => r.data, () => null),
+    ]);
+    if (conversaRef.current !== at) return;
+    if (data) setMsgs(data as Msg[]);
+    if (st?.encerrada) setEncerrada(true);
+  }, [sessao]);
+
   useEffect(() => {
     if (!atId || !sessao) return;
-    let ativo = true;
-    const carregar = async () => {
-      const { data } = await rpc("widget_mensagens", { p_sessao: sessao, p_atendimento: atId });
-      if (ativo && data) setMsgs(data as Msg[]);
-    };
-    void carregar();
-    const t = setInterval(carregar, 3000);
-    return () => { ativo = false; clearInterval(t); };
-  }, [atId, sessao]);
+    void recarregar();
+    const t = setInterval(() => void recarregar(), 3000);
+    return () => clearInterval(t);
+  }, [atId, sessao, recarregar]);
 
-  useEffect(() => { fim.current?.scrollIntoView({ behavior: "smooth" }); }, [msgs.length]);
+  useEffect(() => { fim.current?.scrollIntoView({ behavior: "smooth" }); }, [msgs.length, ocupado]);
+
+  /** Entrega a mensagem ao servidor (que aciona a triagem automática, quando ligada). */
+  async function entregar(at: string, t: string): Promise<Entrega> {
+    try {
+      const res = await fetch("/api/public/widget-mensagem", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ sessao, atendimento: at, texto: t }),
+      });
+      if (res.status === 429) return "limite";
+      if (res.status === 404) return "encerrada";
+      if (res.ok) {
+        const j = (await res.json().catch(() => ({}))) as { encerrada?: boolean };
+        return j.encerrada ? "encerrada" : "ok";
+      }
+    } catch { /* sem resposta do servidor: segue pelo envio direto abaixo */ }
+    if (!t) return "ok";
+    const { error } = await rpc("widget_enviar", { p_sessao: sessao, p_atendimento: at, p_texto: t });
+    if (!error) return "ok";
+    const motivo = String((error as { message?: string }).message ?? "");
+    return /encerrada/i.test(motivo) ? "encerrada" : /Muitas mensagens/i.test(motivo) ? "limite" : "falha";
+  }
 
   // Identificação automática (usuário logado no site): via URL ou window.AtendeAI.identify
   const [ident, setIdent] = useState<{ nome: string; telefone: string; email: string } | null>(null);
@@ -93,10 +130,29 @@ function WidgetPage() {
   async function abrir(n: string, tel: string, mail: string) {
     const { data, error } = await rpc("widget_iniciar", { p_instancia: instanciaId, p_sessao: sessao, p_nome: n, p_telefone: tel });
     if (error) { setErro("Não foi possível iniciar a conversa."); return; }
+    const at = String(data);
     setErro("");
-    setAtId(data as string);
-    localStorage.setItem(chave, JSON.stringify({ sessao, at: data }));
-    if (mail) await rpc("widget_enviar", { p_sessao: sessao, p_atendimento: data, p_texto: `Contato: ${n} · E-mail: ${mail}${tel ? ` · Tel: ${tel}` : ""}` });
+    setEncerrada(false);
+    setMsgs([]);
+    conversaRef.current = at;
+    setAtId(at);
+    localStorage.setItem(chave, JSON.stringify({ sessao, at }));
+    // Registra o contato e, com a triagem ligada, já traz a primeira mensagem do fluxo.
+    setOcupado(true);
+    await entregar(at, mail ? `Contato: ${n} · E-mail: ${mail}${tel ? ` · Tel: ${tel}` : ""}` : "");
+    setOcupado(false);
+    await recarregar();
+  }
+
+  function novaConversa() {
+    localStorage.setItem(chave, JSON.stringify({ sessao }));
+    conversaRef.current = "";
+    setMsgs([]);
+    setEncerrada(false);
+    setErro("");
+    // Visitante já identificado pelo site abre a nova conversa sem preencher de novo.
+    autoRef.current = false;
+    setAtId("");
   }
 
   async function iniciar(e: React.FormEvent) {
@@ -109,14 +165,34 @@ function WidgetPage() {
     await abrir(nome.trim(), telefone, email.trim());
   }
 
-  async function enviar(e: React.FormEvent) {
-    e.preventDefault();
-    const t = texto.trim();
-    if (!t) return;
+  async function mandar(bruto: string) {
+    const t = bruto.trim();
+    if (!t || ocupado || !atId) return;
+    const tmp = `tmp-${Date.now()}`;
     setTexto("");
-    setMsgs((m) => [...m, { id: `tmp-${Date.now()}`, mensagem: t, from_me: false, created_at: new Date().toISOString() }]);
-    await rpc("widget_enviar", { p_sessao: sessao, p_atendimento: atId, p_texto: t });
+    setErro("");
+    setOcupado(true);
+    setMsgs((m) => [...m, { id: tmp, mensagem: t, from_me: false, created_at: new Date().toISOString() }]);
+    const r = await entregar(atId, t);
+    setOcupado(false);
+    if (r !== "ok") {
+      // Nada foi entregue: devolve o texto ao campo para o visitante não perder o que escreveu.
+      setMsgs((m) => m.filter((x) => x.id !== tmp));
+      setTexto(t);
+      if (r === "encerrada") setEncerrada(true);
+      else setErro(r === "limite" ? "Muitas mensagens em pouco tempo. Aguarde um instante e tente de novo." : "Não foi possível enviar. Tente novamente.");
+      return;
+    }
+    await recarregar();
   }
+
+  function enviar(e: React.FormEvent) {
+    e.preventDefault();
+    void mandar(texto);
+  }
+
+  const ultima = msgs.at(-1);
+  const rapidas = !ocupado && !encerrada && ultima?.from_me ? opcoesRapidas(ultima.mensagem) : [];
 
   const cor = cfg?.cor || "#0ea5e9";
   const corTexto = textoContraste(cor);
@@ -148,19 +224,19 @@ function WidgetPage() {
             {cfg?.boas_vindas || "Olá! Como podemos ajudar?"}
           </div>
           <p className="mt-2 text-xs font-medium text-muted-foreground">Para começar, informe seus dados:</p>
-          <input className={campo} placeholder="Seu nome" value={nome} onChange={(e) => setNome(e.target.value)} />
-          <input className={campo} type="email" placeholder="Seu e-mail" value={email} onChange={(e) => setEmail(e.target.value)} />
+          <input className={campo} aria-label="Seu nome" autoComplete="name" placeholder="Seu nome" value={nome} onChange={(e) => setNome(e.target.value)} />
+          <input className={campo} type="email" aria-label="Seu e-mail" autoComplete="email" placeholder="Seu e-mail" value={email} onChange={(e) => setEmail(e.target.value)} />
           {cfg?.pedir_telefone !== false && (
-            <input className={campo} inputMode="tel" placeholder="WhatsApp com DDD" value={telefone} onChange={(e) => setTelefone(e.target.value)} />
+            <input className={campo} inputMode="tel" aria-label="WhatsApp com DDD" autoComplete="tel" placeholder="WhatsApp com DDD" value={telefone} onChange={(e) => setTelefone(e.target.value)} />
           )}
-          {erro && <p className="text-sm text-destructive">{erro}</p>}
+          {erro && <p role="alert" className="text-sm text-destructive">{erro}</p>}
           <button type="submit" className="mt-1 rounded-xl px-3 py-2.5 text-sm font-semibold shadow-sm transition hover:opacity-90 disabled:opacity-50" style={marca} disabled={!cfg}>
             Iniciar conversa
           </button>
         </form>
       ) : (
         <>
-          <div className="flex-1 space-y-3 overflow-y-auto bg-muted/40 p-4">
+          <div role="log" aria-live="polite" aria-label="Mensagens da conversa" className="flex-1 space-y-3 overflow-y-auto bg-muted/40 p-4">
             <div className="flex justify-start">
               <p className="max-w-[80%] rounded-2xl rounded-tl-sm border border-border bg-card px-3.5 py-2.5 text-sm text-card-foreground shadow-sm">
                 {cfg?.boas_vindas || "Olá! Como podemos ajudar?"}
@@ -168,23 +244,61 @@ function WidgetPage() {
             </div>
             {msgs.map((m) => (
               <div key={m.id} className={`flex flex-col ${m.from_me ? "items-start" : "items-end"}`}>
-                <p
+                <div
                   className={`max-w-[80%] whitespace-pre-wrap break-words px-3.5 py-2.5 text-sm shadow-sm ${m.from_me ? "rounded-2xl rounded-tl-sm border border-border bg-card text-card-foreground" : "rounded-2xl rounded-tr-sm"}`}
                   style={m.from_me ? undefined : marca}
                 >
-                  {m.mensagem}
-                </p>
+                  {m.midia_url && /^https?:\/\//.test(m.midia_url) && (
+                    ehImagem(m.tipo, m.midia_url)
+                      ? <a href={m.midia_url} target="_blank" rel="noopener noreferrer"><img src={m.midia_url} alt="Imagem enviada" loading="lazy" className="mb-1.5 max-h-56 w-full rounded-lg object-cover" /></a>
+                      : <a href={m.midia_url} target="_blank" rel="noopener noreferrer" className="mb-1 block font-medium underline underline-offset-2">Abrir arquivo</a>
+                  )}
+                  {partesMensagem(m.mensagem).map((parte, i) => parte.tipo === "link"
+                    ? <a key={i} href={parte.valor} target="_blank" rel="noopener noreferrer" className="break-all underline underline-offset-2">{parte.valor}</a>
+                    : <span key={i}>{parte.valor}</span>)}
+                </div>
                 <span className="mt-1 px-1 text-[10px] text-muted-foreground">{hora(m.created_at)}</span>
               </div>
             ))}
+            {ocupado && cfg?.robo && (
+              <div className="flex justify-start">
+                <p className="rounded-2xl rounded-tl-sm border border-border bg-card px-3.5 py-2.5 text-sm text-muted-foreground shadow-sm">Digitando…</p>
+              </div>
+            )}
+            {rapidas.length > 0 && (
+              <div role="group" aria-label="Respostas rápidas" className="flex flex-wrap gap-2 pt-1">
+                {rapidas.map((o) => (
+                  <button
+                    key={o.numero}
+                    type="button"
+                    onClick={() => void mandar(respostaDaOpcao(o))}
+                    className="min-h-11 max-w-full rounded-full border border-border bg-card px-4 py-2 text-left text-sm font-medium text-card-foreground shadow-sm transition hover:bg-accent hover:text-accent-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                  >
+                    {o.rotulo}
+                  </button>
+                ))}
+              </div>
+            )}
             <div ref={fim} />
           </div>
-          <form onSubmit={enviar} className="flex items-center gap-2 border-t border-border bg-background p-3">
-            <input className={`${campo} rounded-full`} placeholder="Digite sua mensagem…" value={texto} onChange={(e) => setTexto(e.target.value)} />
-            <button type="submit" aria-label="Enviar" disabled={!texto.trim()} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full shadow-sm transition hover:opacity-90 disabled:opacity-40" style={marca}>
-              <Send className="h-4 w-4" />
-            </button>
-          </form>
+          {encerrada ? (
+            <div className="space-y-2 border-t border-border bg-background p-3 text-center">
+              <p role="status" className="text-sm text-muted-foreground">Esta conversa foi encerrada.</p>
+              <button type="button" onClick={novaConversa} className="min-h-11 w-full rounded-xl px-3 py-2.5 text-sm font-semibold shadow-sm transition hover:opacity-90" style={marca}>
+                Iniciar nova conversa
+              </button>
+            </div>
+          ) : (
+            <form onSubmit={enviar} className="border-t border-border bg-background p-3">
+              {erro && <p role="alert" className="mb-2 text-sm text-destructive">{erro}</p>}
+              <div className="flex items-center gap-2">
+                <input className={`${campo} rounded-full`} aria-label="Sua mensagem" placeholder="Digite sua mensagem…" value={texto} onChange={(e) => setTexto(e.target.value)} />
+                <button type="submit" aria-label="Enviar" disabled={!texto.trim() || ocupado} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full shadow-sm transition hover:opacity-90 disabled:opacity-40" style={marca}>
+                  <Send className="h-4 w-4" />
+                </button>
+              </div>
+            </form>
+          )}
         </>
       )}
     </div>
