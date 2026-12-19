@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { Globe, Info, Loader2, Mail, MapPin, Phone, Radar, Send, Users } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -64,8 +64,16 @@ function SdrPage() {
   const { data: fila = [] } = useTableRows("sdr_leads", perms.canRead);
   // Perfil de gestão vê todos os leads e escolhe o responsável; os demais veem só os seus (trava no banco).
   const escopo = useMeuEscopo();
-  const gestor = escopo.gestor;
-  const { data: usuarios = [] } = useTableRows("usuarios", perms.canRead && gestor);
+  // Enquanto o script do responsável por lead não roda no banco, a tela segue como antes para todos.
+  const { data: comResponsavel = false, isLoading: conferindoBanco } = useQuery({
+    queryKey: ["sdr_leads", "responsavel-instalado"],
+    enabled: perms.canRead,
+    staleTime: 10 * 60_000,
+    queryFn: async () => !(await supabase.from("sdr_leads" as never).select("responsavel_id").limit(0)).error,
+  });
+  const gestor = escopo.gestor || !comResponsavel;
+  const distribui = escopo.gestor && comResponsavel;
+  const { data: usuarios = [] } = useTableRows("usuarios", perms.canRead && distribui);
   const responsaveis = useMemo(() => opcoesResponsavel(usuarios, empresaId == null ? null : String(empresaId)), [usuarios, empresaId]);
   const [filtroResp, setFiltroResp] = useState(TODOS_RESPONSAVEIS);
 
@@ -162,7 +170,7 @@ function SdrPage() {
     toast.success(`Dados da Receita carregados: ${d.socios.length} sócio(s).`);
   }
 
-  const filaFiltrada = filtrarPorResponsavel(fila, gestor ? filtroResp : TODOS_RESPONSAVEIS)
+  const filaFiltrada = filtrarPorResponsavel(fila, distribui ? filtroResp : TODOS_RESPONSAVEIS)
     .filter((l) => matchesAny([l["nome"], l["segmento"], l["cidade"], l["cnpj"], l["razao_social"], l["email"], l["telefone"]], q))
     .sort((a, b) => String(b["created_at"] ?? "").localeCompare(String(a["created_at"] ?? "")));
   const todosSel = achados.length > 0 && achados.every((l) => sel.has(l.ref) || refsNaFila.has(l.ref));
@@ -196,7 +204,7 @@ function SdrPage() {
         );
       })()}
 
-      {!escopo.carregando && !gestor && (
+      {!escopo.carregando && !conferindoBanco && !gestor && (
         <p role="note" className="flex items-start gap-2 rounded-md border border-border bg-muted/40 px-3 py-2 text-sm text-muted-foreground">
           <Info className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
           <span className="min-w-0">{AVISO_MEUS_LEADS}</span>
@@ -271,7 +279,7 @@ function SdrPage() {
         <TabsContent value="fila" className="space-y-3">
           <div className="flex flex-wrap items-center gap-2">
             <Input placeholder="Buscar por nome, segmento, cidade, CNPJ, e-mail ou telefone" value={q} onChange={(e) => setQ(e.target.value)} className="max-w-md" />
-            {gestor && (
+            {distribui && (
               <Select value={filtroResp} onValueChange={setFiltroResp}>
                 <SelectTrigger className="h-9 w-full sm:w-56" aria-label="Filtrar por responsável"><SelectValue /></SelectTrigger>
                 <SelectContent>
@@ -291,7 +299,7 @@ function SdrPage() {
                   <TableHead>Canais</TableHead>
                   <TableHead>Sócios</TableHead>
                   <TableHead className="w-28">Abordagem</TableHead>
-                  <TableHead className="w-48">{gestor ? "Situação e responsável" : "Situação"}</TableHead>
+                  <TableHead className="w-48">{distribui ? "Situação e responsável" : "Situação"}</TableHead>
                   <TableHead className="w-32" />
                 </TableRow>
               </TableHeader>
@@ -317,7 +325,7 @@ function SdrPage() {
                           <SelectTrigger className="h-8"><SelectValue /></SelectTrigger>
                           <SelectContent>{STATUS.map((s) => <SelectItem key={s.value} value={s.value}>{s.label}</SelectItem>)}</SelectContent>
                         </Select>
-                        {gestor && (
+                        {distribui && (
                           <Select value={responsavelDoLead(l)} disabled={!perms.canUpdate}
                             onValueChange={(v) => atualizar(l["id"], { responsavel_id: v === SEM_RESPONSAVEL ? null : v })}>
                             <SelectTrigger className="mt-1 h-8" aria-label={`Responsável por ${String(l["nome"])}`}><SelectValue /></SelectTrigger>

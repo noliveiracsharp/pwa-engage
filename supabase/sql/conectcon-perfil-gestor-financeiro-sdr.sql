@@ -83,13 +83,13 @@ BEGIN
                          'fn_financeiro_fluxo_caixa', 'fn_financeiro_controller')
   LOOP
     fonte := pg_get_functiondef(r.oid);
-    IF position('public.fin_rpc_empresa(' in fonte) = 0 THEN
+    IF fonte !~ '(public\.)?fin_rpc_empresa\(' THEN
       IF position(r.guardiao in fonte) = 0 THEN
         RAISE EXCEPTION 'A função % está diferente do esperado: envie a definição dela para adaptar sem sobrescrever.', r.proname;
       END IF;
       CONTINUE; -- já ajustada
     END IF;
-    nova := replace(fonte, 'public.fin_rpc_empresa(', r.guardiao);
+    nova := regexp_replace(fonte, '(public\.)?fin_rpc_empresa\(', r.guardiao, 'g');
     EXECUTE nova;
     n := n + 1;
   END LOOP;
