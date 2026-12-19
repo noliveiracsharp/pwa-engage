@@ -11,6 +11,47 @@ async function como<T>(u: number | null, q: string, params: unknown[] = []) {
 }
 const nomes = async (u: number) => (await como<{ nome: string }>(u, "SELECT nome FROM sdr_leads ORDER BY nome")).map((r) => r.nome);
 const conta = async (u: number, q: string) => Number((await como<{ n: number }>(u, `SELECT count(*)::int n FROM ${q}`))[0]?.n);
+// Definição real enviada pelo usuário; mantém o teste independente do arquivo de upload.
+const controllerOriginal = `CREATE OR REPLACE FUNCTION public.fn_financeiro_controller(p_empresa_id uuid DEFAULT NULL::uuid)
+ RETURNS TABLE(id uuid, tipo text, status text, vencimento date, pago_em date, valor numeric, valor_pago numeric, categoria text, descricao text, parceiro_id uuid)
+ LANGUAGE plpgsql
+ SECURITY DEFINER
+ SET search_path TO 'public'
+AS $function$
+DECLARE
+  v_empresa uuid;
+  v_limite_pagos date;
+BEGIN
+  v_empresa := COALESCE(p_empresa_id, public.app_usuario_empresa_id());
+  IF v_empresa IS NULL THEN
+    RETURN;
+  END IF;
+
+  v_limite_pagos := CURRENT_DATE - INTERVAL '24 months';
+
+  RETURN QUERY
+  SELECT 
+    t.id,
+    t.tipo::text,
+    t.status::text,
+    t.vencimento::date,
+    t.pago_em::date,
+    COALESCE(t.valor, 0)::numeric,
+    COALESCE(t.valor_pago, 0)::numeric,
+    t.categoria::text,
+    t.descricao::text,
+    t.parceiro_id
+  FROM public.financeiro_titulos t
+  WHERE t.empresa_id = v_empresa
+    AND t.status != 'cancelado'
+    AND (
+      t.status IN ('aberto', 'parcial', 'vencido', 'pendente')
+      OR
+      (t.status = 'pago' AND t.pago_em >= v_limite_pagos)
+    );
+END;
+$function$
+`;
 const script = readFileSync("supabase/sql/conectcon-perfil-gestor-financeiro-sdr.sql", "utf8");
 
 // Usuários da empresa 1: 100 Ana (vendas, sem Financeiro), 101 Fábio (Financeiro, sem gestão), 102 Gestora, 103 Master. 104 = outra empresa.
@@ -34,9 +75,9 @@ describe("Perfil gestor: relatórios no banco e Radar de Leads", () => {
       CREATE FUNCTION app_ve_tudo() RETURNS boolean LANGUAGE sql STABLE AS $$SELECT auth.uid() IS NULL OR auth.uid() IN ('${id(102)}'::uuid,'${id(103)}'::uuid)$$;
       CREATE FUNCTION app_usuario_empresa_id() RETURNS uuid LANGUAGE sql STABLE SECURITY DEFINER AS $$SELECT empresa_id FROM usuarios WHERE id=auth.uid()$$;
       CREATE FUNCTION app_empresas_leitura() RETURNS uuid[] LANGUAGE sql STABLE SECURITY DEFINER AS $$SELECT ARRAY(SELECT empresa_id FROM usuarios WHERE id=auth.uid())$$;
-      CREATE FUNCTION fin_rpc_empresa(p uuid) RETURNS uuid LANGUAGE sql STABLE SECURITY DEFINER AS $$SELECT CASE WHEN auth.uid() IS NULL THEN NULL ELSE app_usuario_empresa_id() END$$;
+      CREATE FUNCTION fin_rpc_empresa(p uuid) RETURNS uuid LANGUAGE sql STABLE SECURITY DEFINER AS $$SELECT CASE WHEN auth.uid() IS NOT NULL AND (p IS NULL OR p = app_usuario_empresa_id() OR app_is_master()) THEN coalesce(p, app_usuario_empresa_id()) END$$;
 
-      CREATE TABLE financeiro_titulos(id uuid PRIMARY KEY DEFAULT gen_random_uuid(), empresa_id uuid, tipo text, status text, vencimento date, pago_em date, data_competencia date, valor numeric);
+      CREATE TABLE financeiro_titulos(id uuid PRIMARY KEY DEFAULT gen_random_uuid(), empresa_id uuid, tipo text, status text, vencimento date, pago_em date, data_competencia date, valor numeric, valor_pago numeric, categoria text, descricao text, parceiro_id uuid);
       CREATE TABLE financeiro_titulos_itens(id uuid PRIMARY KEY DEFAULT gen_random_uuid(), titulo_id uuid);
       INSERT INTO financeiro_titulos(id,empresa_id,tipo,status,vencimento,valor) VALUES ('${id(700)}','${id(1)}','receber','aberto','2026-12-10',1000);
       INSERT INTO financeiro_titulos_itens(titulo_id) VALUES ('${id(700)}');
@@ -85,6 +126,7 @@ describe("Perfil gestor: relatórios no banco e Radar de Leads", () => {
       await db.exec(`ALTER TABLE ${t} ENABLE ROW LEVEL SECURITY;
         CREATE POLICY empresa ON ${t} FOR ALL TO authenticated USING (empresa_id = ANY (app_empresas_leitura())) WITH CHECK (empresa_id = ANY (app_empresas_leitura()));`);
     }
+    await db.exec(controllerOriginal);
     await db.exec(script); await db.exec(script); // reaplicável
   }, 60000);
   afterAll(() => db.close());
@@ -104,6 +146,45 @@ describe("Perfil gestor: relatórios no banco e Radar de Leads", () => {
     expect(await conta(100, fluxo)).toBe(0);
     expect(await conta(101, fluxo)).toBe(1);
     expect(await conta(102, fluxo)).toBe(1);
+  });
+
+  it("controller instalado preserva a definição exceto pela seleção autorizada de empresa", async () => {
+    const original = new PGlite();
+    try {
+      await original.exec(controllerOriginal);
+      const query = "SELECT pg_get_functiondef('fn_financeiro_controller(uuid)'::regprocedure) AS fonte";
+      const antes = (await original.query<{ fonte: string }>(query)).rows[0]?.fonte;
+      const depois = (await db.query<{ fonte: string }>(query)).rows[0]?.fonte;
+      expect(antes).toBeDefined();
+      expect(depois).toBe(antes?.replace(
+        "v_empresa := COALESCE(p_empresa_id, public.app_usuario_empresa_id());",
+        "v_empresa := public.fin_rpc_empresa_financeiro(p_empresa_id);",
+      ));
+    } finally { await original.close(); }
+  });
+
+  it("controller permite gestão e Financeiro, mas não consulta anônima nem outra empresa não autorizada", async () => {
+    expect(await conta(100, "fn_financeiro_controller(NULL)")).toBe(0);
+    expect(await conta(101, "fn_financeiro_controller(NULL)")).toBe(1);
+    expect(await conta(102, "fn_financeiro_controller(NULL)")).toBe(1);
+    expect(await conta(103, "fn_financeiro_controller(NULL)")).toBe(1);
+    expect(await conta(101, `fn_financeiro_controller('${id(2)}')`)).toBe(0);
+    expect((await como(null, "SELECT id FROM fn_financeiro_controller(NULL)")).length).toBe(0);
+  });
+
+  it("controller mantém pagos recentes e parciais e exclui cancelados e pagos antigos sem mudar registros", async () => {
+    await db.exec(`INSERT INTO financeiro_titulos(id,empresa_id,tipo,status,pago_em,valor,valor_pago) VALUES
+      ('${id(710)}','${id(1)}','receber','pago',CURRENT_DATE,250,250),
+      ('${id(711)}','${id(1)}','receber','pago',CURRENT_DATE - INTERVAL '25 months',300,300),
+      ('${id(712)}','${id(1)}','receber','cancelado',NULL,400,0),
+      ('${id(713)}','${id(1)}','receber','parcial',NULL,500,100)`);
+    try {
+      const rows = await como<{ id: string; valor_pago: string }>(101, "SELECT id, valor_pago FROM fn_financeiro_controller(NULL) ORDER BY id");
+      expect(rows.map((r) => r.id)).toEqual([id(700), id(710), id(713)]);
+      expect(Number(rows.find((r) => r.id === id(713))?.valor_pago)).toBe(100);
+      await db.exec(script);
+      expect((await db.query<{ n: number }>("SELECT count(*)::int n FROM financeiro_titulos")).rows[0]?.n).toBe(5);
+    } finally { await db.exec(`DELETE FROM financeiro_titulos WHERE id IN ('${id(710)}','${id(711)}','${id(712)}','${id(713)}')`); }
   });
 
   it("lead colocado na fila pelo colaborador nasce com ele; os sem dono ficam com a gestão", async () => {
@@ -149,5 +230,25 @@ describe("Perfil gestor: relatórios no banco e Radar de Leads", () => {
     const r = await como<{ responsavel_id: string | null }>(null, "SELECT responsavel_id FROM sdr_leads WHERE origem_ref='ref-auto'");
     expect(r[0]?.responsavel_id).toBeNull();
     expect(await nomes(100)).toEqual(["Lead da Ana"]);
+  });
+
+  it("uma versão desconhecida do controller continua interrompendo o script sem sobrescrever a função", async () => {
+    await db.exec(controllerOriginal.replace(
+      "v_empresa := COALESCE(p_empresa_id, public.app_usuario_empresa_id());",
+      "v_empresa := p_empresa_id;",
+    ));
+    try {
+      await expect(db.exec(script)).rejects.toThrow(/fn_financeiro_controller está diferente do esperado/);
+      await db.exec("ROLLBACK");
+      const fonte = (await db.query<{ fonte: string }>(
+        "SELECT pg_get_functiondef('fn_financeiro_controller(uuid)'::regprocedure) AS fonte",
+      )).rows[0]?.fonte;
+      expect(fonte).toContain("v_empresa := p_empresa_id;");
+      expect(fonte).not.toContain("v_empresa := public.fin_rpc_empresa_financeiro(p_empresa_id);");
+    } finally {
+      await db.exec("ROLLBACK");
+      await db.exec(controllerOriginal);
+      await db.exec(script);
+    }
   });
 });

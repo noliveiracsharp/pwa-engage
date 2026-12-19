@@ -72,9 +72,10 @@ GRANT EXECUTE ON FUNCTION public.fin_rpc_empresa_financeiro(uuid) TO authenticat
 -- Troca apenas o guardião de empresa dentro das funções instaladas (todas as assinaturas).
 DO $$
 DECLARE r record; fonte text; nova text; n int := 0;
+  selecao_controller CONSTANT text := 'v_empresa := COALESCE(p_empresa_id, public.app_usuario_empresa_id());';
 BEGIN
   FOR r IN
-    SELECT p.oid, p.proname,
+    SELECT p.oid, p.proname, pg_get_function_identity_arguments(p.oid) AS argumentos,
            CASE WHEN p.proname IN ('fn_financeiro_fluxo_caixa', 'fn_financeiro_controller')
                 THEN 'public.fin_rpc_empresa_financeiro(' ELSE 'public.fin_rpc_empresa_gestao(' END AS guardiao
       FROM pg_proc p JOIN pg_namespace s ON s.oid = p.pronamespace
@@ -83,6 +84,17 @@ BEGIN
                          'fn_financeiro_fluxo_caixa', 'fn_financeiro_controller')
   LOOP
     fonte := pg_get_functiondef(r.oid);
+    -- Versão confirmada no banco do usuário: altera só a seleção da empresa,
+    -- preservando retorno, filtros de status e janela de pagos de 24 meses.
+    IF r.proname = 'fn_financeiro_controller'
+       AND r.argumentos = 'p_empresa_id uuid'
+       AND position(selecao_controller in fonte) > 0 THEN
+      nova := replace(fonte, selecao_controller,
+                      'v_empresa := public.fin_rpc_empresa_financeiro(p_empresa_id);');
+      EXECUTE nova;
+      n := n + 1;
+      CONTINUE;
+    END IF;
     IF fonte !~ '(public\.)?fin_rpc_empresa\(' THEN
       IF position(r.guardiao in fonte) = 0 THEN
         RAISE EXCEPTION 'A função % está diferente do esperado: envie a definição dela para adaptar sem sobrescrever.', r.proname;

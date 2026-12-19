@@ -1,3 +1,8 @@
+## Correção do script Perfil gestor — Financeiro e SDR
+- [x] Adaptar a seleção de empresa do controller à definição enviada, sem sobrescrever cálculos, filtros ou registros.
+- [x] Testar instalação, reaplicação, permissões, filtros e preservação da função; entregar SQL revisado (v2).
+- [ ] Executar o SQL revisado no banco próprio e confirmar resultado — depende do usuário.
+
 ## Perfil gestor em Relatórios e em Cotações & Compras
 - [x] Painel Comercial e DRE de Ofertas: quem não é gestor vê só as próprias Ofertas e a própria meta, com aviso; metas e probabilidades do funil só a gestão altera (tela e banco).
 - [x] Board, Cockpit de KPIs, Cobertura da recorrência e DRE Gerencial abrem só para perfis de gestão, sem consultar o financeiro para os demais.
