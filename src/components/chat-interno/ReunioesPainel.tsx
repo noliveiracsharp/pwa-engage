@@ -12,6 +12,8 @@ import { Textarea } from "@/components/ui/textarea";
 import { Switch } from "@/components/ui/switch";
 import { confirmar } from "@/components/layout/DialogoGlobal";
 
+import { lerPlanner, type AgendaPlanner } from "@/lib/planner-escopo";
+
 const tb = () => supabase.from("reunioes" as never) as unknown as ReturnType<typeof supabase.from>;
 type Convidado = { nome: string; email: string; telefone: string };
 export type Reuniao = {
@@ -34,9 +36,8 @@ export function useReunioes(empresaId: string) {
     queryKey: ["reunioes", empresaId],
     enabled: !!empresaId,
     queryFn: async () => {
-      const desde = new Date(Date.now() - 400 * 86400000).toISOString();
-      const { data, error } = await tb().select("*").eq("empresa_id", empresaId).gte("inicio", desde).order("inicio").limit(2000);
-      if (error) throw error;
+      const agenda = await lerPlanner<AgendaPlanner>("fn_planner_agenda", { p_empresa_id: empresaId });
+      const data = agenda.reunioes;
       return ((data ?? []) as Row[]).map((r) => ({
         ...(r as unknown as Reuniao),
         participantes: (r["participantes"] as string[]) ?? [],
@@ -58,7 +59,10 @@ export function ReunioesPainel({ me, empresaId, usuarios, onFechar, editar }: { 
   const pessoas = useMemo(() => [...usuarios].filter((u) => String(u["id"]) !== me)
     .sort((a, b) => String(pick(a, ["nome"], "")).localeCompare(String(pick(b, ["nome"], "")), "pt-BR")), [usuarios, me]);
   const minhas = (q.data ?? []).filter((r) => !r.cancelada && (r.criado_por === me || r.participantes.includes(me)));
-  const recarregar = () => qc.invalidateQueries({ queryKey: ["reunioes", empresaId] });
+  const recarregar = () => {
+    void qc.invalidateQueries({ queryKey: ["reunioes", empresaId] });
+    void qc.invalidateQueries({ queryKey: ["planner-agenda"] });
+  };
 
   const abrirNova = () => {
     const d = new Date(Date.now() + 3600000); d.setMinutes(0, 0, 0);
@@ -183,7 +187,7 @@ export function ReunioesPainel({ me, empresaId, usuarios, onFechar, editar }: { 
           </>
         ) : (
           <div className="flex-1 space-y-2 overflow-y-auto p-4">
-            {q.error && <p className="rounded-md bg-destructive/10 p-3 text-sm text-destructive">Não foi possível carregar as reuniões. Rode o script atendeai-reunioes.sql no banco.</p>}
+            {q.error && <p className="rounded-md bg-destructive/10 p-3 text-sm text-destructive">{q.error.message}</p>}
             {!q.error && minhas.length === 0 && <p className="py-10 text-center text-sm text-muted-foreground">Nenhuma reunião agendada.</p>}
             {minhas.map((r) => {
               const fim = new Date(r.inicio).getTime() + r.duracao_min * 60000;

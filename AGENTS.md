@@ -63,3 +63,5 @@
 - Chained reads use tabelaLeitura(tabela) (src/lib/procedures-lista.ts): records filters, runs fn_lista_<tabela>, falls back to the table until the SQL runs; every cond_* table has a procedure.
 - tabelaLeitura tries fn_lista_<tabela> for any table and retries the table on any RPC error (RLS still applies either way); browser-only — server functions keep their own clients.
 - Touch drag: src/lib/arrastar-toque.ts replays native drag events on long-press inside `data-arrastar-toque` areas (`data-zona-soltar` marks drop columns), so each board keeps a single drop handler for mouse and touch.
+
+- Planner reads use company-authorized fn_planner_* SECURITY DEFINER RPCs with restrictive RLS on legacy paths; profile scope never falls back to broad reads, and agenda caches include the active company to prevent cross-company leakage.

@@ -21,6 +21,8 @@ import { htmlParaTexto } from "@/lib/html-texto";
 import { confirmar, perguntar } from "@/components/layout/DialogoGlobal";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 
+import { lerPlanner } from "@/lib/planner-escopo";
+
 const T = "tarefas_usuarios";
 type Anexo = { url: string; nome: string; tipo: string };
 
@@ -49,20 +51,18 @@ export function TarefasChat({ me, empresaId, usuarios, onAvisar }: {
   const [aba, setAba] = useState<"minhas" | "delegadas">("minhas");
   const [visao, setVisao] = useState<"hoje" | "proximos" | "backlog" | "concluidas">("hoje");
   const [expandido, setExpandido] = useState(false);
-  const planner = usePlannerItens(me, me);
+  const planner = usePlannerItens(me, me, empresaId);
   const [aberta, setAberta] = useState<string | null>(null);
   const [criando, setCriando] = useState(false);
   const nomes = useMemo(() => new Map(usuarios.map((u) => [String(u["id"]), String(pick(u, ["nome"], "Usuário"))])), [usuarios]);
   const nome = (id: unknown) => (String(id) === me ? "Você" : nomes.get(String(id)) ?? "Usuário");
-  const key = ["tarefas-usuarios", me];
+  const key = ["tarefas-usuarios", me, empresaId];
 
-  const { data: tarefas = [], isLoading } = useQuery({
+  const { data: tarefas = [], isLoading, error: erroTarefas } = useQuery({
     queryKey: key,
-    enabled: !!me,
+    enabled: !!me && !!empresaId,
     queryFn: async () => {
-      const { data, error } = await tb().select("*").or(`responsavel_id.eq.${me},criado_por.eq.${me}`).order("created_at", { ascending: false }).limit(300);
-      if (error) throw error;
-      return (data ?? []) as Row[];
+      return lerPlanner<Row[]>("fn_planner_tarefas", { p_empresa_id: empresaId, p_usuario_id: me });
     },
   });
 
@@ -151,10 +151,11 @@ export function TarefasChat({ me, empresaId, usuarios, onAvisar }: {
       {expandido && <PlannerPainel onAvisar={onAvisar} me={me} empresaId={empresaId} usuarios={usuarios} onFechar={() => setExpandido(false)} />}
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
         <div className="space-y-2 px-3 pb-3">
+          {erroTarefas && <p role="alert" className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive">{erroTarefas.message}</p>}
           {isLoading && <Loader2 className="mx-auto my-6 h-5 w-5 animate-spin text-muted-foreground" />}
           {aba === "minhas" && lista.length > 0 && <p className="pt-1 text-[11px] font-semibold text-warning">Aguardando seu aceite</p>}
           {lista.map((t) => <CardTarefa key={String(t["id"])} t={t} me={me} nome={nome} onAtualizar={atualizar} onApagar={apagarTarefa} onPerguntar={perguntar} onAbrir={() => setAberta(String(t["id"]))} />)}
-          {!isLoading && lista.length === 0 && <p className="py-6 text-center text-sm text-muted-foreground">{aba === "minhas" ? "Nada aguardando seu aceite. As tarefas aceitas ficam na Agenda e no Quadro semanal." : "Nenhuma tarefa delegada."}</p>}
+          {!isLoading && !erroTarefas && lista.length === 0 && <p className="py-6 text-center text-sm text-muted-foreground">{aba === "minhas" ? "Nada aguardando seu aceite. As tarefas aceitas ficam na Agenda e no Quadro semanal." : "Nenhuma tarefa delegada."}</p>}
         </div>
       </div>
     </div>
@@ -410,7 +411,7 @@ function GruposTarefa({ me, empresaId, selecionados, onAplicar }: {
   const qc = useQueryClient();
   const key = ["tarefas-grupos", me, empresaId];
   const { data: grupos = [] } = useQuery({
-    queryKey: key, enabled: !!me,
+    queryKey: key, enabled: !!me && !!empresaId,
     queryFn: async () => {
       const { data: meus } = await supabase.from("chat_interno_participantes").select("canal_id").eq("usuario_id", me);
       const ids = ((meus ?? []) as Row[]).map((m) => String(m["canal_id"]));

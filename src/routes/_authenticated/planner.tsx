@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { PlannerPainel } from "@/components/chat-interno/PlannerPainel";
 import { TarefasChat, NovaTarefa } from "@/components/chat-interno/TarefasChat";
 import { canalDireto } from "@/components/chat-interno/ChatInterno";
+import { lerPlanner } from "@/lib/planner-escopo";
 import { tabelaLeitura } from "@/lib/procedures-lista";
 
 export const Route = createFileRoute("/_authenticated/planner")({
@@ -28,21 +29,20 @@ export const Route = createFileRoute("/_authenticated/planner")({
 });
 
 function PlannerPagina() {
-  const { usuario } = useAuth();
+  const { usuario, empresa } = useAuth();
   const me = String(pick(usuario, ["id"]) ?? "");
-  const empresaId = String(pick(usuario, ["empresa_id", "id_empresa"]) ?? "");
+  const empresaId = String(empresa?.["id"] ?? pick(usuario, ["empresa_id", "id_empresa"]) ?? "");
   const qc = useQueryClient();
   const [criando, setCriando] = useState<string | false>(false);
   const [aceites, setAceites] = useState(false);
   const [laudo, setLaudo] = useState(false);
   const { data: pendentes = 0 } = useQuery({
-    queryKey: ["tarefas-usuarios", me, "pendentes"],
+    queryKey: ["tarefas-usuarios", me, empresaId, "pendentes"],
     enabled: !!me,
     refetchInterval: 30000,
     queryFn: async () => {
-      const { count } = await (supabase.from("tarefas_usuarios" as never) as unknown as ReturnType<typeof supabase.from>)
-        .select("id", { count: "exact", head: true }).eq("responsavel_id", me).eq("status", "aguardando");
-      return count ?? 0;
+      const tarefas = await lerPlanner<Row[]>("fn_planner_tarefas", { p_empresa_id: empresaId, p_usuario_id: me });
+      return tarefas.filter((t) => t["responsavel_id"] === me && t["status"] === "aguardando").length;
     },
   });
 

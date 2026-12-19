@@ -14,7 +14,8 @@ import { cn } from "@/lib/utils";
 import { tocarSom } from "@/lib/som-notificacao";
 import { useAuth } from "@/hooks/useAuth";
 import { useEmpresaAtiva } from "@/hooks/useEmpresaAtiva";
-import { usePagePermissions } from "@/hooks/usePagePermissions";
+import { useGestaoPlanner } from "@/hooks/useGestaoPlanner";
+import { agendasNoEscopo, AVISO_PLANNER, lerPlanner, type AgendaPlanner } from "@/lib/planner-escopo";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -75,28 +76,18 @@ function deProjeto(t: Row, nomes: Map<string, string>): PlannerItem {
 }
 
 /** Itens do planner de um usuário: tarefas diretas aceitas + tarefas de projeto em que é responsável. */
-export function usePlannerItens(usuarioId: string, autorId?: string) {
+export function usePlannerItens(usuarioId: string, autorId?: string, empresaDoPainel?: string) {
+  const { usuario, empresa } = useAuth();
+  const empresaId = empresaDoPainel || String(empresa?.["id"] ?? pick(usuario, ["empresa_id", "id_empresa"]) ?? "");
   const qc = useQueryClient();
-  const key = ["planner", usuarioId];
+  const key = ["planner", usuarioId, empresaId];
   const q = useQuery({
     queryKey: key,
-    enabled: !!usuarioId,
+    enabled: !!usuarioId && !!empresaId,
     queryFn: async () => {
-      const [a, b] = await Promise.all([
-        tb("tarefas_usuarios").select("*").eq("responsavel_id", usuarioId).limit(1000),
-        tb("projetos_tarefas").select("*")
-          .or(`responsavel_id.eq.${usuarioId},responsaveis.cs.{${usuarioId}}`).limit(1000),
-      ]);
-      if (a.error) throw a.error;
-      const projRows = b.error ? [] : ((b.data ?? []) as Row[]);
-      const ids = [...new Set(projRows.map(projetoIdDe).filter(Boolean).map(String))];
-      const nomes = new Map<string, string>();
-      if (ids.length) {
-        const p = await tb("projetos").select("*").in("id", ids);
-        for (const r of ((p.data ?? []) as Row[])) nomes.set(String(r["id"]), String(pick(r, ["nome", "titulo", "descricao"], "Projeto")));
-      }
-      const proj = projRows.map((t) => deProjeto(t, nomes));
-      return [...((a.data ?? []) as Row[]).map(deTarefa), ...proj];
+      const r = await lerPlanner<{ tarefas: Row[]; projetos: Row[]; nomes: Row[] }>("fn_planner_itens", { p_empresa_id: empresaId, p_usuario_id: usuarioId });
+      const nomes = new Map(r.nomes.map((p) => [String(p["id"]), String(p["nome"] ?? "Projeto")]));
+      return [...r.tarefas.map(deTarefa), ...r.projetos.map((t) => deProjeto(t, nomes))];
     },
   });
   const recarregar = () => {
@@ -128,7 +119,7 @@ export function usePlannerItens(usuarioId: string, autorId?: string) {
     recarregar();
     return true;
   };
-  return { itens: q.data ?? [], isLoading: q.isLoading, concluir, planejar, definirProgresso, recarregar };
+  return { itens: q.data ?? [], isLoading: q.isLoading, error: q.error, concluir, planejar, definirProgresso, recarregar };
 }
 
 export function ItemLinha({ i, onCheck, compacto, editavel = true, onAbrir, nome, onProgresso }: { i: PlannerItem; onCheck: (feito: boolean) => void; compacto?: boolean; editavel?: boolean; onAbrir?: () => void; nome?: (id: string) => string; onProgresso?: (p: number) => void }) {
@@ -176,11 +167,13 @@ export function ItemLinha({ i, onCheck, compacto, editavel = true, onAbrir, nome
 const nomeUsuario = (usuarios: Row[], id: string) => String(pick(usuarios.find((u) => String(u["id"]) === id) ?? {}, ["nome"], "O responsável"));
 
 export function PlannerPainel({ me, empresaId, usuarios, onFechar, embutido, acoes, onNovaTarefa, onAvisar }: { me: string; empresaId: string; usuarios: Row[]; onFechar?: () => void; embutido?: boolean; acoes?: React.ReactNode; onNovaTarefa?: (dia: string) => void; onAvisar?: (usuarioId: string, texto: string) => Promise<void> }) {
-  const { isMaster, usuario } = useAuth();
-  const permUsuarios = usePagePermissions("/usuarios");
-  const gestor = isMaster || permUsuarios.canUpdate;
+  const { usuario } = useAuth();
+  const gestao = useGestaoPlanner(empresaId);
+  const gestor = gestao.gestor;
   const emp = useEmpresaAtiva();
-  const [alvo, setAlvo] = useState(me);
+  const [alvoEscolhido, setAlvo] = useState(me);
+  const alvo = gestor && (alvoEscolhido === me || usuarios.some((u) => String(u["id"]) === alvoEscolhido)) ? alvoEscolhido : me;
+  useEffect(() => { setAlvo(me); }, [me, empresaId]);
   const [semana, setSemana] = useState(inicioSemana(hoje()));
   const [desde, setDesde] = useState(somarDias(hoje(), -29));
   const [ate, setAte] = useState(hoje());
@@ -203,9 +196,10 @@ export function PlannerPainel({ me, empresaId, usuarios, onFechar, embutido, aco
     if (x.error) return void toast.error(x.error.message);
     toast.success("Reunião cancelada.");
     void qcReuniao.invalidateQueries({ queryKey: ["reunioes", empresaId] });
+    void qcReuniao.invalidateQueries({ queryKey: ["planner-agenda"] });
   };
   const reunioes = useReunioes(empresaId).data ?? [];
-  const chaveAgendas = `planner_agendas_extras_${me}`;
+  const chaveAgendas = `planner_agendas_extras_${me}_${empresaId}`;
   const [extras, setExtrasState] = useState<string[]>([]);
   useEffect(() => {
     try { const v = JSON.parse(localStorage.getItem(chaveAgendas) ?? "[]"); if (Array.isArray(v)) setExtrasState(v.map(String)); } catch { /* ignora */ }
@@ -216,17 +210,13 @@ export function PlannerPainel({ me, empresaId, usuarios, onFechar, embutido, aco
     return n;
   });
   const [buscaAg, setBuscaAg] = useState("");
-  const agendas = useMemo(() => [alvo, ...extras.filter((x) => x !== alvo)], [alvo, extras]);
-  const expQ = useQuery({
-    queryKey: ["planner-expediente", alvo], enabled: !!alvo,
-    queryFn: async () => {
-      const r = await tb("planner_expediente").select("*").eq("usuario_id", alvo).maybeSingle();
-      if (r.error || !r.data) return EXPEDIENTE_PADRAO;
-      const d = r.data as Row;
-      return { dias: (d["dias"] as number[]) ?? EXPEDIENTE_PADRAO.dias, inicio: String(d["inicio"] ?? "08:00"), fim: String(d["fim"] ?? "18:00") } as Expediente;
-    },
+  const agendas = useMemo(() => agendasNoEscopo(me, gestor, alvo, extras.filter((id) => usuarios.some((u) => String(u["id"]) === id))), [me, gestor, alvo, extras, usuarios]);
+  const agendaQ = useQuery({
+    queryKey: ["planner-agenda", empresaId, me, agendas.join(",")], enabled: !!empresaId && !!me, retry: false,
+    queryFn: () => lerPlanner<AgendaPlanner>("fn_planner_agenda", { p_empresa_id: empresaId, p_usuarios: agendas }),
   });
-  const expediente = expQ.data ?? EXPEDIENTE_PADRAO;
+  const d = agendaQ.data?.expedientes.find((e) => String(e["usuario_id"]) === alvo);
+  const expediente: Expediente = d ? { dias: (d["dias"] as number[]) ?? EXPEDIENTE_PADRAO.dias, inicio: String(d["inicio"] ?? "08:00"), fim: String(d["fim"] ?? "18:00") } : EXPEDIENTE_PADRAO;
   const [expEdit, setExpEdit] = useState<Expediente | null>(null);
   const salvarExpediente = async () => {
     if (!expEdit) return;
@@ -235,32 +225,24 @@ export function PlannerPainel({ me, empresaId, usuarios, onFechar, embutido, aco
     if (r.error) return void toast.error(r.error.message.includes("planner_expediente") ? "Rode o script atendeai-planner-agenda.sql no banco." : r.error.message);
     toast.success("Horário de trabalho salvo.");
     setExpEdit(null);
-    void qcReuniao.invalidateQueries({ queryKey: ["planner-expediente", me] });
+    void qcReuniao.invalidateQueries({ queryKey: ["planner-agenda"] });
   };
-  const bloqQ = useQuery({
-    queryKey: ["planner-bloqueios", agendas.join(",")],
-    queryFn: async () => {
-      const r = await tb("planner_bloqueios").select("*").in("usuario_id", agendas).limit(2000);
-      if (r.error) return [] as Bloqueio[];
-      return ((r.data ?? []) as Row[]).map((b) => ({ id: String(b["id"]), usuario_id: String(b["usuario_id"]), inicio: String(b["inicio"]), fim: String(b["fim"]), titulo: String(b["titulo"] ?? "") }));
-    },
-  });
-  const bloqueios = bloqQ.data ?? [];
+  const bloqueios: Bloqueio[] = (agendaQ.data?.bloqueios ?? []).map((b) => ({ id: String(b["id"]), usuario_id: String(b["usuario_id"]), inicio: String(b["inicio"]), fim: String(b["fim"]), titulo: String(b["titulo"] ?? "") }));
   const criarBloqueio = async (inicio: Date, titulo: string) => {
     const fim = new Date(inicio.getTime() + 60 * 60000);
     if (conflitosBloqueio(bloqueios, me, inicio, fim).length) return void toast.info("Você já está indisponível nesse horário.");
     const r = await tb("planner_bloqueios").insert({ empresa_id: empresaId, usuario_id: me, inicio: inicio.toISOString(), fim: fim.toISOString(), titulo: titulo || "Indisponível" } as never);
     if (r.error) return void toast.error(r.error.message.includes("planner_bloqueios") ? "Rode o script atendeai-planner-agenda.sql no banco." : r.error.message);
     toast.success("Horário marcado como indisponível (1h).");
-    void bloqQ.refetch();
+    void agendaQ.refetch();
   };
   const excluirBloqueio = async (b: Bloqueio) => {
     if (!(await confirmar("Remover este bloqueio da agenda?"))) return;
     const r = await tb("planner_bloqueios").delete().eq("id", b.id);
     if (r.error) return void toast.error(r.error.message);
-    void bloqQ.refetch();
+    void agendaQ.refetch();
   };
-  const { itens, concluir, planejar, definirProgresso } = usePlannerItens(alvo, me);
+  const { itens, error: erroItens, concluir, planejar, definirProgresso } = usePlannerItens(alvo, me, empresaId);
   const progredir = async (i: PlannerItem, p: number) => {
     const ok = await definirProgresso(i, p);
     if (ok && p >= 100 && i.status !== "concluida" && onAvisar && i.criadoPor && i.criadoPor !== me) {
@@ -276,7 +258,7 @@ export function PlannerPainel({ me, empresaId, usuarios, onFechar, embutido, aco
   const dias = DIAS.map((_, n) => somarDias(semana, n));
   const atrasadas = ativos.filter((i) => i.status !== "concluida" && (diaDoItem(i) ?? "9") < hoje());
   const perf = useMemo(() => calcularPerformance(itens, desde, ate), [itens, desde, ate]);
-  const pessoas = useMemo(() => [...usuarios].sort((a, b) => String(pick(a, ["nome"], "")).localeCompare(String(pick(b, ["nome"], "")), "pt-BR")), [usuarios]);
+  const pessoas = useMemo(() => (gestor ? [...usuarios] : []).sort((a, b) => String(pick(a, ["nome"], "")).localeCompare(String(pick(b, ["nome"], "")), "pt-BR")), [usuarios, gestor]);
   const agendaDe = (ids: string[]) => {
     if (agendas.length < 2) return null;
     const i = agendas.findIndex((a) => ids.includes(a));
@@ -405,7 +387,7 @@ export function PlannerPainel({ me, empresaId, usuarios, onFechar, embutido, aco
               <span className={cn("h-2.5 w-2.5 rounded-full", BOLINHA_COR[CORES_AGENDA[0]!])} />
               <span className="flex-1 truncate font-medium">{proprio ? "Minha agenda" : nomeAlvo}</span>
             </div>
-            <Input placeholder="Pesquisar pessoa" value={buscaAg} onChange={(e) => setBuscaAg(e.target.value)} className="mb-1 h-8 max-md:h-10" aria-label="Pesquisar pessoa" />
+            {gestor && <Input placeholder="Pesquisar pessoa" value={buscaAg} onChange={(e) => setBuscaAg(e.target.value)} className="mb-1 h-8 max-md:h-10" aria-label="Pesquisar pessoa" />}
             <div className="max-h-80 space-y-0.5 overflow-y-auto">
               {pessoas.filter((u) => String(u["id"]) !== alvo && String(pick(u, ["nome"], "")).toLowerCase().includes(buscaAg.toLowerCase())).map((u) => {
                 const id = String(u["id"]); const on = extras.includes(id);
@@ -420,7 +402,7 @@ export function PlannerPainel({ me, empresaId, usuarios, onFechar, embutido, aco
                 );
               })}
             </div>
-            {extras.length > 0 && <Button size="sm" variant="ghost" className="mt-1 w-full" onClick={() => setExtras([])}>Limpar seleção</Button>}
+            {gestor && extras.length > 0 && <Button size="sm" variant="ghost" className="mt-1 w-full" onClick={() => setExtras([])}>Limpar seleção</Button>}
           </div>
     </>
   );
@@ -465,6 +447,8 @@ export function PlannerPainel({ me, empresaId, usuarios, onFechar, embutido, aco
           </DropdownMenu>
         </div>
       </div>
+      {!gestao.carregando && !gestor && !gestao.error && <p role="note" className="mb-3 rounded-lg border border-border bg-muted/50 p-3 text-sm text-muted-foreground">{AVISO_PLANNER}</p>}
+      {(gestao.error || erroItens || agendaQ.error) && <p role="alert" className="mb-3 rounded-lg bg-destructive/10 p-3 text-sm text-destructive">{(gestao.error || erroItens || agendaQ.error)?.message}</p>}
       <LinkAgendamentoDialog open={linkAberto} onOpenChange={setLinkAberto} me={me} empresaId={empresaId} nome={String(pick(usuario, ["nome"], ""))} />
       {reunioesAberto && <ReunioesPainel key={editarReuniao ? editarReuniao.id || editarReuniao.sala : "lista"} me={me} empresaId={empresaId} usuarios={usuarios} editar={editarReuniao} onFechar={() => { setReunioesAberto(false); setEditarReuniao(null); }} />}
       <TarefaDetalhe id={aberta} me={me} usuarios={usuarios} onFechar={() => setAberta(null)} onAvisar={onAvisar} />

@@ -12,6 +12,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
+import { useAuth } from "@/hooks/useAuth";
+import { lerPlanner } from "@/lib/planner-escopo";
 import { TextoRico } from "@/components/ui/texto-rico";
 
 const tb = () => supabase.from("tarefas_usuarios" as never) as unknown as ReturnType<typeof supabase.from>;
@@ -20,8 +22,10 @@ const ERRO_SCRIPT = "Rode o script atendeai-planner-comentarios.sql no banco.";
 
 /** Grava um evento na linha do tempo da tarefa (lê a versão atual para não perder comentários de outros). */
 export async function registrarEvento(id: string, autorId: string, texto: string, tipo: "comentario" | "sistema" = "sistema") {
-  const { data, error } = await tb().select("comentarios").eq("id", id).maybeSingle();
-  if (error) return error.message.includes("comentarios") ? ERRO_SCRIPT : error.message;
+  let data: Row | null;
+  try { data = await lerPlanner<Row | null>("fn_planner_tarefa", { p_tarefa_id: id }); }
+  catch (e) { return e instanceof Error ? e.message : "Não foi possível carregar a tarefa."; }
+  if (!data) return "Tarefa indisponível.";
   const lista = adicionarEvento((data as Row | null)?.["comentarios"], { tipo, autor_id: autorId, texto, em: new Date().toISOString() });
   const r = await tb().update({ comentarios: lista } as never).eq("id", id);
   return r.error ? r.error.message : null;
@@ -32,15 +36,16 @@ export function TarefaDetalhe({ id, me, usuarios, onFechar, onAvisar }: {
   onAvisar?: ((usuarioId: string, texto: string) => Promise<void>) | undefined;
 }) {
   const qc = useQueryClient();
+  const { usuario, empresa } = useAuth();
+  const empresaId = String(empresa?.["id"] ?? pick(usuario, ["empresa_id", "id_empresa"]) ?? "");
   const nomes = useMemo(() => new Map(usuarios.map((u) => [String(u["id"]), String(pick(u, ["nome"], "Usuário"))])), [usuarios]);
   const nome = (u: string) => (u === me ? "Você" : nomes.get(u) ?? "Usuário");
-  const { data: t, isLoading } = useQuery({
-    queryKey: ["tarefa-detalhe", id],
+  const { data: t, isLoading, error: erroTarefa } = useQuery({
+    queryKey: ["tarefa-detalhe", id, me, empresaId],
     enabled: !!id,
     queryFn: async () => {
-      const { data, error } = await tb().select("*").eq("id", id!).maybeSingle();
-      if (error) throw error;
-      return data as Row | null;
+      const tarefas = await lerPlanner<Row[]>("fn_planner_tarefas", { p_empresa_id: empresaId, p_usuario_id: me, p_tarefa_id: id });
+      return tarefas[0] ?? null;
     },
   });
   const [form, setForm] = useState<Record<string, string>>({});
@@ -52,7 +57,7 @@ export function TarefaDetalhe({ id, me, usuarios, onFechar, onAvisar }: {
   const editavel = !!t && (String(t["responsavel_id"]) === me || String(t["criado_por"]) === me);
 
   const recarregar = () => {
-    void qc.invalidateQueries({ queryKey: ["tarefa-detalhe", id] });
+    void qc.invalidateQueries({ queryKey: ["tarefa-detalhe", id, me, empresaId] });
     void qc.invalidateQueries({ queryKey: ["planner"] });
     void qc.invalidateQueries({ queryKey: ["tarefas-usuarios"] });
   };
@@ -119,7 +124,7 @@ export function TarefaDetalhe({ id, me, usuarios, onFechar, onAvisar }: {
     <Sheet open={!!id} onOpenChange={(o) => { if (!o) { setForm({}); onFechar(); } }}>
       <SheetContent className="z-[90] flex w-full flex-col gap-0 p-0 sm:max-w-none lg:w-[60vw]">
         <SheetHeader className="border-b border-border px-5 py-4"><SheetTitle>Tarefa</SheetTitle></SheetHeader>
-        {isLoading || !t ? <Loader2 className="mx-auto my-10 h-6 w-6 animate-spin text-muted-foreground" /> : (
+        {isLoading ? <Loader2 className="mx-auto my-10 h-6 w-6 animate-spin text-muted-foreground" /> : !t ? <p role="alert" className="p-5 text-sm text-muted-foreground">{erroTarefa?.message ?? "Tarefa indisponível para o seu acesso."}</p> : (
           <div className="min-h-0 flex-1 overflow-auto px-5 py-4">
             <div className="grid gap-3 md:grid-cols-2">
               <div className="space-y-1 md:col-span-2"><Label>Título</Label><Input disabled={!editavel} value={v("titulo")} onChange={(e) => set("titulo", e.target.value)} /></div>

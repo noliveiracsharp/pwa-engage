@@ -1,3 +1,9 @@
+## Perfil gestor no Planner e Agendas
+- [x] Proteger tarefas pessoais, delegadas, reuniões, expediente e bloqueios no banco, sem alterar links públicos ou delegação.
+- [x] Usar a chave de gestão na seleção/sobreposição de agendas; preservar convites, edição e navegação mobile.
+- [x] 35 testes passaram; SQL reaplicado em banco de teste. 15 verificações no navegador em 1280/390/320 px, com dados simulados, incluindo tema escuro e aviso sem SQL; revisão independente sem achados. Script entregue para banco próprio.
+- [ ] Executar SQL e conferir agendas/compromissos reais após publicar — depende do usuário.
+
 ## Correção do script Perfil gestor — Financeiro e SDR
 - [x] Adaptar a seleção de empresa do controller à definição enviada, sem sobrescrever cálculos, filtros ou registros.
 - [x] Testar instalação, reaplicação, permissões, filtros e preservação da função; entregar SQL revisado (v2).
@@ -15,7 +21,7 @@
 - [x] Banco: quem não é gestor vê a tarefa em que é responsável, que abriu ou em que tem atividade, e o projeto dela; Gestor do projeto e quem criou veem o projeto inteiro; atividades, checklists, anexos, dependências e comentários seguem a tarefa.
 - [x] Tela: aviso de visão parcial, andamento "das suas tarefas", confirmação ao sair de tarefa/atividade, excluir e imprimir projeto só para gestão ou dono; link do cliente abre o projeto inteiro para qualquer pessoa.
 - [ ] Rodar conectcon-perfil-gestor-projetos.sql, publicar e conferir com um analista e um gestor reais — depende do usuário no banco próprio.
-- [ ] Planner: tarefas pessoais e agendas dos colegas seguem visíveis para a empresa toda — aguarda o usuário dizer se também devem seguir a chave de gestor.
+- [x] Planner: tarefas pessoais/delegadas e agendas seguem a chave de gestor; aguarda execução de conectcon-perfil-gestor-planner.sql e validação real.
 
 ## Perfil gestor em Atendimentos e Chat
 - [x] Proteger lista, busca, mensagens, histórico e ações pelo mesmo escopo de empresa, responsável, participação e fila permitida.
@@ -377,7 +383,7 @@
 - [x] 20 testes passaram (banco de teste) e telas conferidas como analista e gestor em 1280/390/320 px com banco simulado.
 - [ ] Rodar conectcon-perfil-gestor.sql e depois conectcon-perfil-gestor-comissoes-reembolsos.sql no banco próprio — depende do usuário.
 - [x] Perfil gestor em relatórios (tela e banco), Atendimentos, Projetos/Tarefas, Cotações e SDR (aguarda conectcon-perfil-gestor-financeiro-sdr.sql).
-- [ ] Planner: decidir se tarefas pessoais e agendas dos colegas seguem a chave de gestor.
+- [x] Planner: colaborador acompanha suas tarefas e compromissos; gestor acompanha a equipe. Script e testes entregues.
 
 ## Painel da Carteira (Clientes e Fornecedores)
 - [x] Banco: serviços que viram coluna (só Master), carteira por empresa/revendedor e demandas de Oferta; 9 testes.
