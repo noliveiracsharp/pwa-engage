@@ -1,0 +1,53 @@
+name: Deploy Homologação
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Tag ou branch para homologação (ex: v0.1.0-homolog.1)"
+        required: false
+        default: "main"
+
+concurrency:
+  group: deploy-homolog
+  cancel-in-progress: false
+
+jobs:
+  deploy-homolog:
+    runs-on: ubuntu-latest
+    environment: homolog
+    steps:
+      - name: Deploy via SSH em homolog.conectcon.app
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.SSH_HOST }}
+          port: ${{ secrets.SSH_PORT }}
+          username: ${{ secrets.SSH_USER }}
+          key: ${{ secrets.SSH_PRIVATE_KEY }}
+          script: |
+            set -euo pipefail
+            cd "${{ secrets.DEPLOY_PATH }}"
+
+            git fetch --tags --force --prune
+
+            REF="${{ github.event.release.tag_name || inputs.ref }}"
+            if git rev-parse -q --verify "refs/tags/${REF}" >/dev/null; then
+              git checkout --detach "refs/tags/${REF}"
+            else
+              git checkout "${REF}"
+              git pull --ff-only origin "${REF}"
+            fi
+
+            docker compose up -d --build --remove-orphans
+
+            for i in $(seq 1 20); do
+              if curl -fsS -I http://127.0.0.1:3000 | head -n 1 | grep -q "200"; then
+                echo "OK: porta 3000 respondendo"
+                break
+              fi
+              sleep 2
+            done
+
+            curl -fsS -I https://homolog.conectcon.app | head -n 1
