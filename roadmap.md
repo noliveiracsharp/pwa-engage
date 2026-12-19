@@ -2,8 +2,9 @@
 - [x] 88 leituras nominais migradas + consulta de versão e organizador da chamada; retornos implícitos substituídos por projeções nominais. Cliente/sessão/filtros/paginação/count preservados.
 - [x] sdr_email_contexto autoriza responsável/gestão na sessão real antes do envio; cobranca-regua v24 mantém os demais envios e cron existentes.
 - [x] Chave padrão removida; push, interfone e widget exigem INTERFONE_WHATS_SEGREDO já cadastrada, sem expor seu valor.
-- [ ] Finalizar testes, compilação e revisão complementar; navegador conferido em 1280/390/320 px com SDK real e respostas simuladas.
-- [ ] Conferir chave equivalente no banco próprio e instalar/publicar arquivos entregues — depende do usuário.
+- [x] 51 testes passaram; build OK e Deno check do motor v24 OK. Navegador conferido em 1280/390/320 px com SDK real e respostas simuladas. Achado sobre rascunho de chat corrigido e testado; revisão complementar sem novos achados, mas parcial.
+- [ ] Conferir chave equivalente no banco próprio; executar conectcon-consultas-sdr-v2.sql e publicar cobranca-regua-v24-revisada.ts e o sistema — depende do usuário.
+- [ ] Conferir os fluxos reais de Chat interno, Assembleias, Atendimentos/Manutenções do condomínio, Kanban, Clientes, Financeiro, Fluxos e Projetos: revisão complementar não concluiu todos os contratos desses consumidores, e os dados reais não foram exercitados.
 
 ## Consultas sem asterisco — etapa atual
 - [x] Retirar os select com asterisco explícitos em src; Documentos, campos personalizados, empresas, permissões, link do Planner e Galeria passam a usar procedures.
@@ -197,8 +198,8 @@
 - [x] Cadastros da tela de Ofertas (clientes, usuários, itens, unidades, marcas, empresas) e quadros/etapas do Kanban lidos por procedures.
 - [x] Kanban carrega só os cartões das etapas do quadro aberto.
 - [ ] Rodar supabase/sql/conectcon-ofertas-kanban-procedures.sql e publicar — aguarda o usuário.
-- [ ] Componentes internos das Ofertas (editor, PDF, aprovação, ativação, régua) e do Kanban (configuração, checklists) ainda leem tabelas direto.
-- [ ] Próximos módulos: Financeiro, Condomínios, Cadastros gerais.
+- [x] Leituras nominais internas das Ofertas e Kanban migradas por consultaPorProcedure, sem leitura direta após falhas; gravações conservam as APIs atuais.
+- [x] Leituras nominais de Financeiro, Condomínios e Cadastros migradas nesta etapa; instalação e conferência no banco real continuam necessárias.
 
 ## Documentos oficiais — biblioteca completa
 - [x] Categorias laterais, seleção pesquisável, gerenciamento sem duplicidade por acentos e edição completa.
@@ -311,7 +312,7 @@
 - [x] Lista e cadastros da tela em duas procedures (fn_atendimentos_painel_v2, fn_atendimentos_apoio); teste PGlite aprovado.
 - [ ] Validar velocidade real — aguarda rodar conectcon-atendimentos-tela-procedures.sql e publicar.
 - [x] Resto dos Atendimentos (conversa, avisos, bloqueios, pesquisa, checklists, oferta no chat, relatório) por procedures.
-- [ ] Eliminar `select *` nos demais módulos — aguarda o usuário escolher o próximo.
+- [x] Selects explícitos e implícitos em src substituídos por projeções nominais; leituras restantes mapeadas usam procedures. Scripts SQL históricos e motores externos não foram reescritos integralmente.
 
 ## Notas fiscais por Oferta e Contas a Receber
 - [x] Unificar prévia e rascunhos por origem; ações individuais e em lote, status financeiro.
