@@ -1,0 +1,48 @@
+name: Deploy Produção
+
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: "Tag de produção (ex: v0.1.0)"
+        required: true
+
+concurrency:
+  group: deploy-prod
+  cancel-in-progress: false
+
+jobs:
+  deploy-prod:
+    if: github.event_name == 'workflow_dispatch' || (startsWith(github.event.release.tag_name, 'v') && !contains(github.event.release.tag_name, '-homolog'))
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - name: Deploy via SSH em conectcon.app
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.SSH_HOST }}
+          port: ${{ secrets.SSH_PORT }}
+          username: ${{ secrets.SSH_USER }}
+          key: ${{ secrets.SSH_PRIVATE_KEY }}
+          script: |
+            set -euo pipefail
+            cd "${{ secrets.DEPLOY_PATH }}"
+
+            git fetch --tags --force --prune
+
+            REF="${{ github.event.release.tag_name || inputs.ref }}"
+            git checkout --detach "refs/tags/${REF}"
+
+            docker compose -p conectcon-prod --env-file .env.production up -d --build --remove-orphans
+
+            for i in $(seq 1 20); do
+              if curl -fsS -I http://127.0.0.1:3001 | head -n 1 | grep -q "200"; then
+                echo "OK: porta 3001 respondendo"
+                break
+              fi
+              sleep 2
+            done
+
+            curl -fsS -I https://conectcon.app | head -n 1
