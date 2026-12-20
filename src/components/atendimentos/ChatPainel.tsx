@@ -654,24 +654,33 @@ export function ChatPainel({ atendimento, pessoa, instancia, kanbans, etapas, no
 
   return (
     <section className="flex min-w-0 flex-1 flex-col bg-background">
-      <header className="flex min-h-16 items-center gap-2 border-b border-border bg-card px-3 py-2">
-        <Button variant="ghost" size="icon" className="shrink-0 md:hidden" onClick={onVoltar} aria-label="Voltar">
+      <header aria-label="Cabeçalho do atendimento" className="grid grid-cols-[44px_minmax(0,1fr)] items-center gap-2 border-b border-border bg-card px-3 py-2 md:flex md:min-h-16">
+        <Button variant="ghost" size="icon" className="h-11 w-11 shrink-0 md:hidden" onClick={onVoltar} aria-label="Voltar">
           <ArrowLeft className="h-5 w-5" />
         </Button>
-        <Avatar className="h-10 w-10 shrink-0">
+        <button type="button" onClick={onTogglePainel} aria-label={`Ver contato: ${nome}`} aria-expanded={painelAberto}
+          className="flex min-h-11 min-w-0 items-center gap-2 rounded-md text-left focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring md:hidden">
+          <Avatar className="h-10 w-10 shrink-0">
+            {fotoPessoa(pessoa) && <AvatarImage src={fotoPessoa(pessoa)} alt="" />}
+            <AvatarFallback>{iniciais(nome)}</AvatarFallback>
+          </Avatar>
+          <span className="min-w-0 [overflow-wrap:anywhere] text-sm font-semibold text-foreground md:hidden">{nome}</span>
+        </button>
+        <Avatar className="hidden h-10 w-10 shrink-0 md:flex">
           {fotoPessoa(pessoa) && <AvatarImage src={fotoPessoa(pessoa)} alt={nome} />}
           <AvatarFallback>{iniciais(nome)}</AvatarFallback>
         </Avatar>
-        <div className="min-w-0 flex-1">
-          <div className="flex min-w-0 items-center gap-2">
+        <div className="col-span-2 min-w-0 md:flex-1">
+          <div className="hidden min-w-0 items-center gap-2 md:flex">
             {pessoa?.["is_group"] === true && <Users className="h-4 w-4 shrink-0 text-muted-foreground" aria-label="Grupo" />}
             <span className="min-w-0 truncate font-semibold text-foreground">{nome}</span>
             <ProtocoloBadge protocolo={atendimento?.["protocolo"]} className="shrink-0" />
           </div>
-          <div className="mt-0.5 flex min-w-0 items-center gap-1.5 overflow-hidden whitespace-nowrap text-xs text-muted-foreground">
+          <div className="flex min-w-0 flex-wrap items-center gap-1.5 text-xs text-muted-foreground md:mt-0.5 md:flex-nowrap md:overflow-hidden md:whitespace-nowrap">
+            <ProtocoloBadge protocolo={atendimento?.["protocolo"]} className="h-11 md:hidden" />
             {kanban ? <span className="truncate">{text(pick(kanban, ["nome", "descricao"]))}</span> : <span className="truncate italic">Triagem</span>}
-            {instancia && <Badge variant="outline" title="Linha de WhatsApp" className="h-5 shrink-0 px-1.5 text-[10px]">📱 {text(pick(instancia, ["nome", "descricao"]))}</Badge>}
-            <Badge variant={encerrado ? "secondary" : "outline"} className="h-5 max-w-40 shrink-0 truncate px-1.5 text-[10px]">
+            {instancia && <Badge variant="outline" title="Linha de WhatsApp" className="min-w-0 max-w-full whitespace-normal break-words px-1.5 text-[10px] md:h-5 md:shrink-0 md:whitespace-nowrap">📱 {text(pick(instancia, ["nome", "descricao"]))}</Badge>}
+            <Badge variant={encerrado ? "secondary" : "outline"} className="min-w-0 max-w-full whitespace-normal break-words px-1.5 text-[10px] md:h-5 md:max-w-40 md:shrink-0 md:truncate">
               {status}
             </Badge>
             <AvaliacaoSelo atendimento={atendimento} encerrado={encerrado} />
@@ -681,7 +690,8 @@ export function ChatPainel({ atendimento, pessoa, instancia, kanbans, etapas, no
             )}
           </div>
         </div>
-        <div className="flex shrink-0 items-center gap-1">
+        <div className="col-span-2 flex min-w-0 items-center justify-end gap-1 md:shrink-0 md:justify-start">
+        <div className="flex shrink-0 items-center gap-0 md:gap-1 [&_button]:max-md:h-11 [&_button]:max-md:w-11">
         <SinoBotao {...sinoProps} />
         {!encerrado && !chamada && (
           <DropdownMenu>
@@ -768,6 +778,7 @@ export function ChatPainel({ atendimento, pessoa, instancia, kanbans, etapas, no
         <Button variant="ghost" size="icon" onClick={onTogglePainel} aria-label="Painel do contato">
           {painelAberto ? <PanelRightClose className="h-5 w-5" /> : <PanelRightOpen className="h-5 w-5" />}
         </Button>
+        </div>
         </div>
       </header>
       <SinoTarja {...sinoProps} />

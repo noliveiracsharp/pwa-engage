@@ -1,3 +1,8 @@
+## Cabeçalho do atendimento no celular
+- [x] Separar identificação, contexto e ações; manter desktop e operações existentes.
+- [x] Conversa real conferida em 320/390/440 px e 1280 px; botões de 44 px no celular, menus e painel do contato preservados; compilação OK.
+- [ ] Publicar e conferir no iPhone do usuário — depende da publicação e do aparelho.
+
 ## Consultas restantes e autorização de envios SDR
 - [x] 88 leituras nominais migradas + consulta de versão e organizador da chamada; retornos implícitos substituídos por projeções nominais. Cliente/sessão/filtros/paginação/count preservados.
 - [x] sdr_email_contexto autoriza responsável/gestão na sessão real antes do envio; cobranca-regua v24 mantém os demais envios e cron existentes.
