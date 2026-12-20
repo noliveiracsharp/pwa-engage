@@ -1,3 +1,4 @@
+import { origemPublica } from "@/lib/dominio-publico";
 import { useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
 import { CheckCircle2, Copy, Loader2, RefreshCw, XCircle } from "lucide-react";
@@ -32,8 +33,9 @@ export function WebhookDetalhesDialog({ instancia, onClose, onSincronizado }: { 
   const [carregando, setCarregando] = useState(false);
   const [res, setRes] = useState<Record<string, { ok: boolean; message?: string }>>({});
   const k = s(instancia?.["webhook_token"]);
-  const url = k ? `https://atendeai.co/api/public/zapi-webhook?k=${k}` : "";
-  const mascarada = k ? `https://atendeai.co/api/public/zapi-webhook?k=${k.slice(0, 6)}••••${k.slice(-4)}` : "";
+  const origem = origemPublica();
+  const url = k ? `${origem}/api/public/zapi-webhook?k=${k}` : "";
+  const mascarada = k ? `${origem}/api/public/zapi-webhook?k=${k.slice(0, 6)}••••${k.slice(-4)}` : "";
 
   const copiar = (t: string) => void navigator.clipboard?.writeText(t).then(() => toast.success("Copiado."), () => toast.error("Não foi possível copiar."));
 

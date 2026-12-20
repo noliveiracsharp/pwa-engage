@@ -79,7 +79,8 @@ describe("diagnóstico", () => {
     expect(alternarArea(["nenhuma"], "sla")).toEqual(["sla"]);
   });
   it("link público nunca usa o endereço de preview", () => {
-    expect(linkRescisao("t", "https://pwa-engage.lovable.app")).toBe("https://atendeai.co/rescisao/t");
+    expect(linkRescisao("t", "https://pwa-engage.lovable.app")).toBe("https://conectcon.app/rescisao/t");
+    expect(linkRescisao("t", "https://homolog.conectcon.app")).toBe("https://homolog.conectcon.app/rescisao/t");
     expect(linkRescisao("t", "https://conectcon.atendeai.co")).toBe("https://conectcon.atendeai.co/rescisao/t");
   });
 });

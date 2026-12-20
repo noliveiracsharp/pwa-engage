@@ -5,7 +5,7 @@ export const Route = createFileRoute("/api/public/versao")({
   server: {
     handlers: {
       GET: async () =>
-        new Response(JSON.stringify({ versao: __BUILD_ID__ }), {
+        new Response(JSON.stringify({ versao: __BUILD_ID__, commit: __COMMIT_HASH__ }), {
           headers: { "content-type": "application/json", "cache-control": "no-store" },
         }),
     },

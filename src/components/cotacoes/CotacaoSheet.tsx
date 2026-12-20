@@ -1,3 +1,4 @@
+import { origemPublica } from "@/lib/dominio-publico";
 import { fornecedorRespondeu } from "@/lib/cotacao-fluxo";
 import { useVariaveisPersonalizadas } from "@/lib/variaveis";
 import { useMemo, useRef, useState } from "react";
@@ -313,7 +314,7 @@ export function CotacaoSheet({ open, onOpenChange, cotacao, itensCot, fornCot, p
   };
   const linkPedido = (p: Row) => {
     if (!p["token_publico"]) return null;
-    const origem = /localhost|127\.0\.0\.1|id-preview--/.test(window.location.host) ? "https://pwa-engage.lovable.app" : window.location.origin;
+    const origem = origemPublica();
     return `${origem}/pedido/${String(p["token_publico"])}`;
   };
   const enviarPedido = async (p: Row) => {
@@ -451,8 +452,7 @@ export function CotacaoSheet({ open, onOpenChange, cotacao, itensCot, fornCot, p
     invalidar();
   };
 
-  const origemPublica = () => (/localhost|127\.0\.0\.1|id-preview--/.test(window.location.host) ? "https://pwa-engage.lovable.app" : window.location.origin);
-  const linkDe = (f: Row) => (f["token_publico"] ? `${origemPublica()}/cotacao/${String(f["token_publico"])}` : null);
+    const linkDe = (f: Row) => (f["token_publico"] ? `${origemPublica()}/cotacao/${String(f["token_publico"])}` : null);
   const semToken = () => toast.error("Link indisponível: rode o script atendeai-cotacao-online.sql no banco.");
   const respNome = String(pick(usuario ?? {}, ["nome", "name"]) ?? "").trim();
   const respFone = String(pick(usuario ?? {}, ["whatsapp", "celular", "telefone"]) ?? "").trim();

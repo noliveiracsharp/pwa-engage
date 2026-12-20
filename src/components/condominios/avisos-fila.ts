@@ -1,3 +1,4 @@
+import { origemPublica } from "@/lib/dominio-publico";
 import { consultaPorProcedure } from "@/lib/consulta-rpc";
 /**
  * Fila de envio de avisos em segundo plano. Vive fora dos componentes: fechar a janela do aviso
@@ -17,7 +18,6 @@ import { tabelaLeitura } from "@/lib/procedures-lista";
 const db = supabase as any;
 const s = (v: unknown) => (v == null ? "" : String(v));
 const PARALELO = 5;
-const URL_PUBLICA = "https://pwa-engage.lovable.app";
 
 export type TarefaEnvio = { avisoId: string; titulo: string; total: number; feito: number; falhas: number; estado: "fila" | "enviando" | "concluido" | "erro"; erro?: string };
 
@@ -34,11 +34,6 @@ export function useFilaAvisos() {
 export function dispensarTarefa(id: string) { tarefas = tarefas.filter((t) => t.avisoId !== id); emitir(); }
 export const enviandoAgora = () => tarefas.some((t) => t.estado === "fila" || t.estado === "enviando");
 
-function origemPublica() {
-  if (typeof window === "undefined") return URL_PUBLICA;
-  const o = window.location.origin;
-  return /localhost|id-preview|lovableproject/.test(o) ? URL_PUBLICA : o;
-}
 
 /** Lê todas as linhas em páginas de 1.000 (o banco limita cada resposta). */
 // eslint-disable-next-line @typescript-eslint/no-explicit-any

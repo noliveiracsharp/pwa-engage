@@ -1,3 +1,4 @@
+import { origemPublica } from "@/lib/dominio-publico";
 /** Rescisão contratual + Diagnóstico de Encerramento: regras puras (testadas em rescisao.test.ts). */
 
 export type Classificacao = "Evitável" | "Parcialmente evitável" | "Inevitável" | "A classificar";
@@ -188,9 +189,7 @@ export function payloadDiagnostico(d: Diagnostico) {
   };
 }
 
-/** Links públicos sempre no domínio oficial, nunca no endereço de preview. */
+/** Links públicos no endereço em uso (produção ou homologação), nunca no endereço de prévia. */
 export function linkRescisao(token: string, origem?: string) {
-  const o = origem ?? (typeof window !== "undefined" ? window.location.origin : "");
-  const oficial = /atendeai\.co$/i.test(new URL(o || "https://atendeai.co").hostname);
-  return `${oficial ? o : "https://atendeai.co"}/rescisao/${token}`;
+  return `${origemPublica(origem)}/rescisao/${token}`;
 }

@@ -1,3 +1,4 @@
+import { origemPublica } from "@/lib/dominio-publico";
 import { tabelaLeitura } from "@/lib/procedures-lista";
 import { Fragment, useEffect, useMemo, useState } from "react";
 import { fetchCnpj } from "@/lib/cnpj";
@@ -94,7 +95,7 @@ export const EMPRESA_FIELDS: EmpresaField[] = [
   { key: "logo_escuro", label: "Logo — modo escuro", grupo: "wl", type: "photo", full: true },
   { key: "login_imagem", label: "Imagem da tela de login", grupo: "wl", type: "photo", full: true },
   { key: "site_url", label: "URL / site da empresa", grupo: "wl", full: true, wl: true },
-  { key: "slug", label: "Endereço exclusivo (atendeai.co/endereco) — minúsculas, números e hífen", grupo: "wl", full: true, wl: true },
+  { key: "slug", label: "Endereço exclusivo (conectcon.app/endereco) — minúsculas, números e hífen", grupo: "wl", full: true, wl: true },
   { key: "cor_primaria_claro", label: "Cor primária — modo claro", grupo: "wl", type: "color", wl: true },
   { key: "cor_primaria_escuro", label: "Cor primária — modo escuro", grupo: "wl", type: "color", wl: true },
   { key: "favicon", label: "Favicon (ícone da aba)", grupo: "wl", type: "favicon", full: true, wl: true },
@@ -374,8 +375,8 @@ export function ChildTable({ config, empresa, perms = FULL }: { config: ChildCon
       toast.error("Rode o script atendeai-fluxos-motor.sql no banco para liberar o recebimento.");
       return;
     }
-    // Sempre o domínio oficial: é o único endereço publicado que responde ao recebimento.
-    const origem = "https://atendeai.co";
+    // Endereço em uso (produção ou homologação); na prévia vale o oficial, único que responde ao recebimento.
+    const origem = origemPublica();
     const url = `${origem}/api/public/zapi-webhook?k=${k}`;
     void navigator.clipboard?.writeText(url).catch(() => undefined);
     const clientToken = text(pick(row, ["client_token"]));

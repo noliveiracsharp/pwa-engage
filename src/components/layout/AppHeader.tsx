@@ -26,6 +26,7 @@ import { lerAmbiente, useAmbientes } from "@/hooks/useAmbientes";
 import { emModoUnidade, rotuloCargo } from "@/lib/ambientes";
 import { useEffect, useRef, useState } from "react";
 import { MeusDadosSheet } from "@/components/perfil/MeusDadosSheet";
+import { VersaoMenuItem } from "@/components/layout/VersaoSistema";
 import { useEmpresaAtiva } from "@/hooks/useEmpresaAtiva";
 import { AvisosButton } from "@/components/layout/AvisosButton";
 import { CentralAjuda } from "@/components/ajuda/CentralAjuda";
@@ -203,6 +204,8 @@ export function AppHeader({ onToggleSidebar }: { onToggleSidebar: () => void }) 
             <DropdownMenuItem onSelect={handleSignOut}>
               <LogOut className="mr-2 h-4 w-4" /> {t("acao.sair")}
             </DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <VersaoMenuItem />
           </DropdownMenuContent>
         </DropdownMenu>
         <MeusDadosSheet open={meusDados} onOpenChange={setMeusDados} />

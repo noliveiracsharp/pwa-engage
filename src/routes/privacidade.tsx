@@ -3,7 +3,7 @@ import { LegalPage } from "@/components/landing/LegalPage";
 
 const TITLE = "Política de Privacidade — ConectCon HUB";
 const DESC = "Como o ConectCon HUB coleta, usa e protege seus dados, em linguagem simples e de acordo com a LGPD.";
-const URL = "https://pwa-engage.lovable.app/privacidade";
+const URL = "https://conectcon.app/privacidade";
 
 export const Route = createFileRoute("/privacidade")({
   staticData: { sitemap: true },

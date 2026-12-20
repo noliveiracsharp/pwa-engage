@@ -15,10 +15,10 @@ export const Route = createFileRoute("/")({
       { property: "og:title", content: TITLE },
       { property: "og:description", content: DESC },
       { property: "og:type", content: "website" },
-      { property: "og:url", content: "https://pwa-engage.lovable.app/" },
+      { property: "og:url", content: "https://conectcon.app/" },
       { name: "twitter:card", content: "summary_large_image" },
     ],
-    links: [{ rel: "canonical", href: "https://pwa-engage.lovable.app/" }],
+    links: [{ rel: "canonical", href: "https://conectcon.app/" }],
   }),
   component: LandingPage,
 });

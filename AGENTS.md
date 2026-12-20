@@ -68,3 +68,5 @@
 
 - Nominal reads migrated through consultaPorProcedure retain the original authenticated client; its type-only table factory is never executed, and count/head are passed to rpc options, not select.
 - Dual runtime: keep Lovable's default Cloudflare build unchanged; self-hosting uses the root Dockerfile with Node 22 and `NITRO_PRESET=node-server` (entry `.output/server/index.mjs`), without adding Vite plugins. Server secrets stay inside handlers through `process.env`; `src/server.ts` copies Worker string bindings.
+- Public link origin comes from origemPublica (src/lib/dominio-publico.ts): keeps the current host (production/homolog) and falls back to the official domain only on preview/local hosts; never hardcode a domain in screens.
+- Build commit is injected as `__COMMIT_HASH__` in vite.config.ts (COMMIT_HASH env, git, then .git pointer files kept in the Docker context) because the Node image has no git; shown via VersaoSistema.

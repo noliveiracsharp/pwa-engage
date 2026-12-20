@@ -18,6 +18,7 @@ import { tabelaLeitura } from "@/lib/procedures-lista";
 import { AparelhoConfig } from "@/components/pwa/AparelhoConfig";
 import { PreferenciasConfig } from "@/components/perfil/PreferenciasConfig";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { VersaoRodape } from "@/components/layout/VersaoSistema";
 
 
 export function MeusDadosSheet({ open, onOpenChange }: { open: boolean; onOpenChange: (v: boolean) => void }) {
@@ -215,7 +216,8 @@ export function MeusDadosSheet({ open, onOpenChange }: { open: boolean; onOpenCh
         </TabsContent>
         </Tabs>
         <div className="border-border bg-card border-t p-3">
-        <div className="flex justify-end gap-2">
+        <div className="flex flex-wrap items-center justify-end gap-x-2">
+          <div className="mr-auto min-w-0 max-sm:basis-full"><VersaoRodape /></div>
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={saving}>Cancelar</Button>
           <Button onClick={salvar} disabled={saving}>{saving ? "Salvando…" : "Salvar"}</Button>
         </div>

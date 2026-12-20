@@ -3,7 +3,7 @@ import { getRouterInstance } from "@tanstack/react-start";
 import { sitemapStaticPaths, sitemapXML, type SitemapEntry } from "@/lib/sitemap";
 
 
-const BASE_URL = "https://pwa-engage.lovable.app";
+const BASE_URL = "https://conectcon.app";
 
 export const Route = createFileRoute("/sitemap.xml")({
   staticData: { sitemap: false },

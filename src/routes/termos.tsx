@@ -3,7 +3,7 @@ import { LegalPage } from "@/components/landing/LegalPage";
 
 const TITLE = "Termos de Uso — ConectCon HUB";
 const DESC = "Regras de uso da plataforma ConectCon HUB explicadas de forma simples: conta, dados, assinatura e cancelamento.";
-const URL = "https://pwa-engage.lovable.app/termos";
+const URL = "https://conectcon.app/termos";
 
 export const Route = createFileRoute("/termos")({
   staticData: { sitemap: true },

@@ -1,3 +1,4 @@
+import { DOMINIO_OFICIAL } from "@/lib/dominio-publico";
 import { useEffect, useMemo, useState } from "react";
 import { Eye, Loader2, Play, Plus, Send, Trash2 } from "lucide-react";
 import { toast } from "sonner";
@@ -26,7 +27,7 @@ const SEMANA = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
 const PADRAO = {
   ativo: false, canais: ["whatsapp", "email"] as Canal[], hora_disparo: 9, dias_semana: [1, 2, 3, 4, 5] as number[], etapas: ETAPAS_PADRAO as Etapa[],
   boleto_modo: "nao", boleto_dias_antes: 5, boleto_dia_mes: 1, nota_modo: "nao",
-  modelo_whatsapp: MODELO_WHATSAPP_PADRAO, modelo_email_assunto: MODELO_EMAIL_ASSUNTO_PADRAO, link_base: "https://atendeai.co",
+  modelo_whatsapp: MODELO_WHATSAPP_PADRAO, modelo_email_assunto: MODELO_EMAIL_ASSUNTO_PADRAO, link_base: DOMINIO_OFICIAL,
   email_modo: "sistema", smtp_host: "", smtp_porta: 465, smtp_usuario: "", remetente_nome: "", remetente_email: "", responder_para: "",
   fiscal_ambiente: "homologacao", fiscal_tipo: "nfse", fiscal_config: {} as any,
 };
@@ -257,13 +258,13 @@ export function ReguaCobranca({ canEdit }: { canEdit: boolean }) {
           <CardContent className="space-y-2">
             <Label htmlFor="link-base">Endereço público do sistema</Label>
             <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2">
-              <Input id="link-base" value={cfg.link_base ?? ""} disabled={!canEdit} placeholder="https://atendeai.co" onChange={(e) => set("link_base", e.target.value.trim())} />
+              <Input id="link-base" value={cfg.link_base ?? ""} disabled={!canEdit} placeholder={DOMINIO_OFICIAL} onChange={(e) => set("link_base", e.target.value.trim())} />
               {canEdit && typeof window !== "undefined" && !/lovable\.app|lovableproject|localhost|id-preview--/.test(window.location.host) && (
                 <Button type="button" variant="outline" onClick={() => set("link_base", window.location.origin)}>Usar endereço atual</Button>
               )}
             </div>
             {!/^https:\/\/[^/]+$/.test(String(cfg.link_base ?? "").replace(/\/+$/, "")) || /lovable\.app|localhost|id-preview--/.test(String(cfg.link_base ?? "")) ? (
-              <p role="alert" className="text-sm text-destructive">Endereço inválido ou provisório — os links usarão https://atendeai.co. Informe o domínio oficial começando com https://.</p>
+              <p role="alert" className="text-sm text-destructive">Endereço inválido ou provisório — os links usarão {DOMINIO_OFICIAL}. Informe o domínio oficial começando com https://.</p>
             ) : null}
           </CardContent>
         </Card>

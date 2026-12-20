@@ -6,10 +6,11 @@ export type MarcaPublica = {
 };
 
 const CHAVE = "atendeai-slug";
-const DOMINIO_BASE = "atendeai.co";
+/** Domínios que aceitam o endereço da empresa como subdomínio (o anterior segue valendo para links já enviados). */
+const DOMINIOS_BASE = ["conectcon.app", "atendeai.co"];
 /** Caminhos do sistema que nunca podem ser usados como endereço de empresa. */
 export const SLUGS_RESERVADOS = new Set([
-  "agendar", "interfone",
+  "agendar", "interfone", "homolog",
   "login", "dashboard", "api", "portal", "fornecedor", "checkout", "reset-password", "widget", "chamada",
   "proposta", "minuta", "cotacao", "rescisao", "compartilhado", "sitemap", "www", "app", "admin", "orcamentos",
   "financeiro", "relatorios", "projetos", "atendimentos", "empresas", "usuarios", "pessoas", "itens",
@@ -19,11 +20,12 @@ export function normalizarSlug(v: string) {
   return v.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9-]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 50);
 }
 
-/** Slug do subdomínio (conectcon.atendeai.co), se houver. */
+/** Slug do subdomínio (empresa.conectcon.app), se houver; homolog.conectcon.app é o ambiente, não uma empresa. */
 export function slugDoHost(host: string): string | null {
   const h = host.toLowerCase();
-  if (!h.endsWith(`.${DOMINIO_BASE}`)) return null;
-  const sub = h.slice(0, -(DOMINIO_BASE.length + 1));
+  const base = DOMINIOS_BASE.find((d) => h.endsWith(`.${d}`));
+  if (!base) return null;
+  const sub = h.slice(0, -(base.length + 1));
   if (!sub || sub.includes(".") || SLUGS_RESERVADOS.has(sub)) return null;
   return sub;
 }

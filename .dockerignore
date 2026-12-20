@@ -1,5 +1,8 @@
+.git/*
+!.git/HEAD
+!.git/packed-refs
+!.git/refs
 node_modules
-.git
 .output
 dist
 .env*
