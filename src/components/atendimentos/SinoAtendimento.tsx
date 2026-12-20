@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { perguntar } from "@/components/layout/DialogoGlobal";
@@ -44,9 +45,11 @@ export async function desarmarSino(id: string, atendimento: Row | undefined, col
   await gravar(id, desligarSino(), cols).catch(console.error);
 }
 
-export function SinoBotao(p: Props) {
+export function SinoBotao(p: Props & { open?: boolean; onOpenChange?: (open: boolean) => void }) {
   const s = lerSino(p.atendimento);
-  const [aberto, setAberto] = useState(false);
+  const [abertoLocal, setAbertoLocal] = useState(false);
+  const aberto = p.open ?? abertoLocal;
+  const setAberto = p.onOpenChange ?? setAbertoLocal;
   const [intervalo, setIntervalo] = useState(s.intervaloMin);
   const [max, setMax] = useState(s.maxEnvios);
   const [msg, setMsg] = useState(s.mensagem);
@@ -93,15 +96,8 @@ export function SinoBotao(p: Props) {
     p.onChange();
   }
 
-  return (
-    <Popover open={aberto} onOpenChange={setAberto}>
-      <PopoverTrigger asChild>
-        <Button variant="ghost" size="icon" aria-label="Sino de espera" title="Sino de espera (avisar o cliente periodicamente)"
-          className={cn(s.ativo && "text-primary")}>
-          <Bell className={cn("h-5 w-5", s.ativo && "animate-pulse")} />
-        </Button>
-      </PopoverTrigger>
-      <PopoverContent align="end" className="w-80 space-y-3">
+  const campos = (
+    <>
         <div>
           <p className="font-semibold">Sino de espera</p>
           <p className="text-xs text-muted-foreground">Envia ao cliente uma mensagem de tranquilização de tempos em tempos. Desliga sozinho quando você responder.</p>
@@ -144,7 +140,32 @@ export function SinoBotao(p: Props) {
           {s.ativo && <Button variant="outline" size="sm" onClick={() => void desligar()}><BellOff className="mr-1 h-4 w-4" /> Desligar</Button>}
           <Button size="sm" disabled={salvando} onClick={() => void ligar()}><Bell className="mr-1 h-4 w-4" /> {s.ativo ? "Religar" : "Ligar sino"}</Button>
         </div>
-      </PopoverContent>
+
+    </>
+  );
+
+  // O menu fecha antes de abrir o diálogo, sem prender um popover ao item desmontado.
+  if (p.onOpenChange) return (
+    <Dialog open={aberto} onOpenChange={setAberto}>
+      <DialogContent className="max-h-[85dvh] overflow-y-auto">
+        <DialogHeader>
+          <DialogTitle>Sino de espera</DialogTitle>
+          <DialogDescription>Configure os avisos periódicos ao cliente.</DialogDescription>
+        </DialogHeader>
+        <div className="space-y-3">{campos}</div>
+      </DialogContent>
+    </Dialog>
+  );
+
+  return (
+    <Popover open={aberto} onOpenChange={setAberto}>
+      <PopoverTrigger asChild>
+        <Button variant="ghost" size="icon" aria-label="Sino de espera" title="Sino de espera (avisar o cliente periodicamente)"
+          className={cn(s.ativo && "text-primary")}>
+          <Bell className={cn("h-5 w-5", s.ativo && "animate-pulse")} />
+        </Button>
+      </PopoverTrigger>
+      <PopoverContent align="end" className="w-80 space-y-3">{campos}</PopoverContent>
     </Popover>
   );
 }

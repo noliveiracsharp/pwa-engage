@@ -13,12 +13,12 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { toast } from "sonner";
 import {
-  ArrowLeft, Ban, Bot, Clock, CornerUpLeft, Link2, Check, CheckCheck, EyeOff, FileText, Hand, Lock, MoreVertical, MoveRight, Paperclip, PanelRightClose, PanelRightOpen, Send, ShieldCheck, Smile, CheckCircle2, Loader2, Trash2, Users, Video, Phone, Wrench,
+  ArrowLeft, Ban, Bell, Bot, Clock, CornerUpLeft, Link2, Check, CheckCheck, EyeOff, FileText, Hand, Lock, MoreVertical, MoveRight, Paperclip, PanelRightClose, PanelRightOpen, Send, ShieldCheck, Smile, CheckCircle2, Loader2, Trash2, Users, Video, Phone, Wrench,
 } from "lucide-react";
 import { CitacaoNoBalao, FaixaResposta, lerCitacao, type Citacao } from "@/components/chat/Citacao";
 import { ChamadaFlutuante, duracao, linkConvite, novaSala, type Chamada } from "./ChamadaFlutuante";
 import {
-  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { supabase } from "@/integrations/supabase/client";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -135,6 +135,7 @@ export function ChatPainel({ atendimento, pessoa, instancia, kanbans, etapas, no
     setTexto("");
   }
   const [moverAberto, setMoverAberto] = useState(false);
+  const [sinoAberto, setSinoAberto] = useState(false);
   const [documentosAberto, setDocumentosAberto] = useState(false);
   const [chamada, setChamada] = useState<Chamada | null>(null);
   const participantesRef = useRef<Set<string>>(new Set());
@@ -654,7 +655,7 @@ export function ChatPainel({ atendimento, pessoa, instancia, kanbans, etapas, no
 
   return (
     <section className="flex min-w-0 flex-1 flex-col bg-background">
-      <header aria-label="Cabeçalho do atendimento" className="grid grid-cols-[44px_minmax(0,1fr)] items-center gap-2 border-b border-border bg-card px-3 py-2 md:flex md:min-h-16">
+      <header aria-label="Cabeçalho do atendimento" className="grid grid-cols-[44px_minmax(0,1fr)_auto] items-center gap-2 border-b border-border bg-card px-3 py-2 md:flex md:min-h-16">
         <Button variant="ghost" size="icon" className="h-11 w-11 shrink-0 md:hidden" onClick={onVoltar} aria-label="Voltar">
           <ArrowLeft className="h-5 w-5" />
         </Button>
@@ -664,20 +665,31 @@ export function ChatPainel({ atendimento, pessoa, instancia, kanbans, etapas, no
             {fotoPessoa(pessoa) && <AvatarImage src={fotoPessoa(pessoa)} alt="" />}
             <AvatarFallback>{iniciais(nome)}</AvatarFallback>
           </Avatar>
-          <span className="min-w-0 [overflow-wrap:anywhere] text-sm font-semibold text-foreground md:hidden">{nome}</span>
+          <span className="flex min-w-0 flex-col gap-1">
+            <span className="min-w-0 [overflow-wrap:anywhere] text-sm font-semibold text-foreground">{nome}</span>
+            <AvaliacaoSelo atendimento={atendimento} encerrado={encerrado} />
+          </span>
         </button>
         <Avatar className="hidden h-10 w-10 shrink-0 md:flex">
           {fotoPessoa(pessoa) && <AvatarImage src={fotoPessoa(pessoa)} alt={nome} />}
           <AvatarFallback>{iniciais(nome)}</AvatarFallback>
         </Avatar>
-        <div className="col-span-2 min-w-0 md:flex-1">
+        <div className="col-span-3 min-w-0 md:flex-1">
+          <div className="flex min-w-0 items-center gap-2 md:hidden">
+            <ProtocoloBadge protocolo={atendimento?.["protocolo"]} discreto className="h-11 shrink-0" />
+            {bloqueio && <SeloBloqueado motivo={bloqueio.motivo} />}
+            {ia && !encerrado && <span className="inline-flex shrink-0 items-center gap-1 text-xs text-primary"><Bot className="h-3 w-3" /> IA</span>}
+          </div>
+          <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1 text-xs md:hidden">
+            <span className="min-w-0 [overflow-wrap:anywhere]"><span className="text-muted-foreground">Kanban: </span>{kanban ? text(pick(kanban, ["nome", "descricao"])) : "Triagem"}</span>
+            <span className="min-w-0 [overflow-wrap:anywhere]"><span className="text-muted-foreground">Fila: </span>{status}</span>
+          </div>
           <div className="hidden min-w-0 items-center gap-2 md:flex">
             {pessoa?.["is_group"] === true && <Users className="h-4 w-4 shrink-0 text-muted-foreground" aria-label="Grupo" />}
             <span className="min-w-0 truncate font-semibold text-foreground">{nome}</span>
             <ProtocoloBadge protocolo={atendimento?.["protocolo"]} className="shrink-0" />
           </div>
-          <div className="flex min-w-0 flex-wrap items-center gap-1.5 text-xs text-muted-foreground md:mt-0.5 md:flex-nowrap md:overflow-hidden md:whitespace-nowrap">
-            <ProtocoloBadge protocolo={atendimento?.["protocolo"]} className="h-11 md:hidden" />
+          <div className="hidden min-w-0 items-center gap-1.5 text-xs text-muted-foreground md:mt-0.5 md:flex md:flex-nowrap md:overflow-hidden md:whitespace-nowrap">
             {kanban ? <span className="truncate">{text(pick(kanban, ["nome", "descricao"]))}</span> : <span className="truncate italic">Triagem</span>}
             {instancia && <Badge variant="outline" title="Linha de WhatsApp" className="min-w-0 max-w-full whitespace-normal break-words px-1.5 text-[10px] md:h-5 md:shrink-0 md:whitespace-nowrap">📱 {text(pick(instancia, ["nome", "descricao"]))}</Badge>}
             <Badge variant={encerrado ? "secondary" : "outline"} className="min-w-0 max-w-full whitespace-normal break-words px-1.5 text-[10px] md:h-5 md:max-w-40 md:shrink-0 md:truncate">
@@ -690,13 +702,14 @@ export function ChatPainel({ atendimento, pessoa, instancia, kanbans, etapas, no
             )}
           </div>
         </div>
-        <div className="col-span-2 flex min-w-0 items-center justify-end gap-1 md:shrink-0 md:justify-start">
+        <div className="col-start-3 row-start-1 flex min-w-0 items-center justify-end gap-1 md:shrink-0 md:justify-start">
         <div className="flex shrink-0 items-center gap-0 md:gap-1 [&_button]:max-md:h-11 [&_button]:max-md:w-11">
-        <SinoBotao {...sinoProps} />
+        <div className="hidden md:block"><SinoBotao {...sinoProps} /></div>
+        <SinoBotao {...sinoProps} open={sinoAberto} onOpenChange={setSinoAberto} />
         {!encerrado && !chamada && (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <Button variant="ghost" size="icon" aria-label="Iniciar chamada" title="Iniciar chamada"><Video className="h-5 w-5" /></Button>
+              <Button variant="ghost" size="icon" className="hidden md:inline-flex" aria-label="Iniciar chamada" title="Iniciar chamada"><Video className="h-5 w-5" /></Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
               <DropdownMenuItem onSelect={() => iniciarChamada(true)}><Video className="mr-2 h-4 w-4" /> Vídeo e áudio</DropdownMenuItem>
@@ -723,7 +736,13 @@ export function ChatPainel({ atendimento, pessoa, instancia, kanbans, etapas, no
           <DropdownMenuTrigger asChild>
             <Button variant="ghost" size="icon" aria-label="Mais ações" title="Mais ações"><MoreVertical className="h-5 w-5" /></Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-56">
+          <DropdownMenuContent align="end" className="w-56 max-md:[&_[role=menuitem]]:min-h-11">
+            {!encerrado && <DropdownMenuItem className="md:hidden" onSelect={() => setSinoAberto(true)}><Bell className="mr-2 h-4 w-4" /> Sino de espera</DropdownMenuItem>}
+            {!encerrado && !chamada && <>
+              <DropdownMenuItem className="md:hidden" onSelect={() => iniciarChamada(true)}><Video className="mr-2 h-4 w-4" /> Chamada de vídeo e áudio</DropdownMenuItem>
+              <DropdownMenuItem className="md:hidden" onSelect={() => iniciarChamada(false)}><Phone className="mr-2 h-4 w-4" /> Chamada apenas de áudio</DropdownMenuItem>
+            </>}
+            {instancia && <DropdownMenuLabel className="whitespace-normal text-xs font-normal text-muted-foreground md:hidden">Linha de WhatsApp: {text(pick(instancia, ["nome", "descricao"]))}</DropdownMenuLabel>}
             <DropdownMenuItem onSelect={() => void enviarPortal()} disabled={!telefonePessoa(pessoa)}><Send className="mr-2 h-4 w-4" /> Enviar link do Portal</DropdownMenuItem>
             <DropdownMenuItem onSelect={() => void copiarPortal()} disabled={!telefonePessoa(pessoa)}><Link2 className="mr-2 h-4 w-4" /> Copiar link do Portal</DropdownMenuItem>
             <DropdownMenuItem onSelect={() => setMoverAberto(true)}><MoveRight className="mr-2 h-4 w-4" /> Mover etapa</DropdownMenuItem>

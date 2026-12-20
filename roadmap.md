@@ -1,4 +1,6 @@
 ## Cabeçalho do atendimento no celular
+- [x] Sininho/ligação no menu mobile, estrelas sob o nome, protocolo discreto e Kanban/Fila explícitos.
+- [x] Conversa Portaria Biografia conferida em 320/390/440/1280 px; menu por toque/teclado, diálogo do sininho, estrelas sob o nome e desktop preservados. Tema escuro conferido; cinco testes do sininho passaram; nenhum envio efetuado.
 - [x] Separar identificação, contexto e ações; manter desktop e operações existentes.
 - [x] Conversa real conferida em 320/390/440 px e 1280 px; botões de 44 px no celular, menus e painel do contato preservados; compilação OK.
 - [ ] Publicar e conferir no iPhone do usuário — depende da publicação e do aparelho.
