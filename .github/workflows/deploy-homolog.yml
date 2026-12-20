@@ -16,6 +16,7 @@ concurrency:
 
 jobs:
   deploy-homolog:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.release.tag_name, '-homolog')
     runs-on: ubuntu-latest
     environment: homolog
     steps:
