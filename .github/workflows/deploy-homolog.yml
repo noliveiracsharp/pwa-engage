@@ -1,6 +1,8 @@
 name: Deploy Homologação
 
 on:
+  push:
+    branches: [main]
   release:
     types: [published]
   workflow_dispatch:
@@ -16,7 +18,7 @@ concurrency:
 
 jobs:
   deploy-homolog:
-    if: github.event_name == 'workflow_dispatch' || contains(github.event.release.tag_name, '-homolog')
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch' || contains(github.event.release.tag_name, '-homolog')
     runs-on: ubuntu-latest
     environment: homolog
     steps:
@@ -33,7 +35,7 @@ jobs:
 
             git fetch --tags --force --prune
 
-            REF="${{ github.event.release.tag_name || inputs.ref }}"
+            REF="${{ github.event.release.tag_name || inputs.ref || github.ref_name }}"
             if git rev-parse -q --verify "refs/tags/${REF}" >/dev/null; then
               git checkout --detach "refs/tags/${REF}"
             else
@@ -41,7 +43,7 @@ jobs:
               git pull --ff-only origin "${REF}"
             fi
 
-            docker compose up -d --build --remove-orphans
+            docker compose -p conectcon-homolog up -d --build --remove-orphans
 
             for i in $(seq 1 20); do
               if curl -fsS -I http://127.0.0.1:3000 | head -n 1 | grep -q "200"; then
