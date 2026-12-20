@@ -1,4 +1,5 @@
 import { projecaoColunas } from "@/lib/consulta-rpc";
+import { avisoParticipacaoRecusada } from "@/lib/atendimentos-escopo";
 import { useChecklistGate } from "@/components/kanban/ChecklistGate";
 import { etiquetasDoQuadro } from "@/lib/etiquetas";
 import { useEffect, useState } from "react";
@@ -191,7 +192,8 @@ export function ContatoPainel({ atendimento, pessoa, usuarios, participantes, et
       if (meusPart.some((p) => text(p["usuario_id"]) === uid)) continue;
       const { error } = await supabase.from("atendimentos_participantes").insert({ atendimento_id: atId, usuario_id: uid });
       if (error && error.code !== "23505") {
-        toast.error("Não foi possível preservar a participação. A transferência não foi realizada.");
+        console.error("participação no atendimento", error.code, error.message);
+        toast.error(avisoParticipacaoRecusada(error));
         return false;
       }
     }

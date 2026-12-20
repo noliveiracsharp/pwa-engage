@@ -41,6 +41,7 @@ import {
 } from "@/lib/atendimentos";
 import { descreverSensiveis, detectarSensiveis, ofuscarTexto, type ItemSensivel } from "@/lib/ofuscar-dados";
 import { tabelaLeitura } from "@/lib/procedures-lista";
+import { avisoParticipacaoRecusada, planoMudancaDepartamento } from "@/lib/atendimentos-escopo";
 import { aplicarReacao, apagarMensagemZapi, dispararMensagem, editarMensagemZapi, marcarEnvio, reagirMensagemZapi, type Reacao } from "@/lib/atendimentos-envio";
 import { X, Pencil } from "lucide-react";
 import { GravadorAudio } from "./GravadorAudio";
@@ -1044,24 +1045,27 @@ export function ChatPainel({ atendimento, pessoa, instancia, kanbans, etapas, no
         kanbans={kanbans}
         etapas={etapas}
         onSalvar={(kanbanId, etapaId) => {
-          const trocouDep = kanbanId !== text(pick(atendimento, A.kanban));
+          const plano = planoMudancaDepartamento({ origem: text(pick(atendimento, A.kanban)), destino: kanbanId, responsavel: text(pick(atendimento, A.responsavel)), usuarioId: text(usuarioId) });
           const executar = async () => {
-            // Antes de mudar a fila, preserva a participação enquanto ainda há acesso à origem.
-            if (trocouDep && usuarioId !== undefined) {
+            // Transferência: preserva a participação enquanto ainda há acesso à origem.
+            // Saída da Triagem não depende disso — quem assumiu segue responsável.
+            if (plano.exigeParticipacao || plano.tentaParticipacao) {
               const { error } = await supabase.from("atendimentos_participantes").insert({ atendimento_id: id, usuario_id: usuarioId });
-              if (error && error.code !== "23505") { toast.error("Não foi possível preservar sua participação. A transferência não foi realizada."); return false; }
+              if (error && error.code !== "23505") {
+                console.error("participação no atendimento", error.code, error.message);
+                if (plano.exigeParticipacao) { toast.error(avisoParticipacaoRecusada(error)); return false; }
+              }
             }
             const ok = await atualizarAtendimento(
-              { kanban_nome_id: kanbanId, ...etapaPayload(etapaId || null, etapas), ...(alvo?.["is_default_encerrado"] === true ? {} : { encerrado_em: null, modo: "Humano", modo_atendimento: "Humano" }), ...(trocouDep ? { usuario_responsavel_id: null } : {}) },
-              trocouDep ? "Atendimento transferido de departamento." : "Atendimento movido.",
+              { kanban_nome_id: kanbanId, ...etapaPayload(etapaId || null, etapas), ...(alvo?.["is_default_encerrado"] === true ? {} : { encerrado_em: null, modo: "Humano", modo_atendimento: "Humano" }), ...(plano.liberaResponsavel ? { usuario_responsavel_id: null } : {}) },
+              plano.transferencia ? "Atendimento transferido de departamento." : plano.classificacao ? "Atendimento direcionado ao departamento." : "Atendimento movido.",
             );
-            if (ok && trocouDep) dispararPush(); // avisa a nova equipe no celular, mesmo com o app fechado
-            if (ok && trocouDep && usuarioId !== undefined) {
-              // Quem transferiu continua acompanhando como participante; a nova equipe assume pela fila.
-              await supabase.from("atendimentos_participantes").insert({ atendimento_id: id, usuario_id: usuarioId });
+            if (ok && plano.avisaEquipe) dispararPush(); // avisa a nova equipe no celular, mesmo com o app fechado
+            if (ok && plano.trocou) {
               qc.invalidateQueries({ queryKey: ["table", "atendimentos_participantes"] }); void qc.invalidateQueries({ queryKey: ["table", "atendimentos", "painel"] });
               const destino = text(pick(kanbans.find((k) => text(rowId(k)) === kanbanId), ["nome", "descricao"]));
-              await registrarInterna(`↪️ ${autores.get(text(usuarioId)) || "Atendente"} transferiu o atendimento para ${destino}.`);
+              const quem = autores.get(text(usuarioId)) || "Atendente";
+              await registrarInterna(plano.transferencia ? `↪️ ${quem} transferiu o atendimento para ${destino}.` : `🗂️ ${quem} direcionou o atendimento para ${destino}.`);
             }
             return ok;
           };

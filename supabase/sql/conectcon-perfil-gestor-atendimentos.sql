@@ -52,6 +52,11 @@ DO $$ DECLARE t text; BEGIN
       EXECUTE format('CREATE INDEX IF NOT EXISTS %I ON public.%I(atendimento_id)', 'idx_gestor_'||t,t);
       EXECUTE format('DROP POLICY IF EXISTS atendimento_pai_escopo_gestor ON public.%I',t);
       EXECUTE format('CREATE POLICY atendimento_pai_escopo_gestor ON public.%I AS RESTRICTIVE FOR ALL TO authenticated USING (public.app_atendimento_visivel(atendimento_id)) WITH CHECK (public.app_atendimento_visivel(atendimento_id))',t);
+      -- RESTRICTIVE sozinha nega tudo: tabela sem regra que permita recebe a permissão base no mesmo escopo.
+      EXECUTE format('DROP POLICY IF EXISTS atendimento_pai_acesso ON public.%I',t);
+      IF NOT EXISTS (SELECT 1 FROM pg_policies p WHERE p.schemaname='public' AND p.tablename=t AND p.permissive='PERMISSIVE') THEN
+        EXECUTE format('CREATE POLICY atendimento_pai_acesso ON public.%I FOR ALL TO authenticated USING (public.app_atendimento_visivel(atendimento_id)) WITH CHECK (public.app_atendimento_visivel(atendimento_id))',t);
+      END IF;
     END IF;
   END LOOP;
 END $$;

@@ -1,3 +1,9 @@
+## Atribuição a partir da Triagem
+- [x] Sair da Triagem pelo chat mantém quem assumiu como responsável e não depende do registro de participação; transferência entre departamentos segue exigindo.
+- [x] Script do banco cria a permissão que faltava em participantes/etiquetas, sem tocar regras existentes; conferência somente leitura dos scripts instalados.
+- [x] 28 testes passaram (regra, script reaplicado, perfil gestor). Celular 390 px: transferência com gravação recusada mostra o aviso e nada grava. Saída da Triagem não foi vista no navegador (sem conversa em Triagem aberta no momento).
+- [ ] Rodar conectcon-atendimentos-participacao.sql e conectcon-conferir-scripts.sql, publicar e repetir a atribuição no iPhone — depende do usuário.
+
 ## Cabeçalho do atendimento no celular
 - [x] Sininho/ligação no menu mobile, estrelas sob o nome, protocolo discreto e Kanban/Fila explícitos.
 - [x] Conversa Portaria Biografia conferida em 320/390/440/1280 px; menu por toque/teclado, diálogo do sininho, estrelas sob o nome e desktop preservados. Tema escuro conferido; cinco testes do sininho passaram; nenhum envio efetuado.
