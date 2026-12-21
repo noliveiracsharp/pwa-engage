@@ -202,6 +202,31 @@ export function totalLiquidoFatura(itens: ItemFaturaLido[]): number {
 
 const slug = (s: string) => limparDescricao(s).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]/g, "");
 
+export type EstornoCasado = { compras: number[]; credito: number; loja: string; valor: number };
+
+/** Sugestão conservadora: todas as parcelas, mesmo cartão/loja, soma exata e um único estorno. Não altera seleção. */
+export function identificarEstornosCasados(itens: ItemFaturaLido[]): EstornoCasado[] {
+  const loja = (i: ItemFaturaLido) => slug(i.descricao.replace(/^(?:estorno|cr[eé]dito)\s*[:\-]?\s*/i, ""));
+  const grupos = new Map<string, number[]>();
+  itens.forEach((i, n) => {
+    if (!ehDespesa(i) || !i.antecipada || !i.final4 || !i.data || !i.de || !i.parcela) return;
+    const k = [i.final4, i.data, loja(i), i.de].join("|");
+    grupos.set(k, [...(grupos.get(k) ?? []), n]);
+  });
+  const candidatos: EstornoCasado[] = [];
+  for (const compras of grupos.values()) {
+    const primeira = itens[compras[0] ?? -1];
+    if (!primeira || compras.length !== primeira.de || new Set(compras.map((n) => itens[n]?.parcela)).size !== primeira.de) continue;
+    if (!compras.every((n) => (itens[n]?.parcela ?? 0) >= 1 && (itens[n]?.parcela ?? 0) <= (primeira.de ?? 0))) continue;
+    const centavos = compras.reduce((s, n) => s + Math.round((itens[n]?.valor ?? 0) * 100), 0);
+    const creditos = itens.flatMap((i, n) => ehCreditoFatura(i) && !i.foraDoTotal && i.final4 === primeira.final4
+      && i.data && i.data >= (primeira.data ?? "") && loja(i) === loja(primeira) && Math.round(i.valor * 100) === centavos ? [n] : []);
+    if (creditos.length === 1) candidatos.push({ compras, credito: creditos[0]!, loja: limparDescricao(primeira.descricao), valor: centavos / 100 });
+  }
+  // Um crédito nunca explica duas compras diferentes: casos ambíguos ficam para conferência manual.
+  return candidatos.filter((c) => candidatos.filter((outro) => outro.credito === c.credito).length === 1);
+}
+
 /**
  * Chave única e determinística de cada parcela importada: grupo do cartão + data da compra + estabelecimento
  * + total de parcelas + valor + ocorrência (linhas idênticas na mesma fatura) + número da parcela.

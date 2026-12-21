@@ -24,6 +24,8 @@ import { cartaoDaFatura } from "@/lib/cartoes-painel";
 import { empresaDaConsulta } from "@/lib/financeiro-contexto";
 import { pick } from "@/lib/row";
 import { confirmar } from "@/components/layout/DialogoGlobal";
+import { EstornosFaturaAviso } from "./EstornosFaturaAviso";
+import { identificarEstornosCasados } from "@/lib/fatura-importacao";
 
 type Linha = ItemFaturaLido & { id: number; marcado: boolean; cartao_id: string; categoria: string; parceiro_id: string; centro_id: string; texto: string; jaLancado: boolean };
 
@@ -137,6 +139,9 @@ export function ImportarFaturaDialog({ cartoes, parceiros, categorias, centrosCu
   };
 
   const up = (id: number, p: Partial<Linha>) => setLinhas((l) => l.map((x) => (x.id === id ? { ...x, ...p } : x)));
+  const estornosCasados = useMemo(() => identificarEstornosCasados(linhas), [linhas]);
+  const paresPorLinha = new Map(estornosCasados.flatMap((p, n) => [...p.compras, p.credito].map((i) => [i, { ...p, numero: n + 1 }] as const)));
+  const [somenteCasados, setSomenteCasados] = useState(false);
   const marcadas = linhas.filter((l) => l.marcado);
   const somaMarcadas = round2(marcadas.reduce((s, l) => s + (ehCreditoFatura(l) ? -l.valor : l.valor), 0));
   const somaDespesas = totalLiquidoFatura(linhas);
@@ -284,12 +289,16 @@ export function ImportarFaturaDialog({ cartoes, parceiros, categorias, centrosCu
               {linhas.some((l) => l.foraDoTotal) && <p><strong>{linhas.filter((l) => l.foraDoTotal).length} crédito(s) internacional(is) de {formatBRL(linhas.filter((l) => l.foraDoTotal).reduce((t, l) => t + l.valor, 0))}</strong> aparecem na fatura, mas o banco não os descontou do total. Ficaram desmarcados para a soma bater com o valor a pagar.</p>}
             </div>
           )}
+          <EstornosFaturaAviso pares={estornosCasados} linhas={linhas} somenteCasados={somenteCasados} setSomenteCasados={setSomenteCasados}
+            onSelecionar={(ids, marcado) => setLinhas((ls) => ls.map((l, i) => ids.includes(i) ? { ...l, marcado } : l))} />
           <ul className="space-y-2 md:max-h-[46vh] md:overflow-y-auto md:pr-1" aria-label="Compras lidas da fatura">
-            {linhas.map((l) => {
+            {linhas.filter((l) => !somenteCasados || !estornosCasados.length || paresPorLinha.has(l.id)).map((l) => {
+              const par = paresPorLinha.get(l.id);
               const passadas = ehCreditoFatura(l) ? 0 : parcelasJaPassadas(l);
               const restantes = ehCreditoFatura(l) ? 0 : parcelasFuturas(l);
               return (
-                <li key={l.id} className={cn("bg-card space-y-2 rounded-lg border p-3", !l.marcado && "opacity-60")}>
+                <li key={l.id} className={cn("bg-card space-y-2 rounded-lg border p-3", par && "border-warning/60 bg-warning/10", !l.marcado && !par && "opacity-60")}>
+                  {par && <div className="space-y-1 text-sm"><p className="font-semibold">Par {par.numero} • Estorno correspondente • Possível compra cancelada</p><p>{l.credito ? `Compensa ${par.compras.length} parcelas que somam ${formatBRL(par.valor)} nesta fatura.` : `Correspondente ao crédito de ${formatBRL(par.valor)} nesta fatura.`} {l.marcado ? "Marcada para lançar." : "Não será lançada."}</p></div>}
                   <div className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-3 gap-y-1 sm:grid-cols-[auto_minmax(0,1fr)_auto]">
                     <Checkbox className="mt-2.5" checked={l.marcado} onCheckedChange={(x) => up(l.id, { marcado: !!x })} aria-label={`Lançar ${limparDescricao(l.descricao)}`} />
                     <div className="min-w-0 space-y-1">

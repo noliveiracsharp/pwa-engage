@@ -15,6 +15,9 @@
 - [x] Motor de cobrança v25 e migração do domínio: usuário informou conclusão; v26 é atualização nova, não reaplicação do v25.
 
 ## Fatura do cartão: conferência e aprovação
+- [x] Identificar e destacar parcelas antecipadas com estorno integral correspondente, sem desmarcar automaticamente; botões de seleção do conjunto, filtro e aviso de seleção parcial. Mesmo cartão/loja, série completa, valor exato; ambiguidades não casam. Contas já lançadas não são alteradas.
+- [x] 36 testes passaram; aviso real isolado conferido com dados simulados em 1280/390/320 px: marcar/desmarcar 11 linhas preserva o total, filtro, seleção parcial e bloqueio com linha já lançada; compilação OK.
+- [ ] Revalidar o destaque com o PDF real e os lançamentos gravados em homologação — o anexo desta sessão estava ilegível (conteúdo zerado); solicitar novo envio. Nenhuma conta foi gravada.
 - [x] PDF abre a janela de conferência; cada compra vira um lançamento [CC] com fornecedor, centro de custo/projeto e categoria próprios; nada grava antes de aprovar.
 - [x] Pergunta sobre parcelas de meses anteriores (padrão: não). Não = só a atual e as futuras, com as anteriores exibidas como pagas na conta; sim = entram como pagas.
 - [x] Contas a Pagar: chave "agrupar por fatura / compra por compra"; numeração 3/6 preservada.
