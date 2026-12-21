@@ -1,3 +1,8 @@
+## Comprovação de envios e notas fiscais
+- [x] Histórico por título em Contas a Receber e Notas Fiscais; canal/destino/eventos separados, limites de comprovação explícitos, selos clicáveis e alerta conservador de autorização posterior.
+- [x] Consulta protegida por empresa e permissão; 10 testes passaram, SQL reaplicado em banco de teste. Controles reais isolados com respostas simuladas em 1280/390/320 px: abertura pelos selos, destinatários, eventos, alerta, ausência do script, atualizar e fechar; sem transbordo, mensagens ou alterações reais. Revisão independente sem achados críticos/altos.
+- [ ] Instalar script no banco próprio e validar evidências reais — depende do usuário.
+
 ## Cobrança vencida — situação automática e Pix com encargos
 - [x] Identificar atraso ao abrir e consultar automaticamente o boleto existente, com aviso em caso de indisponibilidade e nova consulta manual.
 - [x] Mostrar saldo, multa única, juros simples mensais / 30 por dia e total para hoje; Pix estático atualizado, sem alterar o valor do título ou o Pix dinâmico do banco.

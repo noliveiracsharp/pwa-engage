@@ -20,6 +20,7 @@ import { GerarNotasDialog } from "@/components/financeiro/GerarNotasDialog";
 import { invalidarFiscal } from "@/lib/fiscal-cache";
 import { configurarFilaFiscal, filaFiscal } from "@/lib/fiscal-fila";
 import { DocumentosNotaFiscal } from '@/components/financeiro/DocumentosNotaFiscal';
+import { AuditoriaTituloDialog } from "@/components/financeiro/AuditoriaTituloDialog";
 import { ReenviarNotaDialog } from '@/components/financeiro/ReenviarNotaDialog';
 import { BarraAcoesLote, type AcaoLote } from '@/components/data-table/AcoesLote';
 import { enviarCobrancaDireta, type CanalCobranca } from '@/lib/cobranca-envio';
@@ -49,6 +50,7 @@ function NotasFiscaisPage() {
   const [f, setF] = useState({ busca: "", tipo: "todos", status: "todos" });
   const [gerar, setGerar] = useState(false);
   const [ocupado, setOcupado] = useState<string | null>(null);
+  const [auditoria, setAuditoria] = useState<Row | null>(null);
   const [reenviar, setReenviar] = useState<Row | null>(null);
   const [sel, setSel] = useState<Set<string>>(new Set());
   const motivoLote = useRef("");
@@ -125,7 +127,7 @@ function NotasFiscaisPage() {
     { key: "cliente", header: "Cliente", fields: ["parceiro_id"], render: (r) => <span className="block max-w-64 truncate">{String(r["cliente"] ?? "—")}</span> },
     { key: "origem", header: "Origem", fields: ["orcamento_id", "titulo_id"], render: (r) => r["titulo_id"] ? `Contas a Receber — ${r["titulo_descricao"] ?? ""}` : `Oferta ${r["oferta_numero"] ?? "—"}` },
     { key: "valor", header: "Valor", fields: ["valor"], render: (r) => <span className="tabular-nums">{formatBRL(r["valor"])}</span> },
-    { key: "data", header: "Criada em", fields: ["created_at"], render: (r) => formatDate(r["created_at"]) },
+    { key: "data", header: "Registro criado em", fields: ["created_at"], render: (r) => <span title="Criação do registro; não é a data fiscal de emissão nem de envio">{formatDate(r["created_at"])}</span> },
     {
       key: "status", header: "Situação", fields: ["status"],
       render: (r) => {
@@ -142,6 +144,7 @@ function NotasFiscaisPage() {
 
   return (
     <>
+      <p className="rounded border bg-muted/40 p-3 text-sm">Registro criado em não é emissão fiscal. A situação Autorizada não comprova envio ao cliente; confira o PDF/XML e o histórico de envios.</p>
       {erroNotas && <p role="alert" className="text-destructive text-sm">{(erroNotas as Error).message}</p>}
       <DataTable
         title="Notas Fiscais"
@@ -175,6 +178,7 @@ function NotasFiscaisPage() {
               {st === "erro" && <DropdownMenuItem onClick={() => verErro(r)}><AlertCircle className="h-4 w-4" />Ver motivo do erro</DropdownMenuItem>}
               {perms.canUpdate && ["rascunho", "erro"].includes(st) && <DropdownMenuItem onClick={() => void acao(r, "emitir")}><Send className="h-4 w-4" />Emitir</DropdownMenuItem>}
               {st === "processando" && <DropdownMenuItem onClick={() => void acao(r, "consultar")}><RefreshCw className="h-4 w-4" />Atualizar status</DropdownMenuItem>}
+              {r["titulo_id"] && <DropdownMenuItem onClick={() => setAuditoria(r)}><Mail className="h-4 w-4" />Histórico de envios e acessos</DropdownMenuItem>}
               <DocumentosNotaFiscal nota={r} menu />
               {st === "autorizada" && <DropdownMenuItem onClick={() => setReenviar(r)}><Forward className="h-4 w-4" />Reenviar nota ao cliente</DropdownMenuItem>}
               {perms.canUpdate && st === "autorizada" && <DropdownMenuItem className="text-destructive focus:text-destructive" onClick={() => void acao(r, "cancelar")}><Ban className="h-4 w-4" />Cancelar nota</DropdownMenuItem>}
@@ -189,6 +193,7 @@ function NotasFiscaisPage() {
           </>
         }
       />
+      {auditoria && empresaId && <AuditoriaTituloDialog empresaId={String(empresaId)} tituloId={String(auditoria["titulo_id"])} descricao={rotuloNota(auditoria)} verNotas={perms.canRead} onClose={() => setAuditoria(null)} />}
       {reenviar && empresaId && <ReenviarNotaDialog nota={reenviar} empresaId={String(empresaId)} onClose={() => setReenviar(null)} />}
       {gerar && empresaId && <GerarNotasDialog empresaId={String(empresaId)} onClose={() => setGerar(false)} onSaved={() => void recarregar()} />}
     </>

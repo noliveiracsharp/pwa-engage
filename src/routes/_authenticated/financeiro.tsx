@@ -40,6 +40,7 @@ import { NotaFiscalSelo, useNotasTitulos } from "@/components/financeiro/NotaFis
 import { DocumentosNotaFiscal } from '@/components/financeiro/DocumentosNotaFiscal';
 import { ReenviarNotaDialog } from '@/components/financeiro/ReenviarNotaDialog';
 import { CobrancaDialog } from "@/components/financeiro/CobrancaDialog";
+import { AuditoriaTituloDialog } from "@/components/financeiro/AuditoriaTituloDialog";
 import { CobrancaSelo, useUltimosEnvios } from "@/components/financeiro/CobrancaSelo";
 import { toast } from "sonner";
 import { DataTable, type Column } from "@/components/data-table/DataTable";
@@ -362,6 +363,7 @@ function Titulos({ tipo, perms }: { tipo: TipoTitulo; perms: Perms }) {
   const [novoNoCartao, setNovoNoCartao] = useState<string>("");
   const [baixar, setBaixar] = useState<Row | null>(null);
   const [cobrar, setCobrar] = useState<Row | null>(null);
+  const [auditoriaTitulo, setAuditoriaTitulo] = useState<Row | null>(null);
   const [reenviarNota, setReenviarNota] = useState<Row | null>(null);
   const [notasGerar, setNotasGerar] = useState<Row[] | null>(null);
   const permsFiscal = usePagePermissions("/notas_fiscais");
@@ -772,7 +774,7 @@ function Titulos({ tipo, perms }: { tipo: TipoTitulo; perms: Perms }) {
                 title={e.erro || statusPagamentoBanco(e.meio, e.status).ajuda} onClick={(ev) => { ev.stopPropagation(); setPagarPix({ t, meio: e.meio }); }}>{statusPagamentoBanco(e.meio, e.status).label}</button>
             );
           })()}
-          {tipo === "receber" && <CobrancaSelo envios={ultimosEnvios.get(text(rowId(t)))} enviadaEm={text(t["cobranca_enviada_em"])} />}
+          {tipo === "receber" && <CobrancaSelo envios={ultimosEnvios.get(text(rowId(t)))} enviadaEm={text(t["cobranca_enviada_em"])} onAbrir={() => setAuditoriaTitulo(t)} />}
         </div>
       );
     } },
@@ -817,6 +819,7 @@ function Titulos({ tipo, perms }: { tipo: TipoTitulo; perms: Perms }) {
         {perms.canUpdate && (s === "pago" || s === "parcial") && (
           <DropdownMenuItem onClick={() => estornar(t)}><Undo2 className="h-4 w-4" /> Estornar baixa</DropdownMenuItem>
         )}
+        {tipo === "receber" && <DropdownMenuItem onClick={() => setAuditoriaTitulo(t)}><FileText className="h-4 w-4" />Histórico de envios e acessos</DropdownMenuItem>}
         {tipo === "receber" && perms.canUpdate && aberto && (
           <DropdownMenuItem onClick={() => setCobrar(t)}><QrCode className="h-4 w-4" /> Cobrança Boleto + Pix</DropdownMenuItem>
         )}
@@ -876,6 +879,7 @@ function Titulos({ tipo, perms }: { tipo: TipoTitulo; perms: Perms }) {
         ))}
       </FaixaIndicadores>
 
+      {tipo === "receber" && ultimosEnvios.indisponivel && <p role="alert" className="rounded border border-destructive/40 p-3 text-sm text-destructive">Consulta dos envios indisponível. A ausência dos selos não significa que nada foi enviado; abra o Histórico de envios e acessos para conferir.</p>}
       <div className="bg-muted/40 flex flex-wrap items-center justify-between gap-2 rounded-lg border px-3 py-2 text-sm">
         {erroLista && !loading ? (
           <span role="alert" className="text-destructive flex items-center gap-2">Não foi possível carregar os títulos agora.
@@ -1208,6 +1212,7 @@ function Titulos({ tipo, perms }: { tipo: TipoTitulo; perms: Perms }) {
         </DialogContent>
       </Dialog>
       {notasGerar && <GerarNotasDialog empresaId={text(empresaCob?.["id"])} titulos={notasGerar} nomeParceiro={nomeParc} onClose={() => setNotasGerar(null)} onSaved={invalidar} />}
+      {auditoriaTitulo && <AuditoriaTituloDialog empresaId={text(empresaCob?.["id"])} tituloId={text(rowId(auditoriaTitulo))} descricao={text(auditoriaTitulo["descricao"])} verNotas={permsFiscal.canRead} onClose={() => setAuditoriaTitulo(null)} {...(perms.canUpdate && permsFiscal.canRead ? { onEnviarNota: (n) => { setReenviarNota({ ...n, titulo_id: rowId(auditoriaTitulo), cliente: nomeParc(auditoriaTitulo["parceiro_id"]), valor: auditoriaTitulo["valor"] }); setAuditoriaTitulo(null); } } : {})} />}
       {reenviarNota && <ReenviarNotaDialog nota={reenviarNota} empresaId={text(empresaCob?.["id"])} onClose={() => setReenviarNota(null)} />}
       {cobrar && <CobrancaDialog titulo={cobrar} parceiro={parceiroById.get(text(cobrar["parceiro_id"]))} onClose={() => setCobrar(null)} onSaved={invalidar} />}
       {baixar && <BaixaDialog tipo={tipo} titulo={baixar} onClose={() => setBaixar(null)} onSaved={() => { void qc.invalidateQueries({ queryKey: ["pix_envios"] }); void invalidar(); }} pixEmAndamento={tipo === "pagar" && pixEnvioVivo(pixDoTitulo(baixar)?.status)}

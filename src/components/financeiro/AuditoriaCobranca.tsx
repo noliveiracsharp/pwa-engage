@@ -88,15 +88,16 @@ export function AuditoriaCobranca() {
       <div className="min-w-56 flex-1 space-y-1"><Label className="text-xs">Busca</Label>
         <Input aria-label="Pesquisar envios" placeholder="Cliente, CNPJ/CPF, título, e-mail ou telefone" value={busca} onChange={(e) => setBusca(e.target.value)} /></div>
       <Filtro label="Canal" value={canal} onChange={setCanal} options={[["todos", "Todos"], ["email", "E-mail"], ["whatsapp", "WhatsApp"]]} />
-      <Filtro label="Leitura" value={estado} onChange={setEstado} options={[["todos", "Todos"], ["falha", "Com falha"], ["lido", "Lidos"], ["nao_lido", "Não lidos"]]} />
+      <Filtro label="Leitura" value={estado} onChange={setEstado} options={[["todos", "Todos"], ["falha", "Com falha"], ["lido", "Com acesso"], ["nao_lido", "Sem acesso registrado"]]} />
       <Filtro label="Origem" value={origem} onChange={setOrigem} options={[["todos", "Todas"], ["automatico", "Automático (régua)"], ["manual", "Manual"]]} />
       <Button size="icon" variant="outline" aria-label="Atualizar auditoria" title="Atualizar auditoria" disabled={query.isFetching} onClick={() => query.refetch()}><RefreshCw className={`h-4 w-4 ${query.isFetching ? "animate-spin" : ""}`} /></Button>
     </div>
 
+    <p className="rounded border bg-muted/40 p-3 text-xs">Acesso detectado não comprova leitura humana ou download. O destino é o contato do envio, não a identidade de quem abriu. Expanda os acessos para distinguir e-mail, página da fatura, boleto e nota.</p>
     <FaixaIndicadores rotulo="Indicadores dos envios" className="sm:grid-cols-2 md:grid-cols-4">
       <Kpi cor={corIndicador(0)} label="Envios" valor={String(total)} />
       <Kpi cor={corIndicador(1)} label="Clientes" valor={String(new Set(lista.map((e) => e.cliente || e.destino)).size)} />
-      <Kpi cor={COR_SITUACAO.verde} label="Lidos" valor={`${lidos} (${pct(lidos)})`} />
+      <Kpi cor={COR_SITUACAO.verde} label="Com acesso" valor={`${lidos} (${pct(lidos)})`} />
       <Kpi cor={COR_SITUACAO.neutro} label="Falhas" valor={String(falhas)} alerta={falhas > 0} />
     </FaixaIndicadores>
 
@@ -106,7 +107,7 @@ export function AuditoriaCobranca() {
     {!!lista.length && <div className="overflow-x-auto rounded-lg border">
       <table className="w-full text-sm">
         <thead className="bg-muted/50 text-muted-foreground text-left text-xs">
-          <tr><th className="p-2">Enviado em</th><th className="p-2">Cliente</th><th className="p-2">Título</th><th className="p-2 text-right">Valor</th><th className="p-2">Canal / destino</th><th className="p-2">Entrega</th><th className="p-2">Leitura</th></tr>
+          <tr><th className="p-2">Envio / tentativa</th><th className="p-2">Cliente</th><th className="p-2">Título</th><th className="p-2 text-right">Valor</th><th className="p-2">Canal / destino</th><th className="p-2">Confirmação do provedor</th><th className="p-2">Leitura</th></tr>
         </thead>
         <tbody className="divide-y">{lista.map((e) => {
           const ls = leiturasDe.get(e.id) ?? [];
@@ -119,8 +120,8 @@ export function AuditoriaCobranca() {
             <td className="p-2"><div className="flex items-center gap-1.5">{e.canal === "whatsapp" ? <MessageCircle aria-label="WhatsApp" className="h-4 w-4 shrink-0" /> : <Mail aria-label="E-mail" className="h-4 w-4 shrink-0" />}<span className="break-all text-xs">{e.destino}</span></div></td>
             <td className="p-2"><Badge variant={falhou ? "destructive" : "secondary"}>{estados[e.status] ?? e.status}</Badge>{e.erro && <p className="text-destructive mt-1 text-xs">{e.erro}</p>}</td>
             <td className="p-2 whitespace-nowrap">{lido(e, ls)
-              ? <Button size="sm" variant="ghost" className="text-success h-7 px-2" disabled={!ls.length} aria-label="Ver acessos" onClick={() => setAberto(aberto === e.id ? null : e.id)}><Eye className="mr-1 h-4 w-4" />Lido{ls.length ? ` (${ls.length})` : ""}</Button>
-              : <span className="text-muted-foreground text-xs">{falhou ? "—" : "Não lido"}</span>}</td>
+              ? <Button size="sm" variant="ghost" className="text-success h-7 px-2" disabled={!ls.length} aria-label="Ver acessos" onClick={() => setAberto(aberto === e.id ? null : e.id)}><Eye className="mr-1 h-4 w-4" />Acesso detectado{ls.length ? ` (${ls.length})` : ""}</Button>
+              : <span className="text-muted-foreground text-xs">{falhou ? "—" : "Sem acesso registrado"}</span>}</td>
           </tr>, aberto === e.id && <tr key={`${e.id}-l`}><td colSpan={7} className="bg-muted/30 p-2"><ul className="space-y-1 text-xs">{ls.map((l, i) => <li key={`${l.lido_em}-${i}`}>{fmt(l.lido_em)} — {eventos[l.documento] ?? l.documento}</li>)}</ul></td></tr>];
         })}</tbody>
       </table>
