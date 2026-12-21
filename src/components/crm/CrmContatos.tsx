@@ -65,14 +65,14 @@ export function CrmContatos({ clienteId, cliente, readOnly }: { clienteId: strin
 
   return (
     <section aria-labelledby="crm-contatos-titulo" className="space-y-3 rounded-lg border p-4">
-      <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3">
+      <div className="flex flex-col gap-3 sm:grid sm:grid-cols-[minmax(0,1fr)_auto] sm:items-start">
         <div className="min-w-0">
           <h3 id="crm-contatos-titulo" className="text-sm font-medium">Contatos do relacionamento</h3>
           <p className="text-xs text-muted-foreground">Pessoas deste cliente, como síndico, zelador ou gerente. Não recebem boleto nem nota fiscal.</p>
         </div>
-        <div className="flex shrink-0 gap-2">
-          <Button type="button" variant="outline" size="sm" className="max-sm:size-11 max-sm:p-0" aria-label="Mensagens padrão da empresa" title="Mensagens padrão da empresa" onClick={() => setReguaAberta(true)}>
-            <Settings2 className="h-4 w-4 sm:mr-1" /><span className="max-sm:sr-only">Mensagens padrão</span>
+        <div className="flex flex-wrap gap-2 sm:shrink-0 max-sm:[&>*]:grow">
+          <Button type="button" variant="outline" size="sm" className="max-sm:min-h-11" aria-label="Mensagens padrão da empresa" title="Mensagens padrão da empresa" onClick={() => setReguaAberta(true)}>
+            <Settings2 className="mr-1 h-4 w-4" /> Mensagens padrão
           </Button>
           {!readOnly && (
             <Button type="button" size="sm" className="max-sm:min-h-11" onClick={() => setEdicao("novo")}><Plus className="mr-1 h-4 w-4" /> Adicionar</Button>
@@ -95,7 +95,7 @@ export function CrmContatos({ clienteId, cliente, readOnly }: { clienteId: strin
             return u && ROTULO_FALHA[u.status] ? [`Última mensagem de ${t === "aniversario" ? "aniversário" : "relacionamento"} ${ROTULO_FALHA[u.status]}${u.erro ? `: ${u.erro}` : "."}`] : [];
           });
           return (
-            <li key={c.id} className={`grid grid-cols-[minmax(0,1fr)_auto] gap-2 rounded-md border p-3 ${c.ativo ? "" : "opacity-70"}`}>
+            <li key={c.id} className={`flex flex-col gap-2 rounded-md border p-3 sm:grid sm:grid-cols-[minmax(0,1fr)_auto] ${c.ativo ? "" : "opacity-70"}`}>
               <div className="min-w-0 space-y-1">
                 <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                   {c.principal && <Star className="h-4 w-4 shrink-0 fill-warning text-warning" aria-label="Contato principal" />}
@@ -128,7 +128,7 @@ export function CrmContatos({ clienteId, cliente, readOnly }: { clienteId: strin
                 {falhas.map((t) => <p key={t} className="break-words text-xs text-destructive">{t}</p>)}
               </div>
               {!readOnly && (
-                <div className="flex shrink-0 items-start gap-1">
+                <div className="flex shrink-0 items-start gap-1 max-sm:justify-end max-sm:border-t max-sm:pt-2">
                   <Button type="button" size="icon" variant="ghost" className="max-sm:size-11" aria-label={`Editar ${c.nome}`} title="Editar" onClick={() => setEdicao(c)}><Pencil className="h-4 w-4" /></Button>
                   <Button type="button" size="icon" variant="ghost" className="max-sm:size-11" aria-label={`Excluir ${c.nome}`} title="Excluir" disabled={excluir.isPending}
                     onClick={async () => { if (await confirmar({ title: `Excluir ${c.nome}?`, description: "O contato e o histórico de mensagens automáticas dele serão removidos. Os registros da linha do tempo permanecem." })) excluir.mutate(c.id); }}>

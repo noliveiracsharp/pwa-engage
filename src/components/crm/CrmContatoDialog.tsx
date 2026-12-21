@@ -173,7 +173,7 @@ export function CrmContatoDialog({ clienteId, nomeCliente, empresaId, contato, r
               <span className="text-sm">Enviar mensagem periódica de relacionamento</span>
               <Switch checked={f.relacionamento_ativo} onCheckedChange={(v) => set("relacionamento_ativo", v)} />
             </label>
-            <div className="grid gap-3 sm:grid-cols-[160px_minmax(0,1fr)] sm:items-end">
+            <div className="grid gap-3 sm:grid-cols-[220px_minmax(0,1fr)] sm:items-end">
               <div className="space-y-1">
                 <Label htmlFor={`${uid}-dias`}>Frequência (a cada X dias)</Label>
                 <Input id={`${uid}-dias`} type="number" inputMode="numeric" min={DIAS_RELACIONAMENTO_MIN} max={DIAS_RELACIONAMENTO_MAX} value={Number.isFinite(f.relacionamento_dias) ? f.relacionamento_dias : ""}

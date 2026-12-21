@@ -147,7 +147,7 @@ export function CrmClientePainel({ clienteId, cliente, readOnly }: { clienteId: 
       <div className="space-y-3 rounded-lg border border-primary/30 bg-primary/5 p-4">
         <div className="flex flex-wrap items-center gap-2">
           <BrainCircuit className="h-5 w-5 text-primary" />
-          <div className="flex-1">
+          <div className="min-w-[11rem] flex-1">
             <p className="text-sm font-semibold">Consultor Comercial</p>
             <p className="text-xs text-muted-foreground">A IA lê todo o histórico do cliente e sugere a melhor abordagem.</p>
           </div>

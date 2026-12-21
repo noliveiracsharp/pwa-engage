@@ -54,6 +54,7 @@
 - Product/service lists use fn_itens_lista with database filters, ordering and bounded pages; full filtered exports are fetched only on demand, preserving catalog-sharing authorization and table-cache invalidations.
 - Projetos tasks load through fn_projetos_tarefas_lista (open + recently concluded + linked task) with direct-read fallback; status-change notices to the task creator come from a DB trigger so every UI path notifies.
 - CRM do Cliente: crm_interacoes + fn_crm_timeline power the client CRM tab (interactions, offers, laudos, AI consultant) — the client, not the Offer, is the relationship center.
+- CRM contacts are people in crm_contatos (never cadastro_contatos, which feeds billing/invoice recipients); birthday/relationship sends go crm_disparos → cobranca-regua `crm_disparo` with one token claim per contact/type/day, never retried when uncertain; lead flag is empresas.is_lead read via fn_parceiros_leads (the parceiros view stays untouched); pure rules in src/lib/crm-contatos.ts mirror conectcon-crm-consolidado.sql.
 - CRM Agente: instances with agente_crm handle staff messages in zapi-webhook before the bot; src/lib/crm-agente.ts (pure) extracts the action and crm_agente_executar validates the sender by instance token.
 
 - Receipt OCR: one reader (comprovante-ocr.server.ts) for Reembolsos and the WhatsApp Agent.

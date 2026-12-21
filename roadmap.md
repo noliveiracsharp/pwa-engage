@@ -1,3 +1,13 @@
+## CRM consolidado no cliente
+- [x] Lead no cadastro (chave "É Lead?"), selo e filtro na lista; Oferta ganha converte em cliente e registra na linha do tempo.
+- [x] Contatos do relacionamento na aba CRM (separados dos contatos de cobrança): cargo, telefone, e-mail, nascimento, aniversário e relacionamento a cada X dias (padrão 90), com mensagens padrão da empresa.
+- [x] Envio automático com tentativa única por contato/tipo/dia, sem repetir envio incerto; registro na linha do tempo. Serviço de envios v27.
+- [x] Oferta sem aba de CRM, com atalho "CRM do cliente".
+- [x] 16 testes (regras e script reaplicado em banco de teste); telas reais com o usuário de teste e respostas simuladas em 1280/390/320 px, sem gravar nada. Nenhuma mensagem real enviada.
+- [ ] Rodar conectcon-crm-consolidado.sql, atualizar a função cobranca-regua com o v27 e publicar; conferir um aniversário e um relacionamento reais — depende do usuário no banco próprio.
+- [ ] Próxima ação do CRM virar lembrete no Planner — ideia aceita, não iniciada.
+- [ ] Visão de leads sem contato há 30/60 dias — ideia aceita, não iniciada.
+
 ## Comprovação de envios e notas fiscais
 - [x] Histórico por título em Contas a Receber e Notas Fiscais; canal/destino/eventos separados, limites de comprovação explícitos, selos clicáveis e alerta conservador de autorização posterior.
 - [x] Consulta protegida por empresa e permissão; 10 testes passaram, SQL reaplicado em banco de teste. Controles reais isolados com respostas simuladas em 1280/390/320 px: abertura pelos selos, destinatários, eventos, alerta, ausência do script, atualizar e fechar; sem transbordo, mensagens ou alterações reais. Revisão independente sem achados críticos/altos.

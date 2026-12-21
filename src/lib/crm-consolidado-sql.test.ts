@@ -66,10 +66,10 @@ describe("CRM consolidado no banco", () => {
     expect((await um<{ n: number }>("select crm_disparos_preparar($1::timestamptz) n", [SEG_10H])).n).toBe(1);
     expect((await um<{ n: number }>("select crm_disparos_preparar($1::timestamptz) n", [SEG_10H])).n).toBe(0);
     const d = await um<{ token: string }>("select token from crm_disparos where tipo='aniversario'");
-    const r = await um<{ c: { canal: string; destino: string; mensagem: string } | null }>("select crm_disparo_reservar($1) c", [d.token]);
+    const r = await um<{ c: { canal: string; destino: string; mensagem: string } | null }>("select crm_disparo_reservar($1,$2::timestamptz) c", [d.token, SEG_10H]);
     expect(r.c).toMatchObject({ canal: "whatsapp", destino: "11999990000" });
     expect(r.c?.mensagem).toBe("Olá, Magno! A equipe da ConectCon deseja a você um feliz aniversário, com muita saúde e sucesso!");
-    expect((await um<{ c: unknown }>("select crm_disparo_reservar($1) c", [d.token])).c).toBeNull(); // reserva única
+    expect((await um<{ c: unknown }>("select crm_disparo_reservar($1,$2::timestamptz) c", [d.token, SEG_10H])).c).toBeNull(); // reserva única
     await db.query("select crm_disparo_finalizar($1,'aceito',null,'msg-1')", [d.token]);
     const t = await db.query<{ tipo: string; texto: string }>("select tipo, texto from crm_interacoes where cliente_id=$1 and tipo='whatsapp'", [cli]);
     expect(t.rows[0]?.texto).toContain("Mensagem automática de aniversário para Magno Silva (Síndico)");
@@ -81,7 +81,7 @@ describe("CRM consolidado no banco", () => {
     expect((await um<{ n: number }>("select crm_disparos_preparar($1::timestamptz) n", ["2026-12-19T13:00:00Z"])).n).toBe(0); // sábado
     expect((await um<{ n: number }>("select crm_disparos_preparar($1::timestamptz) n", [SEG_10H])).n).toBe(1);
     const d = await um<{ token: string }>("select token from crm_disparos where tipo='relacionamento'");
-    const r = await um<{ c: { canal: string; mensagem: string } }>("select crm_disparo_reservar($1) c", [d.token]);
+    const r = await um<{ c: { canal: string; mensagem: string } }>("select crm_disparo_reservar($1,$2::timestamptz) c", [d.token, SEG_10H]);
     expect(r.c).toMatchObject({ canal: "email", mensagem: "Oi Carla, como está o Condomínio Ybyrá?" });
     await db.query("select crm_disparo_finalizar($1,'aceito')", [d.token]);
     const l = await um<{ d: { id: string; relacionamento_ultimo_em: string; relacionamento_proximo: string; ultimos: { relacionamento?: { status: string } } }[] }>("select fn_crm_contatos($1,$2) d", [cli, emp]);
@@ -97,13 +97,13 @@ describe("CRM consolidado no banco", () => {
     await db.query("select crm_disparos_preparar($1::timestamptz)", ["2026-12-22T13:00:00Z"]);
     const d = await um<{ token: string }>("select token from crm_disparos where contato_id=$1", [c.id]);
     await db.query("update crm_contatos set relacionamento_ativo=false where id=$1", [c.id]);
-    expect((await um<{ c: unknown }>("select crm_disparo_reservar($1) c", [d.token])).c).toBeNull();
+    expect((await um<{ c: unknown }>("select crm_disparo_reservar($1,$2::timestamptz) c", [d.token, "2026-12-22T13:00:00Z"])).c).toBeNull();
     expect((await um<{ status: string }>("select status from crm_disparos where token=$1", [d.token])).status).toBe("cancelado");
     await db.query("update crm_contatos set relacionamento_ativo=true where id=$1", [c.id]);
     for (const dia of ["23", "24", "25"]) {
       expect((await um<{ n: number }>("select crm_disparos_preparar($1::timestamptz) n", [`2026-12-${dia}T13:00:00Z`])).n).toBe(1);
       const t = await um<{ token: string }>("select token from crm_disparos where contato_id=$1 and status='pendente'", [c.id]);
-      await db.query("select crm_disparo_reservar($1)", [t.token]);
+      await db.query("select crm_disparo_reservar($1,$2::timestamptz)", [t.token, `2026-12-${dia}T13:00:00Z`]);
       await db.query("select crm_disparo_finalizar($1,'falhou','Nenhuma linha de WhatsApp ativa.')", [t.token]);
     }
     expect((await um<{ n: number }>("select crm_disparos_preparar($1::timestamptz) n", ["2026-12-28T13:00:00Z"])).n).toBe(0);
@@ -122,7 +122,18 @@ describe("CRM consolidado no banco", () => {
     await db.query("select fn_crm_regua_salvar($1,$2::jsonb)", [emp, JSON.stringify({ ativo: true, hora_envio: 10, aniversario_mensagem: "Parabéns, {nome}!" })]);
     await db.query("select crm_disparos_preparar($1::timestamptz)", ["2026-12-29T14:00:00Z"]);
     const t = await um<{ token: string }>("select d.token from crm_disparos d join crm_contatos c on c.id=d.contato_id where c.nome='José Lima'");
-    expect((await um<{ c: { mensagem: string } }>("select crm_disparo_reservar($1) c", [t.token])).c.mensagem).toBe("Parabéns, José!");
+    expect((await um<{ c: { mensagem: string } }>("select crm_disparo_reservar($1,$2::timestamptz) c", [t.token, "2026-12-29T14:00:00Z"])).c.mensagem).toBe("Parabéns, José!");
+  });
+
+  it("tentativa que não saiu no dia não é enviada depois", async () => {
+    await db.query("update crm_contatos set data_nascimento='1991-01-05', aniversario_ativo=true where nome='Carla Reis'");
+    await db.query("select crm_disparos_preparar($1::timestamptz)", ["2027-01-05T14:00:00Z"]);
+    const t = await um<{ token: string }>("select d.token from crm_disparos d join crm_contatos c on c.id=d.contato_id where c.nome='Carla Reis' and d.tipo='aniversario'");
+    expect((await um<{ c: unknown }>("select crm_disparo_reservar($1,$2::timestamptz) c", [t.token, "2027-01-06T14:00:00Z"])).c).toBeNull();
+    expect((await um<{ status: string }>("select status from crm_disparos where token=$1", [t.token])).status).toBe("cancelado");
+    await db.query("update crm_disparos set status='pendente', concluido_em=null where token=$1", [t.token]);
+    await db.query("select crm_disparos_preparar($1::timestamptz)", ["2027-01-07T14:00:00Z"]);
+    expect((await um<{ status: string }>("select status from crm_disparos where token=$1", [t.token])).status).toBe("cancelado");
   });
 
   it("navegador não lê disparos nem aciona o envio; contato só em cliente que o usuário enxerga", async () => {

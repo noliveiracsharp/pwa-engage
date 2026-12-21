@@ -17,7 +17,10 @@ WITH esperado(ordem, script, funcao) AS (VALUES
   (15, 'conectcon-reembolsos-pagamentos.sql',                 'fn_reembolsos_pagamentos'),
   (16, 'conectcon-carteira-avisos.sql',                       'carteira_avisos_despachar'),
   (17, 'conectcon-painel-carteira-v2.sql',                    '_carteira_contexto'),
-  (18, 'conectcon-push-atendimentos.sql',                     'push_atend_equipe')
+  (18, 'conectcon-push-atendimentos.sql',                     'push_atend_equipe'),
+  (20, 'conectcon-cobranca-pix-encargos.sql',                 'cobranca_pix_conta'),
+  (21, 'conectcon-cobranca-comprovacao.sql',                  'fn_cobranca_comprovacao'),
+  (22, 'conectcon-crm-consolidado.sql',                       'fn_crm_contatos')
 )
 SELECT e.ordem, e.script,
        CASE WHEN EXISTS (SELECT 1 FROM pg_proc p JOIN pg_namespace n ON n.oid=p.pronamespace

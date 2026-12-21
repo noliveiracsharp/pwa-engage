@@ -1201,7 +1201,7 @@ export function OrcamentoSheet({
             <DialogHeader>
               <DialogTitle>CRM do cliente</DialogTitle>
               <DialogDescription className="break-words">
-                {String(clienteCrm?.["nome_fantasia"] ?? clienteCrm?.["razao_social"] ?? "Cliente desta Oferta")} — contatos, interações e linha do tempo. O mesmo conteúdo está no cadastro do cliente, aba CRM.
+                {clienteOptions.find((o) => o.value === h.parceiro_id)?.label ?? "Cliente desta Oferta"} — contatos, interações e linha do tempo. O mesmo conteúdo está no cadastro do cliente, aba CRM.
               </DialogDescription>
             </DialogHeader>
             {crmAberto && h.parceiro_id && (

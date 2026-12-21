@@ -47,7 +47,7 @@ LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
 DECLARE n int;
 BEGIN
   IF NEW.parceiro_id IS NULL OR NOT public._crm_oferta_ganha(NEW) THEN RETURN NEW; END IF;
-  UPDATE public.empresas SET is_lead = false WHERE id = NEW.parceiro_id AND is_lead;
+  UPDATE public.empresas SET is_lead = false WHERE id = NEW.parceiro_id AND is_lead AND empresa_pai_id = NEW.empresa_id;
   GET DIAGNOSTICS n = ROW_COUNT;
   IF n > 0 AND to_regclass('public.crm_interacoes') IS NOT NULL THEN
     INSERT INTO public.crm_interacoes (empresa_id, cliente_id, tipo, texto, origem)
@@ -370,6 +370,10 @@ BEGIN
    WHERE d.contato_id = c.id AND d.tipo = 'relacionamento' AND d.status = 'incerto'
      AND (c.relacionamento_ultimo_em IS NULL OR c.relacionamento_ultimo_em < d.referencia);
 
+  -- Tentativa de outro dia que não saiu não é enviada depois (nada de parabéns atrasado nem mensagens acumuladas).
+  UPDATE public.crm_disparos SET status = 'cancelado', erro = 'Tentativa vencida: não enviada no dia previsto.', concluido_em = now()
+   WHERE status = 'pendente' AND referencia < hoje;
+
   INSERT INTO public.crm_disparos (empresa_id, cliente_id, contato_id, tipo, referencia)
   SELECT c.empresa_id, c.cliente_id, c.id, 'aniversario', hoje
     FROM public.crm_contatos c
@@ -418,13 +422,18 @@ BEGIN
 END $$;
 
 -- Reserva única (somente service_role): confere de novo as chaves, escolhe o canal e monta o texto.
-CREATE OR REPLACE FUNCTION public.crm_disparo_reservar(p_token uuid) RETURNS jsonb
+DROP FUNCTION IF EXISTS public.crm_disparo_reservar(uuid);
+CREATE OR REPLACE FUNCTION public.crm_disparo_reservar(p_token uuid, p_agora timestamptz DEFAULT now()) RETURNS jsonb
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = public AS $$
 DECLARE d public.crm_disparos; c public.crm_contatos; r public.crm_regua; emp jsonb; cli jsonb;
   fone text; mail text; v_canal text; v_destino text; modelo text; msg text; nome_emp text; nome_cli text; ligado boolean;
 BEGIN
   SELECT * INTO d FROM public.crm_disparos x WHERE x.token = p_token FOR UPDATE;
   IF d.id IS NULL OR d.status <> 'pendente' THEN RETURN NULL; END IF;
+  IF d.referencia < (p_agora AT TIME ZONE 'America/Sao_Paulo')::date THEN
+    UPDATE public.crm_disparos SET status = 'cancelado', erro = 'Tentativa vencida: não enviada no dia previsto.', concluido_em = now() WHERE id = d.id;
+    RETURN NULL;
+  END IF;
   SELECT * INTO c FROM public.crm_contatos x WHERE x.id = d.contato_id;
   SELECT * INTO r FROM public.crm_regua x WHERE x.empresa_id = d.empresa_id;
   SELECT to_jsonb(x) INTO emp FROM public.empresas x WHERE x.id = d.empresa_id;
@@ -483,9 +492,9 @@ BEGIN
     END;
   END IF;
 END $$;
-REVOKE ALL ON FUNCTION public.crm_disparos_preparar(timestamptz), public.crm_disparo_reservar(uuid),
+REVOKE ALL ON FUNCTION public.crm_disparos_preparar(timestamptz), public.crm_disparo_reservar(uuid, timestamptz),
   public.crm_disparo_finalizar(uuid, text, text, text) FROM PUBLIC, anon, authenticated;
-GRANT EXECUTE ON FUNCTION public.crm_disparos_preparar(timestamptz), public.crm_disparo_reservar(uuid),
+GRANT EXECUTE ON FUNCTION public.crm_disparos_preparar(timestamptz), public.crm_disparo_reservar(uuid, timestamptz),
   public.crm_disparo_finalizar(uuid, text, text, text) TO service_role;
 
 -- Reaplicável e sem tocar outros agendamentos.
