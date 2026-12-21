@@ -24,6 +24,8 @@ import { passaClassificacao, SEM_CLASSIFICACAO } from "@/lib/filtro-classificaca
 import { ImportarParceirosDialog } from "@/components/parceiros/ImportarParceirosDialog";
 import { ExpurgoEmpresaDialog } from "@/components/empresas/ExpurgoEmpresaDialog";
 import { useAuth } from "@/hooks/useAuth";
+import { useLeadsClientes } from "@/hooks/useLeadsClientes";
+import { papelComercial, passaPapel } from "@/lib/crm-contatos";
 
 const SECOES_PARCEIRO = [
   { key: "dados", label: "Dados gerais" },
@@ -56,6 +58,8 @@ function ParceirosPage() {
   const secoes = useSecoes("/parceiros", SECOES_PARCEIRO);
   const { empresaId, stamp } = useAudit();
   const { data: classificacoes = [] } = useClassificacoes();
+  const leads = useLeadsClientes(empresaId);
+  const ehLead = (r: Row) => leads.ids.has(String(rowId(r)));
   const [sel, setSel] = useState<Set<string>>(new Set());
   const lote = useAcoesComuns("parceiros");
   const { isMaster } = useAuth();
@@ -97,7 +101,7 @@ function ParceirosPage() {
           const pai = r[PARENT_KEY] ? porId.get(String(r[PARENT_KEY])) : undefined;
           return (
             matchesAny([r["razao_social"], r["nome_fantasia"], r["documento"], r["telefone"], r["cidade"], pai?.["razao_social"]], f.busca) &&
-            (f.papel === "todos" || (f.papel === "cliente" ? r["is_cliente"] === true : r["is_fornecedor"] === true)) &&
+            passaPapel(f.papel, r, ehLead(r)) &&
             (f.status === "todos" || (f.status === "ativo" ? r["status"] !== false : r["status"] === false)) &&
             (f.situacao === "todos" || (f.situacao === "nao" ? !r["situacao_cadastral"] : String(r["situacao_cadastral"] ?? "").toUpperCase() === f.situacao)) &&
             passaClassificacao(f.classificacao, r["classificacao_id"]) &&
@@ -106,7 +110,7 @@ function ParceirosPage() {
           );
         })
         .sort((a, b) => String(a["razao_social"] ?? "").localeCompare(String(b["razao_social"] ?? ""), "pt-BR")),
-    [escopo, porId, f, classificacoes],
+    [escopo, porId, f, classificacoes, leads.ids], // eslint-disable-line react-hooks/exhaustive-deps
   );
 
   const columns: Column[] = [
@@ -117,8 +121,9 @@ function ParceirosPage() {
       render: (r) => (
         <div className="flex items-center gap-3">
           <div className="flex shrink-0 items-center gap-1">
-            {r["is_cliente"] === true && (
-              <span title="Cliente" aria-label="Cliente" className="flex size-6 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground">C</span>
+            {r["is_cliente"] === true && (ehLead(r)
+              ? <span title="Lead (em prospecção)" aria-label="Lead" className="flex size-6 items-center justify-center rounded-full border border-warning bg-warning/15 text-xs font-bold text-foreground">L</span>
+              : <span title="Cliente" aria-label="Cliente" className="flex size-6 items-center justify-center rounded-full bg-primary text-xs font-bold text-primary-foreground">C</span>
             )}
             {r["is_fornecedor"] === true && (
               <span title="Fornecedor" aria-label="Fornecedor" className="flex size-6 items-center justify-center rounded-full bg-warning text-xs font-bold text-warning-foreground">F</span>
@@ -165,7 +170,7 @@ function ParceirosPage() {
   const ufs = [...new Set(rows.map((r) => norm(r["uf"]).toUpperCase()).filter(Boolean))].sort((a, b) => a.localeCompare(b, "pt-BR"));
   const cidades = [...new Set(rows.filter((r) => mf.uf === "todos" || norm(r["uf"]).toUpperCase() === mf.uf).map((r) => norm(r["cidade"])).filter(Boolean))].sort((a, b) => a.localeCompare(b, "pt-BR"));
   const rowsMapa = rows.filter((r) =>
-    (mf.papel === "todos" || (mf.papel === "cliente" ? r["is_cliente"] === true : r["is_fornecedor"] === true)) &&
+    passaPapel(mf.papel, r, ehLead(r)) &&
     (mf.uf === "todos" || norm(r["uf"]).toUpperCase() === mf.uf) &&
     (mf.cidade === "todos" || norm(r["cidade"]) === mf.cidade));
   const ehCondominio = (r: Row) => /condom/i.test(`${r["razao_social"] ?? ""} ${r["nome_fantasia"] ?? ""} ${caminhoClassificacao(classificacoes, r["classificacao_id"])}`);
@@ -190,7 +195,7 @@ function ParceirosPage() {
         <div className="space-y-2">
           <div className="grid gap-2 sm:grid-cols-3">
             <FilterSelect label="Mostrar" value={mf.papel} onChange={(v) => setMf({ ...mf, papel: v })}
-              options={[{ value: "todos", label: "Clientes e fornecedores" }, { value: "cliente", label: "Só clientes" }, { value: "fornecedor", label: "Só fornecedores" }]} />
+              options={[{ value: "todos", label: "Clientes e fornecedores" }, { value: "cliente", label: "Só clientes" }, { value: "fornecedor", label: "Só fornecedores" }, ...(leads.disponivel ? [{ value: "lead", label: "Só leads" }] : [])]} />
             <FilterSelect label="Estado" value={mf.uf} onChange={(v) => setMf({ uf: v, cidade: "todos", papel: mf.papel })}
               options={[{ value: "todos", label: "Todos" }, ...ufs.map((u) => ({ value: u, label: u }))]} />
             <FilterSelect label="Cidade" value={mf.cidade} onChange={(v) => setMf({ ...mf, cidade: v })}
@@ -198,7 +203,8 @@ function ParceirosPage() {
           </div>
           <div className="flex flex-wrap gap-2 text-sm">
             <Badge variant="secondary">Total: {rowsMapa.length}</Badge>
-            <Badge variant="secondary">Clientes: {rowsMapa.filter((r) => r["is_cliente"] === true).length}</Badge>
+            <Badge variant="secondary">Clientes: {rowsMapa.filter((r) => r["is_cliente"] === true && !ehLead(r)).length}</Badge>
+            {leads.disponivel && <Badge variant="secondary">Leads: {rowsMapa.filter((r) => r["is_cliente"] === true && ehLead(r)).length}</Badge>}
             <Badge variant="secondary">Fornecedores: {rowsMapa.filter((r) => r["is_fornecedor"] === true).length}</Badge>
             <Badge className="bg-primary text-primary-foreground"><Building2 className="mr-1 h-3.5 w-3.5" />Condomínios: {rowsMapa.filter(ehCondominio).length}</Badge>
           </div>
@@ -256,7 +262,7 @@ function ParceirosPage() {
           <>
             <FilterInput label="Buscar" value={f.busca} onChange={(v) => setF({ ...f, busca: v })} placeholder="Nome, documento, telefone ou cidade" />
             <FilterSelect label="Tipo" value={f.papel} onChange={(v) => setF({ ...f, papel: v })}
-              options={[{ value: "todos", label: "Todos" }, { value: "cliente", label: "Clientes" }, { value: "fornecedor", label: "Fornecedores" }]} />
+              options={[{ value: "todos", label: "Todos" }, { value: "cliente", label: "Clientes" }, { value: "fornecedor", label: "Fornecedores" }, ...(leads.disponivel ? [{ value: "lead", label: "Leads" }] : [])]} />
             <FilterSelect label="Status" value={f.status} onChange={(v) => setF({ ...f, status: v })}
               options={[{ value: "todos", label: "Todos" }, { value: "ativo", label: "Ativo" }, { value: "inativo", label: "Inativo" }]} />
             <FilterSelect label="Situação Receita" value={f.situacao} onChange={(v) => setF({ ...f, situacao: v })}
@@ -278,7 +284,7 @@ function ParceirosPage() {
           rows={rows}
           filtros={[
             f.busca && `Busca: ${f.busca}`,
-            f.papel !== "todos" && `Tipo: ${f.papel === "cliente" ? "Clientes" : "Fornecedores"}`,
+            f.papel !== "todos" && `Tipo: ${f.papel === "cliente" ? "Clientes" : f.papel === "lead" ? "Leads" : "Fornecedores"}`,
             f.status !== "todos" && `Status: ${f.status === "ativo" ? "Ativo" : "Inativo"}`,
             f.situacao !== "todos" && `Situação Receita: ${f.situacao}`,
             f.estrutura !== "todos" && `Estrutura: ${tipoHierarquiaLabel(f.estrutura)}`,
@@ -286,7 +292,8 @@ function ParceirosPage() {
             f.classificacao.length > 0 && `Classificação: ${f.classificacao.map((c) => c === SEM_CLASSIFICACAO ? "Sem Classificação" : caminhoClassificacao(classificacoes, c)).join(", ")}`,
           ].filter((x): x is string => Boolean(x))}
           kpis={[
-            { label: "Clientes", valor: rows.filter((r) => r["is_cliente"] === true).length },
+            { label: "Clientes", valor: rows.filter((r) => r["is_cliente"] === true && !ehLead(r)).length },
+            ...(leads.disponivel ? [{ label: "Leads", valor: rows.filter((r) => r["is_cliente"] === true && ehLead(r)).length }] : []),
             { label: "Fornecedores", valor: rows.filter((r) => r["is_fornecedor"] === true).length },
             { label: "Total", valor: rows.length, sub: `${rows.filter((r) => r["status"] !== false).length} ativo(s)` },
           ]}
@@ -294,7 +301,7 @@ function ParceirosPage() {
             { header: "Nome / Razão social", cell: (r) => String(r["razao_social"] || r["nome_fantasia"] || "—") },
             { header: "CPF/CNPJ", cell: (r) => formatCpfCnpj(String(r["documento"] ?? "")) || "—" },
             { header: "Classificação", cell: (r) => caminhoClassificacao(classificacoes, r["classificacao_id"]) || "—" },
-            { header: "Tipo", cell: (r) => [r["is_cliente"] === true && "Cliente", r["is_fornecedor"] === true && "Fornecedor"].filter(Boolean).join(" / ") || "—" },
+            { header: "Tipo", cell: (r) => papelComercial(r, ehLead(r)) },
             { header: "Cidade/UF", cell: (r) => [r["cidade"], r["uf"]].filter(Boolean).join(" / ") || "—" },
             { header: "Telefone", cell: (r) => formatPhoneDisplay(String(r["telefone"] ?? "")) || "—" },
             { header: "Receita", cell: (r) => String(r["situacao_cadastral"] ?? "—") },

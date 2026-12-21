@@ -20,6 +20,7 @@ import { DadosBancariosCampos, type EstadoBancario } from "./DadosBancariosCampo
 import { BANCARIO_VAZIO, dadosBancariosDe, erroBancario, erroDadosBancarios, limparBancario, type DadosBancarios } from "@/lib/dados-bancarios";
 import { useAudit } from "@/lib/audit";
 import { CrmClientePainel } from "@/components/crm/CrmClientePainel";
+import { useLeadsClientes } from "@/hooks/useLeadsClientes";
 import { RescisaoPainel } from "@/components/rescisao/RescisaoPainel";
 import { DocumentosButton } from "@/components/documentos/DocumentosPainel";
 import { ContatosPainel } from "@/components/contatos/ContatosButton";
@@ -97,6 +98,18 @@ const FISCAL_EMPRESA = ["codigo_ibge", "inscricao_municipal", "crt"] as const;
 async function gravarFiscalEmpresa(id: string, dados: Record<string, string | null>): Promise<void> {
   const { error } = await supabase.from("empresas").update(dados as never).eq("id", id as never);
   if (error) toast.error(`Dados fiscais não salvos: ${error.message}`);
+}
+
+/** Lead fica em empresas (a view parceiros não expõe). Cadastro novo: repete até o registro existir. */
+async function gravarLead(id: string, lead: boolean, novo: boolean): Promise<boolean> {
+  for (let i = 0; i < (novo ? 6 : 1); i++) {
+    if (novo) await new Promise((ok) => setTimeout(ok, 1500));
+    const { data, error } = await supabase.from("empresas").update({ is_lead: lead } as never).eq("id", id as never).select("id");
+    if (error) { toast.error(`Marcação de lead não salva: ${error.message}`); return false; }
+    if ((data ?? []).length) return true;
+  }
+  toast.error("Marcação de lead não salva: confira seu acesso a este cadastro.");
+  return false;
 }
 
 /** Cadastro novo: o id só existe após o insert; localiza pelo documento e grava os campos fiscais. */
@@ -218,6 +231,11 @@ export function ParceiroSheet({ open, onOpenChange, record, readOnly: roTela, sa
     return () => { vivo = false; };
   }, [open, recId, empresaId]);
   const verBanc = Boolean(record && f.is_fornecedor);
+  // Lead: cliente em prospecção. Só aparece quando o banco já tem a marcação (script do CRM consolidado).
+  const leads = useLeadsClientes(empresaId);
+  const leadSalvo = Boolean(recId && leads.ids.has(recId));
+  const [lead, setLead] = useState(false);
+  useEffect(() => { if (open) setLead(leadSalvo); }, [open, recId, leadSalvo]);
   useEffect(() => {
     if (!open || !recId) return;
     let vivo = true;
@@ -409,6 +427,13 @@ export function ParceiroSheet({ open, onOpenChange, record, readOnly: roTela, sa
       values["qsa"] = [];
     }
     for (const k of ["razao_social", "nome_fantasia"]) if (typeof values[k] === "string") values[k] = nomeProprio(values[k]);
+    // Lead só existe para quem é cliente. No cadastro novo o id nasce aqui para a marcação alcançar o registro.
+    const leadFinal = lead && f.is_cliente;
+    if (leads.disponivel && leadFinal !== leadSalvo) {
+      const idLead = record ? recId : crypto.randomUUID();
+      if (!record) values["id"] = idLead;
+      void gravarLead(idLead, leadFinal, !record).then((ok) => { if (ok) void queryClient.invalidateQueries({ queryKey: ["parceiros_leads"] }); });
+    }
     if (!gravarBanc) { onSave(values); return; }
     // Grava os dados bancários antes: se falhar, o cadastro continua aberto com o que foi digitado.
     setBancGravando(true);
@@ -467,6 +492,17 @@ export function ParceiroSheet({ open, onOpenChange, record, readOnly: roTela, sa
                     <Switch checked={f[k]} disabled={readOnly} onCheckedChange={(v) => set(k, v)} />
                   </label>
                 ))}
+                {leads.disponivel && f.is_cliente && (
+                  <label className="border-warning/50 bg-warning/10 flex min-h-11 cursor-pointer items-center justify-between gap-3 rounded-lg border px-4 py-3 sm:col-span-2">
+                    <span className="min-w-0">
+                      <span className="block font-medium">É Lead? (ainda não é cliente)</span>
+                      <span className="block text-xs text-muted-foreground">
+                        {lead ? "Em prospecção: aparece com o selo Lead e vira cliente quando uma Oferta for ganha." : "Cliente com contrato ou compra. Ligue para tratar como lead em prospecção."}
+                      </span>
+                    </span>
+                    <Switch checked={lead} disabled={readOnly} onCheckedChange={setLead} aria-label="É Lead?" />
+                  </label>
+                )}
               </div>
 
               <div className="flex flex-wrap items-end justify-between gap-4">

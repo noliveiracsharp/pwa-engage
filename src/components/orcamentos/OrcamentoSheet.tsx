@@ -19,7 +19,8 @@ import {
   type DespesaOperacional,
 } from "@/lib/orcamentos";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { FileText } from "lucide-react";
+import { FileText, Users } from "lucide-react";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { toast } from "sonner";
 import {
   Sheet,
@@ -574,7 +575,9 @@ export function OrcamentoSheet({
   }, [calcs, linhasValidas, totais.total_itens, totais.desconto_valor]);
   const comissaoCfg = useComissaoConfig();
   const [totalComissoes, setTotalComissoes] = useState(0);
-  const [aba, setAba] = useState<"oferta" | "financeiro" | "crm">("oferta");
+  const [aba, setAba] = useState<"oferta" | "financeiro">("oferta");
+  const [crmAberto, setCrmAberto] = useState(false);
+  const clienteCrm = h.parceiro_id ? clientes.find((c) => String(rowId(c)) === h.parceiro_id) : undefined;
   const verSecao = (k: string) => !secoes || Boolean(secoes[k]?.canRead);
   const ehGestor = useEhAprovadorOferta();
   // Custo, lucro e margem: só gestores (aprovadores/Master) ou quem tem a função "Estratégico".
@@ -858,6 +861,13 @@ export function OrcamentoSheet({
               />
             )}
           </SheetTitle>
+          {h.parceiro_id && (
+            <div>
+              <Button type="button" variant="outline" size="sm" className="max-sm:min-h-11" onClick={() => setCrmAberto(true)}>
+                <Users className="mr-1 h-4 w-4" /> CRM do cliente
+              </Button>
+            </div>
+          )}
           <SheetDescription>
             {record
               ? "Altere os dados, itens e condições comerciais da oferta."
@@ -870,7 +880,7 @@ export function OrcamentoSheet({
           className="min-w-0 space-y-6 px-6 disabled:opacity-70"
         >
           <div role="tablist" className="sticky top-0 z-10 -mx-6 flex gap-1 border-b border-border bg-background px-6 pt-2">
-            {([["oferta", "Oferta & Itens"], ["financeiro", "Financeiro & Comissões"], ["crm", "CRM do Cliente"]] as const).filter(([k]) => k === "oferta" || (k === "crm" ? !!h.parceiro_id : verSecao(k))).map(([k, l]) => (
+            {([["oferta", "Oferta & Itens"], ["financeiro", "Financeiro & Comissões"]] as const).filter(([k]) => k === "oferta" || verSecao(k)).map(([k, l]) => (
               <button key={k} type="button" role="tab" aria-selected={aba === k} onClick={() => setAba(k)}
                 className={cn("-mb-px border-b-2 px-3 py-2 text-sm font-medium transition-colors",
                   aba === k ? "border-primary text-foreground" : "border-transparent text-muted-foreground hover:text-foreground")}>
@@ -1185,11 +1195,20 @@ export function OrcamentoSheet({
           )}
           </div>
         </fieldset>
-        {aba === "crm" && h.parceiro_id && (
-          <div className="px-6 pt-4">
-            <CrmClientePainel clienteId={h.parceiro_id} cliente={clientes.find((c) => String(rowId(c)) === h.parceiro_id) ?? { id: h.parceiro_id }} readOnly={Boolean(readOnly)} />
-          </div>
-        )}
+        {/* O CRM mora no cadastro do cliente; aqui fica só o atalho para consultar e registrar sem sair da Oferta. */}
+        <Dialog open={crmAberto && !!h.parceiro_id} onOpenChange={setCrmAberto}>
+          <DialogContent className="max-h-[92dvh] w-[calc(100%-1rem)] max-w-3xl overflow-y-auto p-4 sm:p-6 [&>*]:min-w-0">
+            <DialogHeader>
+              <DialogTitle>CRM do cliente</DialogTitle>
+              <DialogDescription className="break-words">
+                {String(clienteCrm?.["nome_fantasia"] ?? clienteCrm?.["razao_social"] ?? "Cliente desta Oferta")} — contatos, interações e linha do tempo. O mesmo conteúdo está no cadastro do cliente, aba CRM.
+              </DialogDescription>
+            </DialogHeader>
+            {crmAberto && h.parceiro_id && (
+              <CrmClientePainel clienteId={h.parceiro_id} cliente={clienteCrm ?? { id: h.parceiro_id }} readOnly={Boolean(readOnly)} />
+            )}
+          </DialogContent>
+        </Dialog>
 
         <div className="mt-6 flex flex-wrap justify-end gap-2 border-t px-6 py-4">
           {record && onPreview && (

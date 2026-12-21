@@ -17,6 +17,7 @@ import { analisarOferta } from "@/lib/consultor-comercial.functions";
 import { TIPOS_ACAO } from "@/lib/crm";
 import { useAudit } from "@/lib/audit";
 import type { Row } from "@/lib/row";
+import { CrmContatos } from "./CrmContatos";
 
 const TIPOS = [
   { value: "email", label: "E-mail", icon: Send },
@@ -168,6 +169,8 @@ export function CrmClientePainel({ clienteId, cliente, readOnly }: { clienteId: 
           </div>
         )}
       </div>
+
+      <CrmContatos clienteId={clienteId} cliente={cliente} readOnly={readOnly} />
 
       {!readOnly && (
         <div className="space-y-3 rounded-lg border p-4">
