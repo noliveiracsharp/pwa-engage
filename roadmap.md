@@ -1,3 +1,20 @@
+## Cobrança vencida — situação automática e Pix com encargos
+- [x] Identificar atraso ao abrir e consultar automaticamente o boleto existente, com aviso em caso de indisponibilidade e nova consulta manual.
+- [x] Mostrar saldo, multa única, juros simples mensais / 30 por dia e total para hoje; Pix estático atualizado, sem alterar o valor do título ou o Pix dinâmico do banco.
+- [x] Pagamento confirmado remove Pix e bloqueia envio; boleto cancelado não cancela a dívida.
+- [x] Serviço v26 recalcula o Pix no envio manual e na leitura pública; consulta de taxas exclusiva do serviço por título e empresa, sem mudar as permissões das telas.
+- [x] 38 testes passaram; Deno check e compilação OK; janela real com respostas simuladas em 1280/390/320 px: consulta única, atraso, pagamento confirmado, banco indisponível, nova consulta e Pix dinâmico preservado. Nenhum boleto emitido ou mensagem enviada.
+- [ ] Executar conectcon-cobranca-pix-encargos.sql, publicar cobranca-regua-v26.ts e publicar o sistema; conferir uma cobrança real — depende do usuário no Supabase próprio.
+
+## Próximas frentes
+- [ ] Espaços & Reservas sob Perfil Gestor.
+- [ ] Documento do contrato da Oferta acessível diretamente na ficha do cliente.
+- [ ] Conferir endereços de retorno do login em produção e homologação — depende das configurações do usuário.
+- [ ] Importar uma fatura real em homologação e conferir os lançamentos — depende do PDF do usuário.
+- [ ] Investigar as quatro falhas de testes legados relatadas anteriormente; não exercitadas nesta alteração.
+- [ ] Validar portal do morador com conta vinculada a uma unidade e arrastar por toque em aparelhos reais — depende do acesso e dos aparelhos.
+- [x] Motor de cobrança v25 e migração do domínio: usuário informou conclusão; v26 é atualização nova, não reaplicação do v25.
+
 ## Fatura do cartão: conferência e aprovação
 - [x] PDF abre a janela de conferência; cada compra vira um lançamento [CC] com fornecedor, centro de custo/projeto e categoria próprios; nada grava antes de aprovar.
 - [x] Pergunta sobre parcelas de meses anteriores (padrão: não). Não = só a atual e as futuras, com as anteriores exibidas como pagas na conta; sim = entram como pagas.
