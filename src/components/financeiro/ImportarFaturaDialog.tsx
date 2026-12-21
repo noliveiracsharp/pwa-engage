@@ -17,7 +17,7 @@ import { rowId, text } from "@/lib/crud";
 import { formatBRL, formatDate, round2 } from "@/lib/orcamentos";
 import { erroFinanceiro } from "@/lib/financeiro-db";
 import { lerFaturaCartao } from "@/lib/fatura-importacao.functions";
-import { lerTextoFatura, chaveItem, ehDespesa, ehCreditoFatura, totalLiquidoFatura, chavesImportacao, chaveParcela, limparDescricao, descricaoCartao, lancamentosDaLinha, parcelasJaPassadas, type ItemFaturaLido } from "@/lib/fatura-importacao";
+import { lerTextoFatura, chaveItem, ehDespesa, ehCreditoFatura, totalLiquidoFatura, chavesImportacao, chaveParcela, limparDescricao, descricaoCartao, lancamentosDaLinha, parcelasJaPassadas, parcelasFuturas, type ItemFaturaLido } from "@/lib/fatura-importacao";
 import type { Row } from "@/lib/row";
 import { cn } from "@/lib/utils";
 import { cartaoDaFatura } from "@/lib/cartoes-painel";
@@ -130,7 +130,7 @@ export function ImportarFaturaDialog({ cartoes, parceiros, categorias, centrosCu
         const c = cartaoDaFatura(cartoes, i.final4);
         const cartao_id = c ? text(rowId(c)) : "";
         const jaLancado = ja.has(`${cartao_id}|${chaveItem(i.descricao, i.valor, i.parcela ?? 1)}`);
-        return { ...i, id, cartao_id, categoria: "", centro_id: "", texto: descricaoCartao(i.descricao), parceiro_id: acharFornecedor(i.descricao), jaLancado, marcado: (ehDespesa(i) || ehCreditoFatura(i)) && !jaLancado };
+        return { ...i, id, cartao_id, categoria: "", centro_id: "", texto: descricaoCartao(i.descricao), parceiro_id: acharFornecedor(i.descricao), jaLancado, marcado: (ehDespesa(i) || ehCreditoFatura(i)) && !jaLancado && !i.foraDoTotal };
       }));
       setEtapa("revisar");
     } catch (e) { setEtapa("arquivo"); toast.error(erroFinanceiro(e)); }
@@ -193,7 +193,7 @@ export function ImportarFaturaDialog({ cartoes, parceiros, categorias, centrosCu
         conta_bancaria_id: cartao?.["conta_bancaria_id"] ?? null, cartao_id: l.cartao_id, forma_pagamento: "Cartão de crédito",
         // Competência = dia da compra (resultado do projeto); vencimento = fatura (caixa).
         data_compra: l.data ?? venc, data_competencia: l.data ?? venc };
-      const serie = !ehCreditoFatura(l) && (l.de ?? 1) > 1 ? crypto.randomUUID() : null;
+      const serie = !ehCreditoFatura(l) && !l.antecipada && (l.de ?? 1) > 1 ? crypto.randomUUID() : null;
       return lancamentosDaLinha(l, l.texto, venc, lancarAnteriores).map((p) => ({ ...comum, origem_id: serie, parcela_n: p.parcela_n,
         descricao: p.descricao, vencimento: p.vencimento, valor: p.valor,
         ...(p.pago ? { status: "pago", pago_em: p.vencimento, valor_pago: p.valor } : { status: "aberto" }),
@@ -274,14 +274,20 @@ export function ImportarFaturaDialog({ cartoes, parceiros, categorias, centrosCu
             </div>
           </div>
           <div className="flex items-center gap-2 text-sm">
-            <Checkbox id="imp-todas" checked={linhas.length > 0 && linhas.every((l) => l.marcado || !(ehDespesa(l) || ehCreditoFatura(l)) || l.jaLancado)}
-              onCheckedChange={(x) => setLinhas((l) => l.map((i) => ({ ...i, marcado: !!x && (ehDespesa(i) || ehCreditoFatura(i)) && !i.jaLancado })))} />
+            <Checkbox id="imp-todas" checked={linhas.length > 0 && linhas.every((l) => l.marcado || !(ehDespesa(l) || ehCreditoFatura(l)) || l.jaLancado || l.foraDoTotal)}
+              onCheckedChange={(x) => setLinhas((l) => l.map((i) => ({ ...i, marcado: !!x && (ehDespesa(i) || ehCreditoFatura(i)) && !i.jaLancado && !i.foraDoTotal })))} />
             <Label htmlFor="imp-todas">Marcar todas as compras ({linhas.length} linhas lidas)</Label>
           </div>
+          {(linhas.some((l) => l.foraDoTotal) || linhas.some((l) => l.antecipada)) && (
+            <div role="status" className="border-warning/40 bg-warning/10 space-y-1 rounded-lg border p-3 text-sm">
+              {linhas.some((l) => l.antecipada) && <p><strong>{linhas.filter((l) => l.antecipada && !l.credito).length} parcela(s) antecipada(s):</strong> o banco cobrou de uma vez as parcelas de uma mesma compra. Elas entram só nesta fatura, sem gerar parcelas futuras.</p>}
+              {linhas.some((l) => l.foraDoTotal) && <p><strong>{linhas.filter((l) => l.foraDoTotal).length} crédito(s) internacional(is) de {formatBRL(linhas.filter((l) => l.foraDoTotal).reduce((t, l) => t + l.valor, 0))}</strong> aparecem na fatura, mas o banco não os descontou do total. Ficaram desmarcados para a soma bater com o valor a pagar.</p>}
+            </div>
+          )}
           <ul className="space-y-2 md:max-h-[46vh] md:overflow-y-auto md:pr-1" aria-label="Compras lidas da fatura">
             {linhas.map((l) => {
               const passadas = ehCreditoFatura(l) ? 0 : parcelasJaPassadas(l);
-              const restantes = (l.de ?? 1) - (l.parcela ?? 1);
+              const restantes = ehCreditoFatura(l) ? 0 : parcelasFuturas(l);
               return (
                 <li key={l.id} className={cn("bg-card space-y-2 rounded-lg border p-3", !l.marcado && "opacity-60")}>
                   <div className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-3 gap-y-1 sm:grid-cols-[auto_minmax(0,1fr)_auto]">
@@ -293,11 +299,15 @@ export function ImportarFaturaDialog({ cartoes, parceiros, categorias, centrosCu
                         <span className="tabular-nums">Compra em {formatDate(l.data) || "—"}</span>
                         <span>• {l.de ? `Parcela ${l.parcela}/${l.de}` : "À vista"}</span>
                         {l.credito && <span className="bg-muted rounded px-1.5">crédito</span>}
+                        {l.origem && <span className="bg-muted rounded px-1.5">internacional • {l.origem}</span>}
+                        {l.antecipada && !l.credito && <span className="bg-warning/15 rounded px-1.5">parcela antecipada</span>}
                         {l.jaLancado && <span className="bg-primary/10 text-primary rounded px-1.5">já lançada</span>}
                       </p>
                     </div>
                     <p className="font-semibold whitespace-nowrap tabular-nums max-sm:col-start-2 sm:pt-2 sm:text-right">{l.credito ? "+ " : ""}{formatBRL(l.valor)}</p>
                   </div>
+                  {l.foraDoTotal && <p className="text-xs">O banco listou este crédito, mas não o descontou do total desta fatura. Fica desmarcado; marque apenas se quiser lançá-lo mesmo assim.</p>}
+                  {l.antecipada && !l.credito && <p className="text-muted-foreground text-xs">O banco cobrou várias parcelas desta compra nesta fatura. Cada uma entra só aqui, sem parcelas futuras.</p>}
                   {(passadas > 0 || restantes > 0) && (
                     <p className="text-muted-foreground text-xs">
                       {passadas > 0 && (lancarAnteriores

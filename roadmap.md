@@ -10,7 +10,6 @@
 - [ ] Espaços & Reservas sob Perfil Gestor.
 - [ ] Documento do contrato da Oferta acessível diretamente na ficha do cliente.
 - [ ] Conferir endereços de retorno do login em produção e homologação — depende das configurações do usuário.
-- [ ] Importar uma fatura real em homologação e conferir os lançamentos — depende do PDF do usuário.
 - [ ] Investigar as quatro falhas de testes legados relatadas anteriormente; não exercitadas nesta alteração.
 - [ ] Validar portal do morador com conta vinculada a uma unidade e arrastar por toque em aparelhos reais — depende do acesso e dos aparelhos.
 - [x] Motor de cobrança v25 e migração do domínio: usuário informou conclusão; v26 é atualização nova, não reaplicação do v25.
@@ -20,7 +19,9 @@
 - [x] Pergunta sobre parcelas de meses anteriores (padrão: não). Não = só a atual e as futuras, com as anteriores exibidas como pagas na conta; sim = entram como pagas.
 - [x] Contas a Pagar: chave "agrupar por fatura / compra por compra"; numeração 3/6 preservada.
 - [x] 29 testes passaram; janela conferida em 1280/390/320 px com fatura de teste e gravação simulada (nada foi lançado na base real).
-- [ ] Importar uma fatura real em homologação e conferir a conta parcelada e a chave com faturas no mês — depende do usuário (PDF real do banco).
+- [x] Fatura real do Inter (dez/2026) lida pelo leitor: 91 linhas, fecha em R$ 14.825,65; parcelas antecipadas sem futuras, crédito internacional não abatido desmarcado, moeda de origem e cotação visíveis.
+- [ ] Aprovar a fatura de dezembro em homologação e conferir os lançamentos gravados — depende do usuário (nada foi gravado na base real).
+- [ ] Confirmar com o banco os 7 débitos "REV CR COMPRA INTERNAC" (R$ 3.920,56) e os 6 créditos OPENAI (R$ 3.709,68) que não abateram a fatura — depende do usuário.
 
 ## Atribuição a partir da Triagem
 - [x] Sair da Triagem pelo chat mantém quem assumiu como responsável e não depende do registro de participação; transferência entre departamentos segue exigindo.

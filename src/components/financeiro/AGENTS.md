@@ -24,3 +24,4 @@
 - Partial Pix uses fn_pix_envio_reservar_valor (server validates amount against locked title balance); preflight pagamento_capacidades prevents older engines silently sending the full balance. Boleto and legacy full-Pix RPCs retain their signatures; confirmation alone increments valor_pago once.
 
 - Registrar pagamento owns outgoing payment method selection and reuses PixEnvioDialog for bank sends; explicit manual mode never sends funds. Boleto edits are saved only to the current company-scoped title before sending, never to its series.
+- Card invoice reader (lerTextoFatura) reconciles to the PDF total: marcarAntecipadas flags a purchase listed with several installment numbers in one invoice (each line posts once, no series, no projection) and conciliarCreditos sets foraDoTotal only on foreign-currency credits when excluding them is exactly what closes the total — never guess other differences away, they must stay visible to the user.

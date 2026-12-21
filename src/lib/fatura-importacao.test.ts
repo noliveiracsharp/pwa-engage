@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { chaveItem, descricaoCartao, ehDespesa, lancamentosDaLinha, limparDescricao, parcelasDaLinha, parcelasJaPassadas, parcelasNaoLancadas, posicaoNaSerie } from "./fatura-importacao";
+import { chaveItem, chaveParcela, chavesImportacao, descricaoCartao, ehDespesa, lancamentosDaLinha, lerTextoFatura, limparDescricao, parcelasDaLinha, parcelasFuturas, parcelasJaPassadas, parcelasNaoLancadas, posicaoNaSerie, totalLiquidoFatura } from "./fatura-importacao";
 
 const base = { final4: "8385", data: "2025-11-06", credito: false };
 
@@ -76,5 +76,61 @@ describe("fatura do cartão: conferência e aprovação", () => {
     expect(parcelasNaoLancadas([{ descricao: "X (3/6)", vencimento: "2026-12-10", valor: 900, cartao_id: null }])).toEqual([]);
     expect(parcelasNaoLancadas([{ descricao: "[CC] X (1/6)", vencimento: "2026-12-10", valor: 900, cartao_id: "c" }])).toEqual([]);
     expect(posicaoNaSerie("Aluguel", 1, 12)).toEqual({ n: 2, total: 12 });
+  });
+});
+
+describe("fatura do Inter: internacionais, antecipações e créditos", () => {
+  const texto = [
+    "Total da sua fatura", "R$ 1.030,00", "Data de Vencimento 25/12/2026",
+    "Despesas do mês R$ 1.230,00", "Fatura atual R$ 1.030,00",
+    "CARTÃO 5497****4168",
+    "25 de nov. 2026 LOJA X (Parcela 01 de 03) - R$ 100,00",
+    "25 de nov. 2026 LOJA X (Parcela 02 de 03) - R$ 100,00",
+    "25 de nov. 2026 LOJA X (Parcela 03 de 03) - R$ 100,00",
+    "04 de dez. 2026 LOJA X (Parcela 01 de 03) - + R$ 200,00",
+    "26 de nov. 2026 OPENAI *CHATGPT SUBSCR - R$ 48,25",
+    "Valor e símbolo da moeda de origem: 8,00 USD", "Valor em dólar americano: $ 8,00", "Cotação do dólar americano: R$ 6,0313",
+    "19 de nov. 2026 OPENAI - + R$ 618,28",
+    "Valor e símbolo da moeda de origem: 100,00 USD", "Valor em dólar americano: $ 100,00", "Cotação do dólar americano: R$ 6,1828",
+    "27 de out. 2026 REV CR COMPRA INTERNAC - R$ 560,08",
+    "28 de nov. 2026 IOF INTERNACIONAL - R$ 1,67",
+    "09 de set. 2026 A S COM SEGURANCA (Parcela 04 de 10) -", "R$ 320,00",
+    "Total CARTÃO 5497****4168 R$ 1.230,00",
+    "A S COM SEGURANCA (Parcela 05 de", "R$ 320,00", "10)",
+  ].join("\n");
+  const r = lerTextoFatura(texto);
+  const de = (d: string) => r.itens.filter((i) => i.descricao.startsWith(d));
+
+  it("fecha no total a pagar: crédito internacional não abatido pelo banco fica fora da conta", () => {
+    expect(r.total).toBe(1030);
+    expect(totalLiquidoFatura(r.itens)).toBe(1030);
+    expect(de("OPENAI").map((i) => [i.credito, i.foraDoTotal ?? false, i.origem])).toEqual([
+      [false, false, "8,00 USD • cotação R$ 6,0313"], [true, true, "100,00 USD • cotação R$ 6,1828"]]);
+  });
+  it("estorno nacional continua abatendo a fatura", () => {
+    const c = r.itens.find((i) => i.credito && i.valor === 200)!;
+    expect(c.foraDoTotal).toBeUndefined();
+    expect(lancamentosDaLinha(c, "", "2026-12-25", false)[0]).toMatchObject({ valor: -200, credito: true });
+  });
+  it("parcelas antecipadas entram só nesta fatura, sem futuras nem anteriores", () => {
+    const x = de("LOJA X").filter((i) => !i.credito);
+    expect(x.map((i) => i.antecipada)).toEqual([true, true, true]);
+    expect(x.flatMap((i) => lancamentosDaLinha(i, "", "2026-12-25", true)).map((l) => [l.descricao, l.vencimento, l.pago])).toEqual([
+      ["[CC] LOJA X (1/3)", "2026-12-25", false], ["[CC] LOJA X (2/3)", "2026-12-25", false], ["[CC] LOJA X (3/3)", "2026-12-25", false]]);
+    expect(x.map((i) => parcelasJaPassadas(i) + parcelasFuturas(i))).toEqual([0, 0, 0]);
+    expect(new Set(chavesImportacao("g", x).map((k, n) => chaveParcela(k, x[n]!.parcela!))).size).toBe(3);
+  });
+  it("compra parcelada comum segue projetando as futuras, mesmo com o valor na linha de baixo", () => {
+    const a = de("A S COM")[0]!;
+    expect(de("A S COM").length).toBe(1);
+    expect(a).toMatchObject({ valor: 320, parcela: 4, de: 10 });
+    expect(a.antecipada).toBeUndefined();
+    expect(parcelasFuturas(a)).toBe(6);
+  });
+  it("IOF e reversão de crédito são despesas da fatura", () => {
+    expect([...de("IOF"), ...de("REV CR")].every((i) => ehDespesa(i))).toBe(true);
+  });
+  it("sem total no PDF ou com diferença de outra origem, nenhum crédito é retirado", () => {
+    expect(lerTextoFatura(texto.replace(/R\$ 1\.030,00/g, "R$ 999,00")).itens.some((i) => i.foraDoTotal)).toBe(false);
   });
 });

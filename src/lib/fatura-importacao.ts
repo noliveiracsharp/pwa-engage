@@ -9,6 +9,12 @@ export type ItemFaturaLido = {
   parcela: number | null;
   de: number | null;
   credito: boolean;
+  /** Compra em moeda estrangeira: valor de origem e cotação, como o banco informa. */
+  origem?: string;
+  /** Mesma compra com várias parcelas nesta fatura: o banco antecipou, então cada linha é uma parcela e nada fica para depois. */
+  antecipada?: true;
+  /** Crédito que aparece na lista mas que o banco não abateu do total desta fatura. */
+  foraDoTotal?: true;
 };
 
 /** Descrição limpa: tira "(Parcela 02 de 10)" e espaços repetidos. */
@@ -55,6 +61,10 @@ export type LancamentoFatura = { parcela_n: number; total: number; descricao: st
  */
 export function lancamentosDaLinha(i: ItemFaturaLido, texto: string, vencFatura: string, lancarAnteriores: boolean): LancamentoFatura[] {
   const base = descricaoCartao(texto || i.descricao);
+  if (!ehCreditoFatura(i) && i.antecipada) {
+    const total = Math.max(1, Math.floor(i.de ?? 1) || 1), n = Math.min(total, Math.max(1, Math.floor(i.parcela ?? 1) || 1));
+    return [{ parcela_n: n, total, descricao: `${base} (${n}/${total})`, vencimento: vencFatura, valor: i.valor, pago: false, credito: false }];
+  }
   if (ehCreditoFatura(i)) {
     return [{ parcela_n: 1, total: 1, descricao: descricaoCartao(`Crédito: ${semPrefixo(base)}`), vencimento: vencFatura, valor: -i.valor, pago: false, credito: true }];
   }
@@ -64,8 +74,14 @@ export function lancamentosDaLinha(i: ItemFaturaLido, texto: string, vencFatura:
   }));
 }
 
+/** Quantas parcelas desta compra ainda virão nas próximas faturas. */
+export function parcelasFuturas(i: ItemFaturaLido): number {
+  return i.antecipada ? 0 : Math.max(0, (i.de ?? 1) - (i.parcela ?? 1));
+}
+
 /** Quantas parcelas desta compra já passaram em faturas anteriores. */
 export function parcelasJaPassadas(i: ItemFaturaLido): number {
+  if (i.antecipada) return 0;
   const total = Math.max(1, Math.floor(i.de ?? 1) || 1);
   return Math.min(total, Math.max(1, Math.floor(i.parcela ?? 1) || 1)) - 1;
 }
@@ -111,23 +127,65 @@ export function lerTextoFatura(texto: string): { vencimento: string | null; tota
   let final4: string | null = null;
   const itens: ItemFaturaLido[] = [];
   const re = /^(\d{1,2}) de ([a-zç]{3})\.? (\d{4}) (.+?)(?: -)? (\+ ?)?(-)?R\$ ?([\d.]+,\d{2})$/i;
-  for (const l of linhas) {
+  const reData = /^\d{1,2} de [a-zç]{3}\.? \d{4} /i, reValor = /^(?:- ?)?(?:\+ ?)?-?R\$ ?[\d.]+,\d{2}$/;
+  let ultimo: ItemFaturaLido | null = null;
+  for (let n = 0; n < linhas.length; n++) {
+    let l = linhas[n] ?? "";
     const c = l.match(/^cart[ãa]o \S*?(\d{4})$/i);
-    if (c) { final4 = c[1] ?? null; continue; }
+    if (c) { final4 = c[1] ?? null; ultimo = null; continue; }
+    // Compra em outra moeda: as linhas seguintes trazem o valor de origem e a cotação.
+    const moeda = l.match(/moeda de origem: ?([\d.,]+ ?[A-Z]{3})/i), cot = l.match(/^cota[çc][ãa]o .*?: ?(R\$ ?[\d.,]+)/i);
+    if (ultimo && (moeda || cot)) {
+      ultimo.origem = moeda ? (moeda[1] ?? "").replace(/\s+/g, " ") : `${ultimo.origem ?? ""} • cotação ${cot![1]}`.replace(/^ • /, "");
+      continue;
+    }
+    if (/^valor em d[óo]lar/i.test(l)) continue;
+    // Valor que o PDF deixou na linha de baixo da compra.
+    if (reData.test(l) && !re.test(l) && reValor.test(linhas[n + 1] ?? "")) { l = `${l} ${linhas[n + 1]}`; n++; }
     const m = l.match(re) as unknown as string[] | null;
-    if (!m) continue;
+    if (!m) { ultimo = null; continue; }
     const mes = MESES[(m[2] ?? "").toLowerCase()];
     if (!mes) continue;
     const desc = (m[4] ?? "").replace(/\s+-$/, "").trim();
     const p = desc.match(/parcela\s+(\d+)\s+de\s+(\d+)/i);
     const credito = !!m[5] || /^p ?agamento\b|estorno/i.test(desc);
-    itens.push({
+    ultimo = {
       final4, data: `${m[3]}-${mes}-${(m[1] ?? "").padStart(2, "0")}`,
       descricao: desc.replace(/^P AGAMENTO/i, "PAGAMENTO"), valor: brl(m[7]),
       parcela: p ? Number(p[1]) : null, de: p ? Number(p[2]) : null, credito,
-    });
+    };
+    itens.push(ultimo);
   }
+  marcarAntecipadas(itens);
+  conciliarCreditos(itens, total);
   return { vencimento, total, itens };
+}
+
+/**
+ * O banco às vezes cobra de uma vez todas as parcelas de uma compra (antecipação, em geral seguida do estorno):
+ * a mesma compra aparece com parcelas diferentes na mesma fatura. Cada linha vale só por si — projetar
+ * as "futuras" de cada uma criaria dezenas de contas que nunca serão cobradas.
+ */
+export function marcarAntecipadas(itens: ItemFaturaLido[]): void {
+  const grupos = new Map<string, ItemFaturaLido[]>();
+  for (const i of itens) {
+    if (i.credito || !(i.de && i.de > 1) || !i.parcela) continue;
+    const k = [i.final4 ?? "", i.data ?? "", slug(i.descricao), i.de, i.valor.toFixed(2)].join("|");
+    grupos.set(k, [...(grupos.get(k) ?? []), i]);
+  }
+  for (const g of grupos.values()) if (new Set(g.map((i) => i.parcela)).size > 1) g.forEach((i) => { i.antecipada = true; });
+}
+
+/**
+ * Quando a soma lida não fecha com o total do PDF só por causa de créditos em moeda estrangeira (o banco
+ * lista o crédito, mas não o abate nesta fatura), eles ficam fora da conta — e desmarcados na conferência.
+ * Em qualquer outro caso nada muda e a diferença continua aparecendo para o usuário.
+ */
+export function conciliarCreditos(itens: ItemFaturaLido[], total: number | null): void {
+  if (total === null || Math.abs(totalLiquidoFatura(itens) - total) < 0.05) return;
+  const fora = itens.filter((i) => ehCreditoFatura(i) && i.origem);
+  const soma = fora.reduce((s, i) => s + i.valor, 0);
+  if (fora.length && Math.abs(totalLiquidoFatura(itens) + soma - total) < 0.05) fora.forEach((i) => { i.foraDoTotal = true; });
 }
 
 /** Crédito que abate a fatura (estorno, crédito de compra, IOF estornado) — pagamento da fatura anterior NÃO entra. */
@@ -138,7 +196,7 @@ export function ehCreditoFatura(i: ItemFaturaLido): boolean {
 
 /** Valor líquido que a fatura cobra: despesas menos créditos (deve bater com o "Total a pagar"). */
 export function totalLiquidoFatura(itens: ItemFaturaLido[]): number {
-  const v = itens.reduce((s, i) => s + (ehDespesa(i) ? i.valor : ehCreditoFatura(i) ? -i.valor : 0), 0);
+  const v = itens.reduce((s, i) => s + (ehDespesa(i) ? i.valor : ehCreditoFatura(i) && !i.foraDoTotal ? -i.valor : 0), 0);
   return Math.round(v * 100) / 100;
 }
 
