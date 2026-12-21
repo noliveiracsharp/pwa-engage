@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
+import { Switch } from "@/components/ui/switch";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { SearchSelect } from "@/components/data-table/SearchSelect";
 import { supabase } from "@/integrations/supabase/client";
@@ -16,7 +17,7 @@ import { rowId, text } from "@/lib/crud";
 import { formatBRL, formatDate, round2 } from "@/lib/orcamentos";
 import { erroFinanceiro } from "@/lib/financeiro-db";
 import { lerFaturaCartao } from "@/lib/fatura-importacao.functions";
-import { lerTextoFatura, chaveItem, ehDespesa, ehCreditoFatura, totalLiquidoFatura, chavesImportacao, chaveParcela, limparDescricao, parcelasDaLinha, type ItemFaturaLido } from "@/lib/fatura-importacao";
+import { lerTextoFatura, chaveItem, ehDespesa, ehCreditoFatura, totalLiquidoFatura, chavesImportacao, chaveParcela, limparDescricao, descricaoCartao, lancamentosDaLinha, parcelasJaPassadas, type ItemFaturaLido } from "@/lib/fatura-importacao";
 import type { Row } from "@/lib/row";
 import { cn } from "@/lib/utils";
 import { cartaoDaFatura } from "@/lib/cartoes-painel";
@@ -24,7 +25,7 @@ import { empresaDaConsulta } from "@/lib/financeiro-contexto";
 import { pick } from "@/lib/row";
 import { confirmar } from "@/components/layout/DialogoGlobal";
 
-type Linha = ItemFaturaLido & { id: number; marcado: boolean; cartao_id: string; categoria: string; parceiro_id: string; jaLancado: boolean };
+type Linha = ItemFaturaLido & { id: number; marcado: boolean; cartao_id: string; categoria: string; parceiro_id: string; centro_id: string; texto: string; jaLancado: boolean };
 
 const nomeP = (p: Row) => text(p["nome_fantasia"] || p["razao_social"]) || "—";
 async function textoDoPdf(f: File): Promise<string> {
@@ -46,8 +47,8 @@ async function textoDoPdf(f: File): Promise<string> {
 
 const norm = (s: string) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]/g, "");
 
-export function ImportarFaturaDialog({ cartoes, parceiros, categorias, onClose, onSaved }: {
-  cartoes: Row[]; parceiros: Row[]; categorias: string[]; onClose: () => void; onSaved: () => void;
+export function ImportarFaturaDialog({ cartoes, parceiros, categorias, centrosCusto = [], onClose, onSaved }: {
+  cartoes: Row[]; parceiros: Row[]; categorias: string[]; centrosCusto?: Row[]; onClose: () => void; onSaved: () => void;
 }) {
   const ler = useServerFn(lerFaturaCartao);
   const { isMaster, empresa, usuario, escopoFinanceiro } = useAuth();
@@ -57,6 +58,9 @@ export function ImportarFaturaDialog({ cartoes, parceiros, categorias, onClose, 
   const [totalPdf, setTotalPdf] = useState<number | null>(null);
   const [linhas, setLinhas] = useState<Linha[]>([]);
   const [fornPadrao, setFornPadrao] = useState("");
+  const [centroPadrao, setCentroPadrao] = useState("");
+  // Meses já fechados ficam como estão: por padrão só entram a parcela desta fatura e as futuras.
+  const [lancarAnteriores, setLancarAnteriores] = useState(false);
   // Fatura única: 1 título com o total a pagar, que bate com o débito no banco.
   const [modo, setModo] = useState<"consolidada" | "detalhada">("detalhada");
   const [cartaoFat, setCartaoFat] = useState("");
@@ -69,6 +73,10 @@ export function ImportarFaturaDialog({ cartoes, parceiros, categorias, onClose, 
     .map((p) => ({ value: text(rowId(p)), label: nomeP(p), keywords: [text(p["documento"])] }))
     .sort((a, b) => a.label.localeCompare(b.label)), [parceiros]);
   const cartaoOpts = cartoes.map((c) => ({ value: text(rowId(c)), label: `${text(c["descricao"])}${c["final4"] ? ` • final ${text(c["final4"])}` : ""}${c["ativo"] === false ? " • Inativo" : ""}` })).sort((a,b) => a.label.localeCompare(b.label, "pt-BR"));
+  const centroOpts = useMemo(() => centrosCusto.filter((c) => c["status"] !== false && c["ativo"] !== false)
+    .map((c) => ({ value: text(rowId(c)), label: [text(c["codigo"]), text(c["descricao"])].filter(Boolean).join(" - ") || "—" }))
+    .sort((a, b) => a.label.localeCompare(b.label, "pt-BR")), [centrosCusto]);
+  const categoriaOpts = useMemo(() => [...categorias].sort((a, b) => a.localeCompare(b, "pt-BR")).map((c) => ({ value: c, label: c })), [categorias]);
   const empresaConsulta = empresaDaConsulta(escopoFinanceiro, isMaster, text(empresa?.["id"]), text(pick(usuario ?? {}, ["empresa_id", "id_empresa", "empresaid"])));
 
   const acharFornecedor = (desc: string) => {
@@ -122,7 +130,7 @@ export function ImportarFaturaDialog({ cartoes, parceiros, categorias, onClose, 
         const c = cartaoDaFatura(cartoes, i.final4);
         const cartao_id = c ? text(rowId(c)) : "";
         const jaLancado = ja.has(`${cartao_id}|${chaveItem(i.descricao, i.valor, i.parcela ?? 1)}`);
-        return { ...i, id, cartao_id, categoria: "", parceiro_id: acharFornecedor(i.descricao), jaLancado, marcado: (ehDespesa(i) || ehCreditoFatura(i)) && !jaLancado };
+        return { ...i, id, cartao_id, categoria: "", centro_id: "", texto: descricaoCartao(i.descricao), parceiro_id: acharFornecedor(i.descricao), jaLancado, marcado: (ehDespesa(i) || ehCreditoFatura(i)) && !jaLancado };
       }));
       setEtapa("revisar");
     } catch (e) { setEtapa("arquivo"); toast.error(erroFinanceiro(e)); }
@@ -134,6 +142,12 @@ export function ImportarFaturaDialog({ cartoes, parceiros, categorias, onClose, 
   const somaDespesas = totalLiquidoFatura(linhas);
   const conciliada = totalPdf !== null && Math.abs(somaDespesas - totalPdf) < 0.05;
   const semCartao = marcadas.filter((l) => !l.cartao_id).length;
+  // Prévia do que a aprovação cria: parcelas desta fatura, futuras e (se pedido) as anteriores já pagas.
+  const previa = useMemo(() => {
+    const todas = marcadas.flatMap((l) => lancamentosDaLinha(l, l.texto, venc || "2000-01-01", lancarAnteriores));
+    return { total: todas.length, futuras: todas.filter((p) => !p.pago && !p.credito && p.vencimento > (venc || "")).length,
+      anteriores: todas.filter((p) => p.pago).length, passadas: marcadas.reduce((s, l) => s + (ehCreditoFatura(l) ? 0 : parcelasJaPassadas(l)), 0) };
+  }, [marcadas, venc, lancarAnteriores]);
 
   const salvarConsolidada = async () => {
     if (!venc) return void toast.error("Informe o vencimento da fatura.");
@@ -173,32 +187,37 @@ export function ImportarFaturaDialog({ cartoes, parceiros, categorias, onClose, 
     for (const l of linhas) { const g = titularDe(l.cartao_id); porGrupo.set(g, [...(porGrupo.get(g) ?? []), l]); }
     for (const [g, ls] of porGrupo) chavesImportacao(g, ls).forEach((k, i) => chaves.set(ls[i]!.id, k));
     const lote = marcadas.flatMap((l) => {
-      const desc = limparDescricao(l.descricao);
       const cartao = cartoes.find((c) => text(rowId(c)) === l.cartao_id);
       const comum = { tipo: "pagar", empresa_id: emp, origem_tipo: "manual", parceiro_id: l.parceiro_id || fornPadrao, categoria: l.categoria || null,
+        centro_custo_id: l.centro_id || centroPadrao || null,
         conta_bancaria_id: cartao?.["conta_bancaria_id"] ?? null, cartao_id: l.cartao_id, forma_pagamento: "Cartão de crédito",
-        data_compra: l.data ?? venc, data_competencia: l.data ?? venc, status: "aberto" };
-      if (ehCreditoFatura(l)) return [{ ...comum, origem_id: null, parcela_n: 1, descricao: `Crédito: ${desc}`, vencimento: venc, valor: -l.valor, chave_importacao: chaveParcela(chaves.get(l.id)!, 1) }];
-      // Só a parcela atual e as futuras: nada antes do mês importado.
-      const serie = (l.de ?? 1) > 1 ? crypto.randomUUID() : null;
-      return parcelasDaLinha(l, venc, false).map((p) => ({ ...comum, origem_id: serie, parcela_n: p.n,
-        descricao: p.total > 1 ? `${desc} (${p.n}/${p.total})` : desc, vencimento: p.vencimento, valor: p.valor,
-        chave_importacao: chaveParcela(chaves.get(l.id)!, p.n) }));
+        // Competência = dia da compra (resultado do projeto); vencimento = fatura (caixa).
+        data_compra: l.data ?? venc, data_competencia: l.data ?? venc };
+      const serie = !ehCreditoFatura(l) && (l.de ?? 1) > 1 ? crypto.randomUUID() : null;
+      return lancamentosDaLinha(l, l.texto, venc, lancarAnteriores).map((p) => ({ ...comum, origem_id: serie, parcela_n: p.parcela_n,
+        descricao: p.descricao, vencimento: p.vencimento, valor: p.valor,
+        ...(p.pago ? { status: "pago", pago_em: p.vencimento, valor_pago: p.valor } : { status: "aberto" }),
+        chave_importacao: chaveParcela(chaves.get(l.id)!, p.parcela_n) }));
     });
+    const resumo = [`${marcadas.length} compra(s), ${formatBRL(somaMarcadas)} nesta fatura de ${formatDate(venc)}.`,
+      previa.futuras ? `${previa.futuras} parcela(s) futura(s) entram nas próximas faturas.` : "",
+      previa.anteriores ? `${previa.anteriores} parcela(s) de meses anteriores entram como pagas.`
+        : previa.passadas ? `${previa.passadas} parcela(s) de meses anteriores não serão lançadas.` : ""].filter(Boolean).join(" ");
+    if (!await confirmar({ title: "Aprovar e efetivar os lançamentos?", description: resumo, confirmText: "Aprovar e lançar" })) { setSalvando(false); return; }
     // Índice único (empresa_id, chave_importacao): parcelas já provisionadas por faturas anteriores são ignoradas.
     const { data: novos, error } = await supabase.from("financeiro_titulos")
       .upsert(lote as never, { onConflict: "empresa_id,chave_importacao", ignoreDuplicates: true }).select("id");
     setSalvando(false);
     if (error) return void toast.error(/chave_importacao/.test(error.message) ? "Execute o script conectcon-cartao-chave-importacao.sql e tente de novo." : erroFinanceiro(error));
     const n = (novos ?? []).length;
-    toast.success(`${n} lançamento(s) criados${lote.length - n > 0 ? `, ${lote.length - n} já existiam e foram ignorados` : ""}.`);
+    toast.success(`${n} lançamento(s) criado(s)${lote.length - n > 0 ? `, ${lote.length - n} já existiam e foram ignorados` : ""}.`);
     onSaved(); onClose();
   };
 
   return (
     <Dialog open onOpenChange={(o) => !o && !salvando && onClose()}>
-      <DialogContent className="max-w-6xl">
-        <DialogHeader><DialogTitle>Importar fatura do cartão (PDF)</DialogTitle></DialogHeader>
+      <DialogContent className="max-h-[92dvh] max-w-6xl overflow-x-hidden overflow-y-auto [&>*]:min-w-0">
+        <DialogHeader><DialogTitle>{etapa === "revisar" ? "Conferir e aprovar a fatura do cartão" : "Importar fatura do cartão (PDF)"}</DialogTitle></DialogHeader>
         {etapa !== "revisar" ? (
           <label className={cn("flex cursor-pointer flex-col items-center gap-3 rounded-lg border-2 border-dashed p-10 text-center", etapa === "lendo" && "pointer-events-none opacity-70")}>
             {etapa === "lendo" ? <Loader2 className="text-primary h-10 w-10 animate-spin" /> : <FileUp className="text-primary h-10 w-10" />}
@@ -207,10 +226,12 @@ export function ImportarFaturaDialog({ cartoes, parceiros, categorias, onClose, 
             <input type="file" accept="application/pdf" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) void enviar(f); }} />
           </label>
         ) : (<>
-          <div className="grid gap-3 sm:grid-cols-4">
-            <div className="space-y-1"><Label>Vencimento da fatura</Label><Input type="date" value={venc} onChange={(e) => setVenc(e.target.value)} /></div>
-            <div className="space-y-1 sm:col-span-2"><Label>Fornecedor padrão (quando a linha não tiver)</Label>
-              <SearchSelect value={fornPadrao} options={fornecedores} placeholder="Escolha o fornecedor" onChange={setFornPadrao} /></div>
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="space-y-1"><Label htmlFor="imp-venc">Vencimento da fatura</Label><Input id="imp-venc" type="date" value={venc} onChange={(e) => setVenc(e.target.value)} /></div>
+            <div className="space-y-1"><Label htmlFor="imp-forn">Fornecedor padrão</Label>
+              <SearchSelect id="imp-forn" value={fornPadrao} options={fornecedores} placeholder="Para as compras sem fornecedor" onChange={setFornPadrao} /></div>
+            <div className="space-y-1"><Label htmlFor="imp-centro">Centro de custo / projeto padrão</Label>
+              <SearchSelect id="imp-centro" value={centroPadrao} options={centroOpts} placeholder="Para as compras sem centro" onChange={setCentroPadrao} /></div>
             <div className={cn("rounded-lg border p-2 text-sm", conciliada ? "border-success/40 bg-success/10" : "border-warning/40 bg-warning/10")}>
               <p>PDF: <strong className="tabular-nums">{totalPdf !== null ? formatBRL(totalPdf) : "—"}</strong></p>
               <p>Lido: <strong className="tabular-nums">{formatBRL(somaDespesas)}</strong></p>
@@ -218,7 +239,7 @@ export function ImportarFaturaDialog({ cartoes, parceiros, categorias, onClose, 
             </div>
           </div>
           <div className="grid gap-2 sm:grid-cols-2" role="radiogroup" aria-label="Como lançar">
-            {([["detalhada", "Compra por compra (recomendado)", "Cada compra e as parcelas futuras entram no fluxo de caixa; créditos abatem a fatura e nada duplica."],
+            {([["detalhada", "Compra por compra (recomendado)", "Cada compra vira um lançamento [CC] com fornecedor e projeto próprios; créditos abatem a fatura e nada duplica."],
               ["consolidada", "Fatura única", "1 lançamento com o total a pagar, sem itens nem parcelas futuras."]] as const).map(([v, t, d]) => (
               <button key={v} type="button" role="radio" aria-checked={modo === v} onClick={() => setModo(v)}
                 className={cn("rounded-lg border p-3 text-left text-sm", modo === v ? "border-primary bg-primary/5 ring-1 ring-primary" : "hover:bg-muted")}>
@@ -243,39 +264,69 @@ export function ImportarFaturaDialog({ cartoes, parceiros, categorias, onClose, 
                     <span className="shrink-0 tabular-nums">{l.credito ? "+ " : ""}{formatBRL(l.valor)}</span></li>))}</ul></details>
             </div>
           ) : (<>
-          <div className="max-h-[50vh] overflow-auto rounded border">
-            <table className="w-full text-sm">
-              <thead className="bg-muted sticky top-0 z-10"><tr className="text-left">
-                <th className="p-2"><Checkbox checked={linhas.length > 0 && linhas.every((l) => l.marcado || !ehDespesa(l) || l.jaLancado)}
-                  onCheckedChange={(x) => setLinhas((l) => l.map((i) => ({ ...i, marcado: !!x && ehDespesa(i) && !i.jaLancado })))} aria-label="Marcar todas" /></th>
-                <th className="p-2">Compra</th><th className="p-2">Descrição</th><th className="p-2">Parcela</th><th className="p-2">Cartão</th>
-                <th className="p-2">Fornecedor</th><th className="p-2">Categoria</th><th className="p-2 text-right">Valor</th></tr></thead>
-              <tbody>
-                {linhas.map((l) => (
-                  <tr key={l.id} className={cn("border-t", !l.marcado && "opacity-60")}>
-                    <td className="p-2"><Checkbox checked={l.marcado} onCheckedChange={(x) => up(l.id, { marcado: !!x })} aria-label="Lançar" /></td>
-                    <td className="p-2 whitespace-nowrap tabular-nums">{formatDate(l.data) || "—"}</td>
-                    <td className="p-2">{limparDescricao(l.descricao)}
-                      {l.credito && <span className="ml-1 rounded bg-muted px-1.5 text-[10px]">crédito</span>}
-                      {l.jaLancado && <span className="bg-primary/10 text-primary ml-1 rounded px-1.5 text-[10px]">já lançada</span>}</td>
-                    <td className="p-2 whitespace-nowrap">{l.de ? `${l.parcela}/${l.de}` : "à vista"}</td>
-                    <td className="min-w-40 p-2"><SearchSelect value={l.cartao_id} options={cartaoOpts} placeholder={l.final4 ? `final ${l.final4}?` : "Cartão"} onChange={(x) => up(l.id, { cartao_id: x })} /></td>
-                    <td className="min-w-44 p-2"><SearchSelect value={l.parceiro_id} options={fornecedores} placeholder="Padrão" onChange={(x) => up(l.id, { parceiro_id: x })} /></td>
-                    <td className="min-w-36 p-2"><Select value={l.categoria} onValueChange={(x) => up(l.id, { categoria: x })}>
-                      <SelectTrigger><SelectValue placeholder="Categoria" /></SelectTrigger>
-                      <SelectContent>{[...categorias].sort((a, b) => a.localeCompare(b)).map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}</SelectContent></Select></td>
-                    <td className="p-2 text-right font-medium whitespace-nowrap tabular-nums">{l.credito ? "+ " : ""}{formatBRL(l.valor)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+          <div className="flex items-start gap-3 rounded-lg border p-3">
+            <Switch id="imp-anteriores" className="mt-0.5 shrink-0" checked={lancarAnteriores} onCheckedChange={setLancarAnteriores} />
+            <div className="min-w-0 text-sm">
+              <Label htmlFor="imp-anteriores" className="font-medium">Lançar também as parcelas pagas em meses anteriores?</Label>
+              <p className="text-muted-foreground text-xs">{lancarAnteriores
+                ? "Sim: as parcelas que já passaram entram em Contas a Pagar como pagas, na data da fatura de cada mês."
+                : "Não: entram só a parcela desta fatura e as futuras. As anteriores aparecem como pagas na conta, sem virar lançamento."}</p>
+            </div>
           </div>
+          <div className="flex items-center gap-2 text-sm">
+            <Checkbox id="imp-todas" checked={linhas.length > 0 && linhas.every((l) => l.marcado || !(ehDespesa(l) || ehCreditoFatura(l)) || l.jaLancado)}
+              onCheckedChange={(x) => setLinhas((l) => l.map((i) => ({ ...i, marcado: !!x && (ehDespesa(i) || ehCreditoFatura(i)) && !i.jaLancado })))} />
+            <Label htmlFor="imp-todas">Marcar todas as compras ({linhas.length} linhas lidas)</Label>
+          </div>
+          <ul className="space-y-2 md:max-h-[46vh] md:overflow-y-auto md:pr-1" aria-label="Compras lidas da fatura">
+            {linhas.map((l) => {
+              const passadas = ehCreditoFatura(l) ? 0 : parcelasJaPassadas(l);
+              const restantes = (l.de ?? 1) - (l.parcela ?? 1);
+              return (
+                <li key={l.id} className={cn("bg-card space-y-2 rounded-lg border p-3", !l.marcado && "opacity-60")}>
+                  <div className="grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-3 gap-y-1 sm:grid-cols-[auto_minmax(0,1fr)_auto]">
+                    <Checkbox className="mt-2.5" checked={l.marcado} onCheckedChange={(x) => up(l.id, { marcado: !!x })} aria-label={`Lançar ${limparDescricao(l.descricao)}`} />
+                    <div className="min-w-0 space-y-1">
+                      <Input value={l.texto} onChange={(e) => up(l.id, { texto: e.target.value })} onBlur={() => up(l.id, { texto: descricaoCartao(l.texto) })}
+                        aria-label="Descrição do lançamento" className="h-10" />
+                      <p className="text-muted-foreground flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
+                        <span className="tabular-nums">Compra em {formatDate(l.data) || "—"}</span>
+                        <span>• {l.de ? `Parcela ${l.parcela}/${l.de}` : "À vista"}</span>
+                        {l.credito && <span className="bg-muted rounded px-1.5">crédito</span>}
+                        {l.jaLancado && <span className="bg-primary/10 text-primary rounded px-1.5">já lançada</span>}
+                      </p>
+                    </div>
+                    <p className="font-semibold whitespace-nowrap tabular-nums max-sm:col-start-2 sm:pt-2 sm:text-right">{l.credito ? "+ " : ""}{formatBRL(l.valor)}</p>
+                  </div>
+                  {(passadas > 0 || restantes > 0) && (
+                    <p className="text-muted-foreground text-xs">
+                      {passadas > 0 && (lancarAnteriores
+                        ? `${passadas} parcela(s) anterior(es) entram como pagas. `
+                        : `${passadas} parcela(s) anterior(es) já paga(s): não serão lançadas. `)}
+                      {restantes > 0 && `${restantes} parcela(s) futura(s) entram nas próximas faturas.`}
+                    </p>
+                  )}
+                  <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
+                    <div className="space-y-1"><Label htmlFor={`imp-c-${l.id}`} className="text-xs">Cartão</Label>
+                      <SearchSelect id={`imp-c-${l.id}`} value={l.cartao_id} options={cartaoOpts} placeholder={l.final4 ? `final ${l.final4}?` : "Cartão"} onChange={(x) => up(l.id, { cartao_id: x })} /></div>
+                    <div className="space-y-1"><Label htmlFor={`imp-f-${l.id}`} className="text-xs">Fornecedor</Label>
+                      <SearchSelect id={`imp-f-${l.id}`} value={l.parceiro_id} options={fornecedores} placeholder="Usar o padrão" onChange={(x) => up(l.id, { parceiro_id: x })} /></div>
+                    <div className="space-y-1"><Label htmlFor={`imp-p-${l.id}`} className="text-xs">Centro de custo / projeto</Label>
+                      <SearchSelect id={`imp-p-${l.id}`} value={l.centro_id} options={centroOpts} placeholder="Usar o padrão" onChange={(x) => up(l.id, { centro_id: x })} /></div>
+                    <div className="space-y-1"><Label htmlFor={`imp-g-${l.id}`} className="text-xs">Categoria</Label>
+                      <SearchSelect id={`imp-g-${l.id}`} value={l.categoria} options={categoriaOpts} placeholder="Categoria" onChange={(x) => up(l.id, { categoria: x })} /></div>
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
           </>)}
         </>)}
         <DialogFooter className="items-center gap-2">
-          {etapa === "revisar" && modo === "detalhada" && <p className="mr-auto text-sm">{marcadas.length} compra(s) • <strong className="tabular-nums">{formatBRL(somaMarcadas)}</strong> nesta fatura</p>}
+          {etapa === "revisar" && modo === "detalhada" && <p className="mr-auto text-sm">{marcadas.length} compra(s) • <strong className="tabular-nums">{formatBRL(somaMarcadas)}</strong> nesta fatura
+            {previa.futuras > 0 && <> • {previa.futuras} parcela(s) futura(s)</>}{previa.anteriores > 0 && <> • {previa.anteriores} anterior(es) como paga(s)</>}</p>}
           <Button variant="outline" disabled={salvando} onClick={onClose}>Cancelar</Button>
-          {etapa === "revisar" && <Button disabled={salvando} onClick={() => void salvar()}>{salvando ? "Lançando…" : modo === "consolidada" ? "Lançar fatura única" : `Lançar ${marcadas.length} compras`}</Button>}
+          {etapa === "revisar" && <Button disabled={salvando} onClick={() => void salvar()}>{salvando ? "Lançando…" : modo === "consolidada" ? "Lançar fatura única" : `Aprovar e lançar ${marcadas.length} compra(s)`}</Button>}
         </DialogFooter>
       </DialogContent>
     </Dialog>

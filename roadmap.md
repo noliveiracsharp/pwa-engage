@@ -1,3 +1,10 @@
+## Fatura do cartão: conferência e aprovação
+- [x] PDF abre a janela de conferência; cada compra vira um lançamento [CC] com fornecedor, centro de custo/projeto e categoria próprios; nada grava antes de aprovar.
+- [x] Pergunta sobre parcelas de meses anteriores (padrão: não). Não = só a atual e as futuras, com as anteriores exibidas como pagas na conta; sim = entram como pagas.
+- [x] Contas a Pagar: chave "agrupar por fatura / compra por compra"; numeração 3/6 preservada.
+- [x] 29 testes passaram; janela conferida em 1280/390/320 px com fatura de teste e gravação simulada (nada foi lançado na base real).
+- [ ] Importar uma fatura real em homologação e conferir a conta parcelada e a chave com faturas no mês — depende do usuário (PDF real do banco).
+
 ## Atribuição a partir da Triagem
 - [x] Sair da Triagem pelo chat mantém quem assumiu como responsável e não depende do registro de participação; transferência entre departamentos segue exigindo.
 - [x] Script do banco cria a permissão que faltava em participantes/etiquetas, sem tocar regras existentes; conferência somente leitura dos scripts instalados.

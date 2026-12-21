@@ -13,6 +13,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CalendarClock, CheckCircle2, ChevronDown, ChevronRight, Copy, CreditCard, FileText, FileUp, TrendingUp, Paperclip, Plus, QrCode, Receipt, Trash2, Undo2 , Loader2, RefreshCw, Send } from "lucide-react";
 import { ImportarFaturaDialog } from "@/components/financeiro/ImportarFaturaDialog";
+import { parcelasNaoLancadas, posicaoNaSerie } from "@/lib/fatura-importacao";
 import { ImportarContaDialog } from "@/components/financeiro/ImportarContaDialog";
 import { DdaInbox } from "@/components/financeiro/DdaInbox";
 import { ComissoesView } from "@/routes/_authenticated/comissoes";
@@ -406,7 +407,8 @@ function Titulos({ tipo, perms }: { tipo: TipoTitulo; perms: Perms }) {
     for (const l of grupos.values()) {
       if (l.length < 2) continue;
       l.sort((a, b) => text(a["vencimento"]).localeCompare(text(b["vencimento"])));
-      l.forEach((t, i) => mapa.set(text(rowId(t)), `${i + 1}/${l.length}`));
+      // Compra importada a partir da 3ª parcela continua 3/6, não 1/4.
+      l.forEach((t, i) => { const p = posicaoNaSerie(l[0]!["descricao"], i, l.length); mapa.set(text(rowId(t)), `${p.n}/${p.total}`); });
     }
     return mapa;
   }, [doTipo, serieRows]);
@@ -447,8 +449,10 @@ function Titulos({ tipo, perms }: { tipo: TipoTitulo; perms: Perms }) {
   const [importar, setImportar] = useState(false);
   const [importarConta, setImportarConta] = useState(false);
   const [abertas, setAbertas] = useState<Set<string>>(new Set());
+  // Compra por compra: cada item do cartão aparece com seu fornecedor e centro de custo, sem a linha da fatura.
+  const [agruparFatura, setAgruparFatura] = useState(true);
   const exibidos: Row[] = useMemo(() => {
-    if (tipo !== "pagar" || cartaoUnico) return rows;
+    if (tipo !== "pagar" || cartaoUnico || !agruparFatura) return rows;
     const grupos = new Map<string, Row[]>();
     const out: Row[] = [];
     for (const t of rows) {
@@ -474,7 +478,7 @@ function Titulos({ tipo, perms }: { tipo: TipoTitulo; perms: Perms }) {
     }).flatMap((r) => (r["__fatura"] && abertas.has(text(r["id"]))
       ? [r, ...[...(r["__itens"] as Row[])].sort((a, b) => text(a["data_compra"]).localeCompare(text(b["data_compra"]))).map((t) => ({ ...t, __filho: true, __pai: r }))]
       : [r]));
-  }, [rows, tipo, f.cartao, cartoes, abertas]);
+  }, [rows, tipo, f.cartao, cartoes, abertas, agruparFatura]);
   const baixarItensFatura = async (itens: Row[]) => {
     const abertos = itens.filter((t) => t["status"] !== "pago" && t["status"] !== "cancelado");
     if (!abertos.length) return void toast.error("Essa fatura já está paga.");
@@ -1049,7 +1053,7 @@ function Titulos({ tipo, perms }: { tipo: TipoTitulo; perms: Perms }) {
 
       {novaCompra && <NovaCompraCartao tipo={tipo} fatura={novaCompra} cartoes={cartoes} parceiros={parceiros} categorias={categorias.ativas}
         onClose={() => setNovaCompra(null)} onSaved={invalidar} />}
-      {importar && <ImportarFaturaDialog cartoes={cartoes} parceiros={parceiros} categorias={categorias.ativas}
+      {importar && <ImportarFaturaDialog cartoes={cartoes} parceiros={parceiros} categorias={categorias.ativas} centrosCusto={centrosCusto}
         onClose={() => setImportar(false)} onSaved={invalidar} />}
       {importarConta && <ImportarContaDialog parceiros={parceiros} categorias={categorias.ativas}
         onClose={() => setImportarConta(false)} onSaved={invalidar} />}
@@ -1081,6 +1085,13 @@ function Titulos({ tipo, perms }: { tipo: TipoTitulo; perms: Perms }) {
                 options={[{ value: "__cartoes", label: "Somente cartões de crédito" }, { value: "__sem", label: "Sem cartão" },
                   ...[...cartoes].sort((a, b) => nomeCartao(a).localeCompare(nomeCartao(b), "pt-BR")).map((c) => ({ value: text(rowId(c)), label: nomeCartao(c) }))]}
                 onChange={(l) => setF((s) => ({ ...s, cartao: l.length ? l.join(",") : "todos" }))} />
+            )}
+            {tipo === "pagar" && cartoes.length > 0 && !cartaoUnico && (
+              <div className="space-y-1"><Label htmlFor="fin-agrupar-fatura" className="text-xs">Cartão: agrupar por fatura</Label>
+                <div className="flex h-10 items-center gap-2">
+                  <Switch id="fin-agrupar-fatura" checked={agruparFatura} onCheckedChange={setAgruparFatura} />
+                  <span className="text-muted-foreground text-xs">{agruparFatura ? "Uma linha por fatura" : "Compra por compra"}</span>
+                </div></div>
             )}
             <PeriodoNavegavel value={f.per} onChange={(p) => setF((s) => ({ ...s, per: p }))} />
             <div className="flex items-end">
@@ -1796,7 +1807,9 @@ function TituloSheet({ tipo, registro, modelo, presetCartao, parceiros, cartoes,
                 </div>
               )}
               {serie.length > 0 && (() => {
-                const total = Math.max(serie.length, Math.floor(num(novoTotal)) || serie.length);
+                // Parcelas pagas em faturas anteriores à importação: aparecem aqui, mas não viraram lançamento.
+                const naoLancadas = parcelasNaoLancadas(serie);
+                const total = Math.max(serie.length, Math.floor(num(novoTotal)) || serie.length) + naoLancadas.length;
                 const quitado = serie.filter((t) => t["status"] === "pago").reduce((s, t) => s + num(t["valor_pago"] ?? t["valor"]), 0);
                 const soma = serie.reduce((s, t) => s + num(t["valor"]), 0) + previaSerie.reduce((s, p) => s + p.valor, 0);
                 return (
@@ -1805,12 +1818,18 @@ function TituloSheet({ tipo, registro, modelo, presetCartao, parceiros, cartoes,
                       <span>Parcela</span><span>Vencimento</span><span className="text-right">Valor</span><span className="text-right">Situação</span>
                     </div>
                     <div className="max-h-56 overflow-y-auto px-3">
+                      {naoLancadas.map((p) => (
+                        <div key={`ant${p.n}`} className="text-muted-foreground grid grid-cols-4 items-center py-0.5 tabular-nums">
+                          <span>{p.n}/{total}</span><span>{formatDate(p.vencimento)}</span><span className="text-right">{formatBRL(p.valor)}</span>
+                          <span className="text-right"><span className={cn("rounded px-1.5 py-0.5 text-[10px] font-medium", SITUACAO_META.pago.badge)} title="Paga em fatura anterior à importação; não foi lançada">Pago • não lançado</span></span>
+                        </div>
+                      ))}
                       {serie.map((t, i) => {
                         const s = situacaoTitulo(t, hojeISO());
                         const atual = text(rowId(t)) === text(rowId(registro!));
                         return (
                           <div key={text(rowId(t))} className={cn("grid grid-cols-4 items-center py-0.5 tabular-nums", atual && "font-semibold text-primary")}>
-                            <span>{i + 1}/{total}{atual ? " • esta" : ""}</span><span>{formatDate(t["vencimento"])}</span>
+                            <span>{i + 1 + naoLancadas.length}/{total}{atual ? " • esta" : ""}</span><span>{formatDate(t["vencimento"])}</span>
                             <span className="text-right">{formatBRL(t["valor"])}</span>
                             <span className="text-right"><span className={cn("rounded px-1.5 py-0.5 text-[10px] font-medium", SITUACAO_META[s].badge)}>{SITUACAO_META[s].label(tipo)}</span></span>
                           </div>
@@ -1818,7 +1837,7 @@ function TituloSheet({ tipo, registro, modelo, presetCartao, parceiros, cartoes,
                       })}
                       {previaSerie.map((p, i) => (
                         <div key={`n${i}`} className="text-muted-foreground grid grid-cols-4 py-0.5 italic tabular-nums">
-                          <span>{serie.length + i + 1}/{total}</span><span>{formatDate(p.vencimento)}</span><span className="text-right">{formatBRL(p.valor)}</span><span className="text-right text-xs">nova</span>
+                          <span>{serie.length + naoLancadas.length + i + 1}/{total}</span><span>{formatDate(p.vencimento)}</span><span className="text-right">{formatBRL(p.valor)}</span><span className="text-right text-xs">nova</span>
                         </div>
                       ))}
                     </div>

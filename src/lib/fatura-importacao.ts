@@ -32,9 +32,69 @@ export function parcelasDaLinha(i: ItemFaturaLido, vencFatura: string, incluirAn
   return serieParcelas({ total, inicio: atual, valorParcela: i.valor, incluirAnteriores, vencParcela1: vencParcela1De(vencFatura, atual) });
 }
 
-/** Chave para reconhecer uma compra já lançada na mesma fatura. */
+/** Marca que identifica, em qualquer lista ou relatório, a compra feita no cartão de crédito. */
+export const PREFIXO_CARTAO = "[CC]";
+const semPrefixo = (d: string) => d.replace(/^\s*\[cc\]\s*/i, "");
+
+/** Descrição da compra no cartão: sempre começa por [CC], uma única vez. */
+export function descricaoCartao(d: string): string {
+  const t = limparDescricao(semPrefixo(d));
+  return t ? `${PREFIXO_CARTAO} ${t}` : PREFIXO_CARTAO;
+}
+
+/** Chave para reconhecer uma compra já lançada na mesma fatura (com ou sem o [CC]). */
 export const chaveItem = (descricao: string, valor: number, parcela: number) =>
-  `${limparDescricao(descricao).toLowerCase()}|${valor.toFixed(2)}|${parcela}`;
+  `${limparDescricao(semPrefixo(descricao)).toLowerCase()}|${valor.toFixed(2)}|${parcela}`;
+
+export type LancamentoFatura = { parcela_n: number; total: number; descricao: string; vencimento: string; valor: number; pago: boolean; credito: boolean };
+
+/**
+ * O que uma linha da fatura lança em Contas a Pagar.
+ * Sem `lancarAnteriores`: só a parcela desta fatura e as futuras (meses já fechados ficam intactos).
+ * Com `lancarAnteriores`: as parcelas de faturas passadas entram já como pagas.
+ */
+export function lancamentosDaLinha(i: ItemFaturaLido, texto: string, vencFatura: string, lancarAnteriores: boolean): LancamentoFatura[] {
+  const base = descricaoCartao(texto || i.descricao);
+  if (ehCreditoFatura(i)) {
+    return [{ parcela_n: 1, total: 1, descricao: descricaoCartao(`Crédito: ${semPrefixo(base)}`), vencimento: vencFatura, valor: -i.valor, pago: false, credito: true }];
+  }
+  return parcelasDaLinha(i, vencFatura, lancarAnteriores).map((p) => ({
+    parcela_n: p.n, total: p.total, descricao: p.total > 1 ? `${base} (${p.n}/${p.total})` : base,
+    vencimento: p.vencimento, valor: p.valor, pago: p.anterior, credito: false,
+  }));
+}
+
+/** Quantas parcelas desta compra já passaram em faturas anteriores. */
+export function parcelasJaPassadas(i: ItemFaturaLido): number {
+  const total = Math.max(1, Math.floor(i.de ?? 1) || 1);
+  return Math.min(total, Math.max(1, Math.floor(i.parcela ?? 1) || 1)) - 1;
+}
+
+export type ParcelaNaoLancada = { n: number; total: number; vencimento: string; valor: number };
+
+/**
+ * Parcelas de uma compra no cartão que já tinham sido pagas antes da importação e por isso não viraram
+ * lançamento: aparecem na série só para dar a visão completa. Vale para séries do cartão cuja primeira
+ * parcela lançada diz "(3/6)" — recorrências e séries completas devolvem lista vazia.
+ */
+export function parcelasNaoLancadas(serie: { descricao?: unknown; vencimento?: unknown; valor?: unknown; cartao_id?: unknown }[]): ParcelaNaoLancada[] {
+  const ord = [...serie].sort((a, b) => String(a.vencimento ?? "").localeCompare(String(b.vencimento ?? "")));
+  const p = ord[0];
+  if (!p || !p.cartao_id) return [];
+  const m = String(p.descricao ?? "").match(/\((\d+)\/(\d+)\)\s*$/);
+  const n = Number(m?.[1]), total = Number(m?.[2]);
+  const venc = String(p.vencimento ?? "").slice(0, 10);
+  if (!m || !(n > 1) || total < n || total > 120 || !/^\d{4}-\d{2}-\d{2}$/.test(venc)) return [];
+  return serieParcelas({ total, inicio: n, valorParcela: Math.abs(Number(p.valor) || 0), incluirAnteriores: true, vencParcela1: vencParcela1De(venc, n) })
+    .filter((x) => x.anterior).map((x) => ({ n: x.n, total, vencimento: x.vencimento, valor: x.valor }));
+}
+
+/** Posição "n/total" de uma parcela na série, contando as que ficaram em faturas anteriores. */
+export function posicaoNaSerie(descricaoPrimeira: unknown, indice: number, lancadas: number): { n: number; total: number } {
+  const m = String(descricaoPrimeira ?? "").match(/\((\d+)\/(\d+)\)\s*$/);
+  const pulo = m && Number(m[1]) > 1 && Number(m[2]) >= Number(m[1]) ? Number(m[1]) - 1 : 0;
+  return { n: indice + 1 + pulo, total: Math.max(lancadas + pulo, pulo ? Number(m![2]) : 0) };
+}
 
 const MESES: Record<string, string> = { jan: "01", fev: "02", mar: "03", abr: "04", mai: "05", jun: "06", jul: "07", ago: "08", set: "09", out: "10", nov: "11", dez: "12" };
 const brl = (s: string | undefined) => !s ? 0 : Number(s.replace(/\./g, "").replace(",", "."));
