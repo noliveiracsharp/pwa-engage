@@ -831,7 +831,6 @@ export function EmpresaSheet({ open, onOpenChange, empresa, saving, onSave, sect
   }, [quadros, empresa]);
   const configFor: Record<string, ChildConfig> = { instancias: INSTANCIAS, campos: CAMPOS, etiquetas: etiquetasCfg, notas: NOTAS };
   const [values, setValues] = useState<Record<string, string>>({});
-  const { isMaster } = useAuth();
   const { data: classificacoes = [] } = useClassificacoes();
   type Cnae = { codigo: string; descricao: string };
   type Socio = { nome: string; qualificacao: string; pais: string; faixa_etaria: string };
@@ -909,7 +908,7 @@ export function EmpresaSheet({ open, onOpenChange, empresa, saving, onSave, sect
   const camposDo = (g: NonNullable<EmpresaField["grupo"]>) => EMPRESA_FIELDS
     .filter((field) => (field.grupo ?? "fiscal") === g)
     .filter((field) => field.key !== "compartilhar_catalogo_filiais" || !empresa?.["empresa_pai_id"])
-    .filter((field) => field.key !== "is_tenant" || isMaster)
+    .filter((field) => field.key !== "is_tenant" || souMaster)
     .filter((field) => !(empresa && rowId(empresa) !== undefined && (field.key === "telefone1" || field.key === "telefone2")));
   const campo = (field: EmpresaField) => field.type === "classificacao" ? (
     <div key={field.key} className="min-w-0 sm:col-span-2">

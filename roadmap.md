@@ -3,6 +3,7 @@
 - [x] Abas de equipe saíram do topo de Empresas (resposta do usuário: só dentro da empresa); ficam no topo apenas para quem não consegue abrir a própria empresa na lista.
 - [x] Master sem empresa escolhida no cadastro do colaborador grava na empresa em uso, não na empresa do próprio Master.
 - [x] 4 testes; ficha real conferida em 1280 e 390 px com o usuário de teste e Master simulado, gravações bloqueadas.
+- [x] Tela branca em Empresas corrigida; 6 testes e abertura da lista/ficha em 1280 e 440 px, sem erros no navegador nem gravações reais.
 - [ ] Validar com um Master real abrindo outra empresa — depende do usuário.
 
 ## Preços de produtos e serviços — quatro casas decimais
