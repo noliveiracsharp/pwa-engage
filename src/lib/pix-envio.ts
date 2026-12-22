@@ -147,7 +147,7 @@ export function valorMinimoDaRecusa(erro: string): number | null {
 export const podeConsultarEnvio = (e: Pick<PixEnvio, "status" | "tem_protocolo" | "meio">): boolean =>
   pixEnvioVivo(e.status) && (e.tem_protocolo || (e.meio === "boleto" && e.status === "incerto"));
 
-/** Teto de consultas ao banco por clique em Atualizar: uma por pagamento, em sequência. */
+/** Teto de consultas ao banco por conferência (clique em Atualizar ou abertura de Contas a Pagar): uma por pagamento, em sequência. */
 export const LIMITE_CONFERENCIA_BANCO = 30;
 /** Pagamentos em andamento que o botão Atualizar confere no banco; o que passar do teto fica para o próximo clique. */
 export function enviosParaConferir(envios: PixEnvio[], limite = LIMITE_CONFERENCIA_BANCO): { conferir: PixEnvio[]; restantes: number } {
@@ -164,6 +164,8 @@ export function contarConferencia(situacoes: (StatusPixEnvio | null)[], restante
   }
   return r;
 }
+/** O banco mudou a situação de algum pagamento (confirmou ou recusou): é quando a conferência feita ao abrir a tela avisa e recarrega. */
+export const conferenciaMudouAlgo = (r: ResultadoConferencia): boolean => r.pagos > 0 || r.recusados > 0;
 /** Aviso para quem clicou em Atualizar; null quando não havia pagamento a conferir. */
 export function resumoConferencia(r: ResultadoConferencia): { tipo: "success" | "info" | "error"; texto: string } | null {
   const partes: string[] = [];

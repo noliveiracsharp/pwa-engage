@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ajusteBoleto, erroValorBoleto, valorMinimoDaRecusa, meioDaForma, erroValorPix, desfechoEnvio, erroPixEnvio, pixEnvioDe, pixEnvioVivo, podeLiberarPix, statusDoBanco, statusDoBoleto, statusDoRetorno, statusPagamentoBanco, contarConferencia, enviosParaConferir, LIMITE_CONFERENCIA_BANCO, podeConsultarEnvio, resumoConferencia } from "./pix-envio";
+import { conferenciaMudouAlgo, ajusteBoleto, erroValorBoleto, valorMinimoDaRecusa, meioDaForma, erroValorPix, desfechoEnvio, erroPixEnvio, pixEnvioDe, pixEnvioVivo, podeLiberarPix, statusDoBanco, statusDoBoleto, statusDoRetorno, statusPagamentoBanco, contarConferencia, enviosParaConferir, LIMITE_CONFERENCIA_BANCO, podeConsultarEnvio, resumoConferencia } from "./pix-envio";
 
 describe("Envio de Pix pelo banco", () => {
   it("Registrar pagamento envia Pix e boleto; outras formas não disparam o banco", () => {
@@ -111,6 +111,12 @@ describe("Botão Atualizar: conferência dos pagamentos no banco", () => {
     expect(r.conferir.length).toBe(LIMITE_CONFERENCIA_BANCO);
     expect(r.restantes).toBe(2);
     expect(enviosParaConferir([envio({ status: "pago" })])).toEqual({ conferir: [], restantes: 0 });
+  });
+  it("ao abrir a tela só avisa quando o banco confirmou ou recusou algum pagamento", () => {
+    expect(conferenciaMudouAlgo(contarConferencia([]))).toBe(false);
+    expect(conferenciaMudouAlgo(contarConferencia(["aguardando_aprovacao", "agendado", null], 2))).toBe(false);
+    expect(conferenciaMudouAlgo(contarConferencia(["aguardando_aprovacao", "pago"]))).toBe(true);
+    expect(conferenciaMudouAlgo(contarConferencia(["falhou"]))).toBe(true);
   });
   it("resume o que o banco respondeu, sem aviso quando não havia o que conferir", () => {
     expect(resumoConferencia(contarConferencia([]))).toBeNull();
