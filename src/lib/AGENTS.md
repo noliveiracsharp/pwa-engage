@@ -4,3 +4,4 @@
 - Only recurring coverage opts into full-month period expansion and month-count navigation; shared financial day presets retain exact dates and day-count navigation.
 - WhatsApp link buttons use separarLink without stripping prose or line breaks; trailing prose punctuation stays outside the URL, and rejected buttons fall back to the original text to prevent message loss.
 - Reimbursements: one payable per installment (parcelasReembolso) with parceiro_id = fornecedor_id; never receivables.
+- useTableRows drops only the company filter when the database reports `empresa_id` missing (child tables; coluna-empresa.ts), same procedure, never under escopoFinanceiro; screens that rewrite child rows on save block editing until they load.

@@ -48,8 +48,8 @@ function LaudosPage() {
   const { empresaId, usuarioId } = useAudit();
   const { empresa } = useAuth();
   const { data: laudos = [], isLoading } = useTableRows("laudos_tecnicos");
-  const { data: todasLinhas = [] } = useTableRows("laudos_itens");
-  const { data: todasFotos = [] } = useTableRows("laudos_fotos");
+  const { data: todasLinhas = [], isPending: carregandoLinhas, isError: erroLinhas } = useTableRows("laudos_itens");
+  const { data: todasFotos = [], isPending: carregandoFotos, isError: erroFotos } = useTableRows("laudos_fotos");
   const { data: cotacoes = [] } = useTableRows("cotacoes");
   const { data: parceiros = [] } = useTableRows("parceiros");
   const { data: itens = [] } = useTableRows("itens");
@@ -75,6 +75,12 @@ function LaudosPage() {
   const itemById = useMemo(() => new Map(itens.map((i) => [String(rowId(i)), i])), [itens]);
   const linhasDe = (r: Row | null) => (r ? todasLinhas.filter((l) => String(l["laudo_id"]) === String(rowId(r))) : []);
   const fotosDe = (r: Row | null) => (r ? todasFotos.filter((l) => String(l["laudo_id"]) === String(rowId(r))) : []);
+  // Checklist e fotos são regravados ao salvar: sem a leitura completa, abrir o laudo poderia apagá-los.
+  const conteudoPronto = () => {
+    if (erroLinhas || erroFotos) { toast.error("Não foi possível carregar o checklist e as fotos dos laudos. Recarregue a tela antes de abrir o laudo."); return false; }
+    if (carregandoLinhas || carregandoFotos) { toast.info("Carregando checklist e fotos dos laudos. Tente novamente em instantes."); return false; }
+    return true;
+  };
   const nomeCliente = (r: Row) => String(pick(parceiroById.get(String(r["parceiro_id"])) ?? {}, ["razao_social", "nome_fantasia"]) ?? "—");
 
   const save = useMutation({
@@ -251,7 +257,7 @@ function LaudosPage() {
       key: "acoes", header: "", fields: [],
       render: (r) => (
         <div className="flex justify-end gap-1">
-          <Button size="icon" variant="ghost" aria-label="Visualizar relatório" onClick={() => setPreview(r)}><FileText className="h-4 w-4" /></Button>
+          <Button size="icon" variant="ghost" aria-label="Visualizar relatório" onClick={() => { if (conteudoPronto()) setPreview(r); }}><FileText className="h-4 w-4" /></Button>
           {isInspecao(r["objetivo"]) && ofertaPorLaudo.has(String(rowId(r))) && (
             <span className="self-center rounded-full bg-primary/10 px-2 py-0.5 text-xs font-semibold text-primary" title="Oferta gerada a partir desta inspeção">
               Oferta {String(ofertaPorLaudo.get(String(rowId(r)))?.["numero"] ?? "")}
@@ -287,7 +293,7 @@ function LaudosPage() {
         getValue={(row, keys) => pick(row, keys)}
         rowKey={(row, i) => String(rowId(row) ?? i)}
         onAdd={perms.canCreate ? () => { setRecord(null); setOpen(true); } : undefined}
-        onEdit={perms.canUpdate ? (r) => { setRecord(r); setOpen(true); } : undefined}
+        onEdit={perms.canUpdate ? (r) => { if (!conteudoPronto()) return; setRecord(r); setOpen(true); } : undefined}
         onDelete={perms.canDelete ? (r) => remove.mutate(r) : undefined}
         filters={
           <>

@@ -7,6 +7,7 @@ import { empresaDaConsulta } from "@/lib/financeiro-contexto";
 import { consultaTabela, procedureAusente } from "@/lib/procedures-lista";
 import { tabelaLeitura } from "@/lib/procedures-lista";
 import { invalidarFiscal } from "@/lib/fiscal-cache";
+import { marcarSemEmpresa, semColunaEmpresa, tabelaSemEmpresa } from "@/lib/coluna-empresa";
 
 /** Tabelas globais: nunca filtradas pelo contexto de empresa do Master. */
 // "perfil" NÃO é global: cada empresa tem seus perfis (só o Master fica sem empresa).
@@ -38,7 +39,7 @@ export function useTableRows(table: string, enabled = true, orderBy?: string, fi
     ...(TABELAS_APOIO.has(table) ? { staleTime: 5 * 60_000 } : {}),
     queryFn: async (): Promise<Row[]> => {
       // Busca em lotes de 1000 até trazer tudo (o banco corta cada resposta em 1000 linhas).
-      type Res = { data: unknown; error: { code?: string } | null };
+      type Res = { data: unknown; error: { code?: string; message?: string } | null };
       // Todas as leituras usam procedure; erros não autorizam consultas alternativas.
       const base = () => {
         let q = tabelaLeitura(table);
@@ -68,7 +69,7 @@ export function useTableRows(table: string, enabled = true, orderBy?: string, fi
       const run = async (filtro?: (q: ReturnType<typeof base>) => ReturnType<typeof base>): Promise<Res> => {
         let r = await todos((f, t) => paged(filtro ? filtro(base()) : base(), f, t));
         // Tabela sem coluna "id": tenta sem a ordenação extra.
-        if (r.error?.code === "42703" && !orderBy) {
+        if (r.error?.code === "42703" && !orderBy && !semColunaEmpresa(r.error)) {
           return todos((f, t) => ((filtro ? filtro(base()) : base()).range(f, t) as unknown as PromiseLike<Res>));
         }
         return r;
@@ -82,6 +83,15 @@ export function useTableRows(table: string, enabled = true, orderBy?: string, fi
         if (procedureAusente(emp.fn, ePai)) ({ data: pai } = await tabelaLeitura("empresas").eq("id", paiId).maybeSingle());
         if (pai && (pai as Row)["compartilhar_catalogo_filiais"] === true) paiCatalogo = paiId;
       }
+      // Tabela filha sem "empresa_id" (ex.: itens/fotos do laudo): o filtro de empresa é impossível.
+      // Lê pela mesma procedure, sem o filtro — o RLS do registro pai continua limitando as linhas.
+      const comEmpresa = async (filtrar: (q: ReturnType<typeof base>) => ReturnType<typeof base>): Promise<Res> => {
+        if (tabelaSemEmpresa(table)) return run();
+        const r = await run(filtrar);
+        if (!semColunaEmpresa(r.error)) return r;
+        marcarSemEmpresa(table);
+        return run();
+      };
       let res: Res;
       if (escopoFinanceiro && ctx && !isEmpresas) {
         // Nunca inclui modelos de outra entidade nem repete sem filtro em caso de erro.
@@ -89,10 +99,10 @@ export function useTableRows(table: string, enabled = true, orderBy?: string, fi
       } else if (ctx && CATALOG_TABLES.has(table) && !filtro) {
         // Filtra no banco (usa índice) em vez de trazer o catálogo de todas as empresas.
         const ids = [ctx, ...(paiCatalogo ? [paiCatalogo] : [])].join(",");
-        res = await run((q) => (isMaster ? q.or(`empresa_id.in.(${ids}),empresa_id.is.null`) : q.in("empresa_id", ids.split(","))) as typeof q);
+        res = await comEmpresa((q) => (isMaster ? q.or(`empresa_id.in.(${ids}),empresa_id.is.null`) : q.in("empresa_id", ids.split(","))) as typeof q);
       } else if (ctx && !isEmpresas && !CATALOG_TABLES.has(table)) {
         // Com filtro próprio (que pode usar .or), evita um segundo "or" que o banco descartaria.
-        res = await run((q) => ((isMaster || table === "perfil") && !filtro ? q.or(`empresa_id.eq.${ctx},empresa_id.is.null`) : q.eq("empresa_id", ctx)) as typeof q);
+        res = await comEmpresa((q) => ((isMaster || table === "perfil") && !filtro ? q.or(`empresa_id.eq.${ctx},empresa_id.is.null`) : q.eq("empresa_id", ctx)) as typeof q);
       } else {
         res = await run();
       }
