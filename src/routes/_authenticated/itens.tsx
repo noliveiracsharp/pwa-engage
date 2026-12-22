@@ -48,7 +48,7 @@ export const Route = createFileRoute("/_authenticated/itens")({
 const brl = (value: unknown) => {
   const n = Number(value);
   if (!Number.isFinite(n) || value === null || value === undefined || value === "") return "—";
-  return n.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+  return n.toLocaleString("pt-BR", { style: "currency", currency: "BRL", minimumFractionDigits: 2, maximumFractionDigits: 4 });
 };
 
 const STATUS_OPTIONS = [

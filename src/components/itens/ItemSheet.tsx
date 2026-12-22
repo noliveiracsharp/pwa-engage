@@ -4,6 +4,7 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sh
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { InputMoeda } from "@/components/ui/input-moeda";
+import { vendaDoItem } from "@/lib/itens-precos";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
@@ -304,8 +305,8 @@ export function ItemSheet({ open, onOpenChange, record, saving, readOnly, duplic
   const setPricing = (patch: Partial<Values>) => {
     setV((current) => {
       const next = { ...current, ...patch };
-      const venda = calcVenda(num(next.preco_custo), num(next.margem_lucro), num(next.imposto));
-      if (venda !== null) next.preco_venda = round2(venda);
+      const venda = vendaDoItem(num(next.preco_custo), num(next.margem_lucro), num(next.imposto));
+      if (venda !== null) next.preco_venda = String(venda);
       return next;
     });
   };
@@ -567,6 +568,7 @@ export function ItemSheet({ open, onOpenChange, record, saving, readOnly, duplic
               </div>
               <InputMoeda
                 id="preco_custo"
+                casasDecimais={4}
                 value={v.preco_custo}
                 onChange={(val) => setPricing({ preco_custo: val })}
               />
@@ -605,6 +607,7 @@ export function ItemSheet({ open, onOpenChange, record, saving, readOnly, duplic
               </Label>
               <InputMoeda
                 id="preco_venda"
+                casasDecimais={4}
                 value={v.preco_venda}
                 onChange={(val) => setVenda(val)}
               />

@@ -12,12 +12,9 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { rowId, useTableRows } from "@/lib/crud";
 import { confirmar } from "@/components/layout/DialogoGlobal";
 import { tabelaLeitura } from "@/lib/procedures-lista";
+import { vendaDoItem } from "@/lib/itens-precos";
 
 const isProduto = (t: unknown) => String(t ?? "") === "Produto";
-const calcVenda = (custo: number, margem: number, imposto: number) => {
-  const d = 1 - margem / 100 - imposto / 100;
-  return custo > 0 && d > 0 ? custo / d : null;
-};
 
 export type Precificacao = {
   id: string | null;
@@ -126,11 +123,11 @@ export function PrecificacaoDialog({ open, onOpenChange }: { open: boolean; onOp
         const prod = isProduto(it["tipo"]);
         const margem = prod ? payload.margem_produto : payload.margem_servico;
         const imposto = prod ? payload.imposto_produto : payload.imposto_servico;
-        const venda = calcVenda(n(it["preco_custo"]), margem, imposto);
+        const venda = vendaDoItem(n(it["preco_custo"]), margem, imposto);
         if (venda == null) { falhas++; continue; }
         const { error } = await supabase
           .from("itens")
-          .update({ margem_lucro: margem, imposto, preco_venda: Math.round(venda * 100) / 100 } as never)
+          .update({ margem_lucro: margem, imposto, preco_venda: venda } as never)
           .eq("id", String(rowId(it)));
         if (error) falhas++; else ok++;
         setProgresso(`Atualizando ${ok + falhas}/${alvos.length}…`);

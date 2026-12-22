@@ -1,3 +1,8 @@
+## Preços de produtos e serviços — quatro casas decimais
+- [x] Permitir digitação e exibição de até quatro casas no custo e na venda, incluindo recálculo do catálogo.
+- [x] 29 testes passaram; script reaplicado em banco de teste preserva valores; cadastro conferido em 1280/390/320 px, sem gravações reais. Compilação OK; revisão sem críticos/altos.
+- [ ] Executar script no banco próprio e publicar — depende do usuário.
+
 ## Integração CRM e Planner
 - [x] Corrigir nomes de empresas nos três caminhos do SQL (instalação, ações e aniversários); testes usam titulo/nome sem os aliases de parceiros.
 - [x] Próximas ações viram tarefas vinculadas, sem duplicar ao editar; conclusão preservada no Planner.
