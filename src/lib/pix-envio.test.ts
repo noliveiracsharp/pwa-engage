@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { ajusteBoleto, erroValorBoleto, valorMinimoDaRecusa, meioDaForma, erroValorPix, desfechoEnvio, erroPixEnvio, pixEnvioDe, pixEnvioVivo, podeLiberarPix, statusDoBanco, statusDoBoleto, statusDoRetorno, statusPagamentoBanco } from "./pix-envio";
+import { ajusteBoleto, erroValorBoleto, valorMinimoDaRecusa, meioDaForma, erroValorPix, desfechoEnvio, erroPixEnvio, pixEnvioDe, pixEnvioVivo, podeLiberarPix, statusDoBanco, statusDoBoleto, statusDoRetorno, statusPagamentoBanco, contarConferencia, enviosParaConferir, LIMITE_CONFERENCIA_BANCO, podeConsultarEnvio, resumoConferencia } from "./pix-envio";
 
 describe("Envio de Pix pelo banco", () => {
   it("Registrar pagamento envia Pix e boleto; outras formas não disparam o banco", () => {
@@ -91,5 +91,33 @@ describe("Valor do Pix parcial", () => {
     expect(valorMinimoDaRecusa("Pagamento minimo aceito: R$ 1.262,27.")).toBe(1262.27);
     expect(valorMinimoDaRecusa("Inter recusou o boleto: saldo insuficiente")).toBeNull();
     expect(valorMinimoDaRecusa("")).toBeNull();
+  });
+});
+
+describe("Botão Atualizar: conferência dos pagamentos no banco", () => {
+  const envio = (o: Record<string, unknown>) => pixEnvioDe({ id: "1", meio: "pix", status: "aguardando_aprovacao", tem_protocolo: true, ...o })!;
+  it("confere só pagamento em andamento que o banco consegue localizar", () => {
+    expect(podeConsultarEnvio(envio({}))).toBe(true);
+    expect(podeConsultarEnvio(envio({ status: "agendado", meio: "boleto" }))).toBe(true);
+    expect(podeConsultarEnvio(envio({ status: "incerto", meio: "boleto", tem_protocolo: false }))).toBe(true);
+    expect(podeConsultarEnvio(envio({ status: "incerto", tem_protocolo: false }))).toBe(false);
+    expect(podeConsultarEnvio(envio({ status: "enviando", tem_protocolo: false }))).toBe(false);
+    expect(podeConsultarEnvio(envio({ status: "pago" }))).toBe(false);
+    expect(podeConsultarEnvio(envio({ status: "falhou" }))).toBe(false);
+  });
+  it("respeita o teto por clique e informa o que ficou para depois", () => {
+    const lista = Array.from({ length: 32 }, (_, i) => envio({ id: String(i + 1) }));
+    const r = enviosParaConferir([...lista, envio({ id: "x", status: "pago" })]);
+    expect(r.conferir.length).toBe(LIMITE_CONFERENCIA_BANCO);
+    expect(r.restantes).toBe(2);
+    expect(enviosParaConferir([envio({ status: "pago" })])).toEqual({ conferir: [], restantes: 0 });
+  });
+  it("resume o que o banco respondeu, sem aviso quando não havia o que conferir", () => {
+    expect(resumoConferencia(contarConferencia([]))).toBeNull();
+    expect(resumoConferencia(contarConferencia(["pago", "pago"]))).toEqual({ tipo: "success", texto: "2 pagamentos confirmados pelo banco e baixados." });
+    expect(resumoConferencia(contarConferencia(["aguardando_aprovacao"]))).toEqual({ tipo: "info", texto: "1 pagamento ainda sem confirmação do banco." });
+    const misto = resumoConferencia(contarConferencia(["pago", "falhou", "agendado", null], 3));
+    expect(misto?.tipo).toBe("error");
+    expect(misto?.texto).toBe("1 pagamento confirmado pelo banco e baixado; 1 pagamento recusado pelo banco (continua em aberto); 1 pagamento ainda sem confirmação do banco; 1 pagamento não pôde ser consultado agora; 3 ficaram para a próxima atualização.");
   });
 });

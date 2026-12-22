@@ -142,3 +142,36 @@ export function valorMinimoDaRecusa(erro: string): number | null {
   const n = Number(/,\d{1,2}$/.test(t) ? t.replace(/\./g, "").replace(",", ".") : t.replace(/,/g, ""));
   return Number.isFinite(n) && n > 0 ? centavos(n) / 100 : null;
 }
+
+/** A situação pode ser buscada no banco: pagamento em andamento com protocolo, ou boleto sem confirmação (procurado pela linha digitável). */
+export const podeConsultarEnvio = (e: Pick<PixEnvio, "status" | "tem_protocolo" | "meio">): boolean =>
+  pixEnvioVivo(e.status) && (e.tem_protocolo || (e.meio === "boleto" && e.status === "incerto"));
+
+/** Teto de consultas ao banco por clique em Atualizar: uma por pagamento, em sequência. */
+export const LIMITE_CONFERENCIA_BANCO = 30;
+/** Pagamentos em andamento que o botão Atualizar confere no banco; o que passar do teto fica para o próximo clique. */
+export function enviosParaConferir(envios: PixEnvio[], limite = LIMITE_CONFERENCIA_BANCO): { conferir: PixEnvio[]; restantes: number } {
+  const todos = envios.filter(podeConsultarEnvio);
+  return { conferir: todos.slice(0, limite), restantes: Math.max(0, todos.length - limite) };
+}
+
+export type ResultadoConferencia = { pagos: number; recusados: number; pendentes: number; erros: number; restantes: number };
+/** Conta o desfecho de cada consulta: situação devolvida pelo banco, ou null quando a consulta falhou. */
+export function contarConferencia(situacoes: (StatusPixEnvio | null)[], restantes = 0): ResultadoConferencia {
+  const r: ResultadoConferencia = { pagos: 0, recusados: 0, pendentes: 0, erros: 0, restantes };
+  for (const s of situacoes) {
+    if (s === null) r.erros += 1; else if (s === "pago") r.pagos += 1; else if (s === "falhou") r.recusados += 1; else r.pendentes += 1;
+  }
+  return r;
+}
+/** Aviso para quem clicou em Atualizar; null quando não havia pagamento a conferir. */
+export function resumoConferencia(r: ResultadoConferencia): { tipo: "success" | "info" | "error"; texto: string } | null {
+  const partes: string[] = [];
+  if (r.pagos) partes.push(r.pagos === 1 ? "1 pagamento confirmado pelo banco e baixado" : `${r.pagos} pagamentos confirmados pelo banco e baixados`);
+  if (r.recusados) partes.push(r.recusados === 1 ? "1 pagamento recusado pelo banco (continua em aberto)" : `${r.recusados} pagamentos recusados pelo banco (continuam em aberto)`);
+  if (r.pendentes) partes.push(r.pendentes === 1 ? "1 pagamento ainda sem confirmação do banco" : `${r.pendentes} pagamentos ainda sem confirmação do banco`);
+  if (r.erros) partes.push(r.erros === 1 ? "1 pagamento não pôde ser consultado agora" : `${r.erros} pagamentos não puderam ser consultados agora`);
+  if (r.restantes) partes.push(`${r.restantes} ficaram para a próxima atualização`);
+  if (!partes.length) return null;
+  return { tipo: r.erros || r.recusados ? "error" : r.pagos ? "success" : "info", texto: `${partes.join("; ")}.` };
+}

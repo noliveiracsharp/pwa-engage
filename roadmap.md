@@ -508,3 +508,8 @@
 - [x] Valor a pagar editável no boleto (juros e multa, ou desconto), com o mínimo informado pelo banco oferecido após a recusa.
 - [x] Banco de dados e motor bancário versão 6 entregues; 35 testes e tela conferida em 1280 e 390 px com o banco simulado.
 - [ ] Rodar conectcon-pix-envio-v6.sql e publicar a função banco-cobranca versão 6 — depende do usuário no banco próprio.
+
+## Botão Atualizar nas grades
+- [x] Botão Atualizar em toda grade principal: recarrega os dados da tela sem recarregar a página nem perder filtros.
+- [x] Contas a Pagar: Atualizar confere no banco os Pix e boletos em andamento e mostra o que foi confirmado; 21 testes e tela conferida em 1280 e 390 px com o banco simulado.
+- [ ] Conferir com pagamento real aprovado no aplicativo do Inter — depende do usuário.

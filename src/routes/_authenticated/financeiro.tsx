@@ -62,7 +62,8 @@ import { useFinanceiroRpc } from "@/lib/financeiro-rpc";
 import { dadosBancariosDe, temPix, type DadosBancarios } from "@/lib/dados-bancarios";
 import { PagarPara, copiarPixFornecedor } from "@/components/financeiro/PagarPara";
 import { PixEnvioDialog } from "@/components/financeiro/PixEnvioDialog";
-import { meioDaForma, pixEnvioDe, pixEnvioVivo, statusPagamentoBanco, type MeioPagamentoBanco, type PixEnvio } from "@/lib/pix-envio";
+import { contarConferencia, enviosParaConferir, meioDaForma, pixEnvioDe, pixEnvioVivo, resumoConferencia, statusPagamentoBanco, type MeioPagamentoBanco, type PixEnvio, type StatusPixEnvio } from "@/lib/pix-envio";
+import { chamarBanco } from "@/lib/banco-api";
 import { BoletoCampo } from "@/components/financeiro/BoletoCampo";
 import { ERRO_BOLETO, formatarLinhaDigitavel, lerBoleto } from "@/lib/conta-importacao";
 
@@ -490,6 +491,23 @@ function Titulos({ tipo, perms }: { tipo: TipoTitulo; perms: Perms }) {
     if (error) return void toast.error(erroFinanceiro(error));
     for (const t of abertos) await supabase.from("financeiro_titulos").update({ valor_pago: num(t["valor"]) } as never).eq("id", text(rowId(t)));
     toast.success("Fatura baixada."); setFatura(null); invalidar();
+  };
+  /** Botão Atualizar da grade: em Contas a Pagar confere no banco os Pix e boletos em andamento (a baixa é do motor bancário,
+   *  só com a confirmação do banco) e depois recarrega os dados da tela, sem recarregar a página nem perder os filtros. */
+  const atualizarGrade = async () => {
+    if (tipo === "pagar" && perms.canUpdate) {
+      const lido = await pixEnviosQ.refetch();
+      const envios = (lido.isSuccess ? lido.data : []).map(pixEnvioDe).filter((e): e is PixEnvio => !!e);
+      const { conferir, restantes } = enviosParaConferir(envios);
+      const situacoes: (StatusPixEnvio | null)[] = [];
+      for (const e of conferir) {
+        try { situacoes.push(pixEnvioDe((await chamarBanco<{ envio?: unknown }>("pix_consultar", { envio_id: e.id })).envio)?.status ?? null); }
+        catch { situacoes.push(null); }
+      }
+      const aviso = resumoConferencia(contarConferencia(situacoes, restantes));
+      if (aviso) toast[aviso.tipo](aviso.texto);
+    }
+    await qc.invalidateQueries();
   };
   const invalidar = () => { void qc.invalidateQueries({ queryKey: ["cobranca-ultimos-envios"] }); return qc.invalidateQueries({ queryKey: ["table", "financeiro_titulos"] }); };
   const estornarFatura = async (itens: Row[]) => {
@@ -1069,6 +1087,7 @@ function Titulos({ tipo, perms }: { tipo: TipoTitulo; perms: Perms }) {
         loading={loading}
         getValue={(r, fs) => r[fs[0] ?? ""]}
         rowKey={(r, i) => text(rowId(r)) || String(i)}
+        onRefresh={atualizarGrade}
         onAdd={perms.canCreate ? () => { setNovoNoCartao(""); setEditar(null); } : undefined}
         onEdit={(r) => (r["__fatura"] ? setFatura(r) : setEditar(r))}
         rowMenu={rowMenu}

@@ -17,7 +17,7 @@ import { rowId, text } from "@/lib/crud";
 import { chavePixExibir, rotuloTipoPix, temPix, type DadosBancarios, type TipoPix } from "@/lib/dados-bancarios";
 import { saldoTitulo } from "@/lib/financeiro";
 import { formatBRL } from "@/lib/orcamentos";
-import { ajusteBoleto, erroMotorDesatualizado, erroValorBoleto, erroValorPix, valorMinimoDaRecusa, erroPixEnvio, pixEnvioDe, pixEnvioVivo, podeLiberarPix, statusPagamentoBanco, type MeioPagamentoBanco, type PixEnvio } from "@/lib/pix-envio";
+import { ajusteBoleto, erroMotorDesatualizado, erroValorBoleto, erroValorPix, valorMinimoDaRecusa, erroPixEnvio, pixEnvioDe, pixEnvioVivo, podeConsultarEnvio, podeLiberarPix, statusPagamentoBanco, type MeioPagamentoBanco, type PixEnvio } from "@/lib/pix-envio";
 import type { Row } from "@/lib/row";
 import { cn } from "@/lib/utils";
 
@@ -145,7 +145,7 @@ export function PixEnvioDialog({ titulo, nome, dados, contas, envio, meio: meioP
     });
   };
   // Ao abrir um pagamento em andamento, busca a situação atual no banco uma vez (o boleto sem protocolo é procurado pela linha).
-  const podeConsultar = (e: PixEnvio) => e.tem_protocolo || (e.meio === "boleto" && e.status === "incerto");
+  const podeConsultar = podeConsultarEnvio;
   const consultou = useRef(false);
   useEffect(() => {
     if (consultou.current || !envio || !pixEnvioVivo(envio.status) || !podeConsultar(envio)) return;

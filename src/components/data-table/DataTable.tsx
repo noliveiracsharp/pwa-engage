@@ -4,7 +4,8 @@ import { rotuloMenu } from "@/lib/i18n-menu";
 import { useRouterState } from "@tanstack/react-router";
 import { FilterBar } from "./FilterField";
 import { useMemo, useState, type ReactNode } from "react";
-import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, ChevronsUpDown, Copy, Eye, GripVertical, MoreVertical, Pencil, Plus, Trash2 } from "lucide-react";
+import { useQueryClient } from "@tanstack/react-query";
+import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, ChevronsUpDown, Copy, Eye, GripVertical, MoreVertical, Pencil, Plus, RefreshCw, Trash2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -44,6 +45,8 @@ type Props = {
   loading?: boolean;
   filters?: ReactNode;
   getValue: (row: Row, fields: string[]) => unknown;
+  /** Extra work for the "Atualizar" button (e.g. bank sync); without it the button reloads the data on screen, never the page. */
+  onRefresh?: (() => Promise<unknown>) | undefined;
   /** Omit to hide the "Adicionar" button (no can_create). */
   onAdd?: (() => void) | undefined;
   /** Omit to hide the edit button (no can_update). */
@@ -87,6 +90,7 @@ export function DataTable({
   loading,
   filters,
   getValue,
+  onRefresh,
   onAdd,
   onEdit,
   editReadOnly,
@@ -113,6 +117,13 @@ export function DataTable({
   const [pageSize, setPageSize] = useState(0);
   const [dragIndex, setDragIndex] = useState<number | null>(null);
   const [dropIndex, setDropIndex] = useState<number | null>(null);
+  const queryClient = useQueryClient();
+  const [atualizando, setAtualizando] = useState(false);
+  const atualizar = async () => {
+    if (atualizando) return;
+    setAtualizando(true);
+    try { await (onRefresh ? onRefresh() : queryClient.invalidateQueries()); } finally { setAtualizando(false); }
+  };
 
   const sorted = useMemo(() => {
     if (pagination) return rows;
@@ -168,11 +179,17 @@ export function DataTable({
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-2xl font-bold text-foreground">{typeof title === "string" ? rotuloMenu(idioma, caminho, title) : title}</h1>
-        {onAdd && (
-          <Button onClick={onAdd}>
-            <Plus className="mr-1 h-4 w-4" /> {t("acao.adicionar")}
+        <div className="flex shrink-0 items-center gap-2">
+          <Button type="button" variant="outline" size="icon" className="size-11 sm:size-10" disabled={atualizando} aria-busy={atualizando}
+            aria-label={t("acao.atualizar")} title={t("acao.atualizar")} onClick={() => void atualizar()}>
+            <RefreshCw className={cn("h-4 w-4", atualizando && "animate-spin")} />
           </Button>
-        )}
+          {onAdd && (
+            <Button onClick={onAdd}>
+              <Plus className="mr-1 h-4 w-4" /> {t("acao.adicionar")}
+            </Button>
+          )}
+        </div>
       </div>
 
       {filters && (
