@@ -67,7 +67,12 @@ export function CrmClientePainel({ clienteId, cliente, readOnly }: { clienteId: 
   });
 
   const proxima = useMemo(() => data.find((r) => r["origem"] === "crm" && r["proxima_acao_em"] && new Date(String(r["proxima_acao_em"])) >= new Date(new Date().toDateString())), [data]);
-  const recarregar = () => void qc.invalidateQueries({ queryKey: ["crm_timeline", clienteId] });
+  const recarregar = () => {
+    void qc.invalidateQueries({ queryKey: ["crm_timeline", clienteId] });
+    void qc.invalidateQueries({ queryKey: ["planner"] });
+    void qc.invalidateQueries({ queryKey: ["tarefas-usuarios"] });
+    void qc.invalidateQueries({ queryKey: ["crm-leads-inativos"] });
+  };
 
   const inserir = async (t: string, txt: string, extra: Row = {}) => {
     const { error } = await supabase.from("crm_interacoes" as never).insert({
@@ -79,7 +84,7 @@ export function CrmClientePainel({ clienteId, cliente, readOnly }: { clienteId: 
   const add = useMutation({
     mutationFn: () => inserir(tipo, texto.trim(), {
       proxima_acao_tipo: acaoTipo || null,
-      proxima_acao_em: acaoTipo && acaoData ? `${acaoData}T09:00:00` : null,
+      proxima_acao_em: acaoTipo && acaoData ? `${acaoData}T09:00:00-03:00` : null,
     }),
     onSuccess: () => { setTexto(""); setAcaoTipo(""); setAcaoData(""); recarregar(); toast.success("Interação registrada."); },
     onError: (e: unknown) => toast.error(e instanceof Error ? e.message : "Não foi possível registrar."),
@@ -189,6 +194,7 @@ export function CrmClientePainel({ clienteId, cliente, readOnly }: { clienteId: 
               <CampoData id="crm-acao-data" value={acaoData} onChange={setAcaoData} disabled={!acaoTipo} inicio={new Date().getFullYear()} />
             </div>
           </div>
+          {!!acaoTipo && <p className="text-xs text-muted-foreground">A próxima ação vai para sua agenda no Planner após instalar a integração do CRM. Aniversários são eventos separados e não precisam ser concluídos.</p>}
           <Textarea value={texto} onChange={(e) => setTexto(e.target.value)} rows={3} placeholder="O que aconteceu? Ex.: visita ao síndico, interesse em controle de acesso…" />
           <div className="flex justify-end">
             <Button type="button" size="sm" disabled={!texto.trim() || add.isPending || (!!acaoTipo && !acaoData)} onClick={() => add.mutate()}>

@@ -150,7 +150,7 @@ export function ItemLinha({ i, onCheck, compacto, editavel = true, onAbrir, nome
           <p className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[10px] text-muted-foreground">
             <span className="inline-flex items-center gap-1"><span className={cn("h-1.5 w-1.5 rounded-full", COR_PRI[i.prioridade])} />{i.prioridade === "media" ? "Média" : i.prioridade === "alta" ? "Alta" : "Baixa"}</span>
             {i.origem === "projeto" && <span className="rounded bg-primary/10 px-1 text-primary">📁 {i.projetoNome ? `Projeto: ${i.projetoNome}` : "Projeto"}</span>}
-            {i.origem === "tarefa" && <span className="rounded bg-muted px-1">Tarefa da equipe</span>}
+            {i.origem === "tarefa" && <span className="rounded bg-muted px-1">{i.titulo.startsWith("[CRM]") ? "Próxima ação • CRM" : "Tarefa da equipe"}</span>}
             {i.estimativaMin ? <span>{horas(i.estimativaMin)}</span> : null}
             {i.entrega && <span className={cn(atraso && "font-semibold text-destructive")}>Prazo {dataBR(i.entrega)}</span>}
             {i.remarcacoes > 0 && <span>↻ {i.remarcacoes}</span>}
@@ -471,7 +471,7 @@ export function PlannerPainel({ me, empresaId, usuarios, onFechar, embutido, aco
       )}
       <div className="min-h-0 min-w-0 flex-1 overflow-auto pt-3 md:pt-0">
         {modo === "tarefas" ? visaoTarefas : modo === "agenda" ? (
-          <CalendarioPlanner me={me} proprio={proprio}
+          <CalendarioPlanner me={me} empresaId={empresaId} proprio={proprio}
             reunioes={reunioes.filter((r) => !r.cancelada && agendas.some((a) => r.criado_por === a || r.participantes.includes(a)))}
             itens={ativos}
             expediente={expediente}

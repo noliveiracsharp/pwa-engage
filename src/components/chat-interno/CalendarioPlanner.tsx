@@ -1,3 +1,6 @@
+import { useQuery } from "@tanstack/react-query";
+import { lerCrmPlanner, type AniversarioPlanner } from "@/lib/crm-planner";
+import { AniversarioPlannerCard } from "@/components/crm/AniversarioPlannerCard";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CalendarDays, CheckSquare, ChevronLeft, ChevronRight, Copy, LogIn, MapPin, Pencil, Ban, Video, X, Lock, Trash2 } from "lucide-react";
 import { toast } from "sonner";
@@ -23,6 +26,7 @@ export type NovoNoCalendario = { tipo: "online" | "presencial" | "tarefa" | "ind
 
 type Props = {
   me: string;
+  empresaId?: string;
   proprio: boolean;
   reunioes: Reuniao[];
   itens: PlannerItem[];
@@ -38,7 +42,7 @@ type Props = {
   onExcluirBloqueio?: (b: Bloqueio) => void;
 };
 
-export function CalendarioPlanner({ me, proprio, reunioes, itens, onCriar, onAbrirTarefa, onConcluir, onEditarReuniao, onCancelarReuniao, expediente = EXPEDIENTE_PADRAO, bloqueios = [], agendaDe, onExcluirBloqueio }: Props) {
+export function CalendarioPlanner({ empresaId, me, proprio, reunioes, itens, onCriar, onAbrirTarefa, onConcluir, onEditarReuniao, onCancelarReuniao, expediente = EXPEDIENTE_PADRAO, bloqueios = [], agendaDe, onExcluirBloqueio }: Props) {
   const [vista, setVista] = useState<Vista>("semana");
   const [ref, setRef] = useState(hojeISO());
   const [deP, setDeP] = useState(inicioSemana(hojeISO()));
@@ -52,6 +56,11 @@ export function CalendarioPlanner({ me, proprio, reunioes, itens, onCriar, onAbr
   useEffect(() => { if (window.matchMedia("(max-width: 639px)").matches) setVista("dia"); }, []);
 
   const { de, ate, passo } = intervaloDaVista(vista, ref, deP, ateP);
+  const consultaDe = vista === "mes" ? inicioSemana(`${ref.slice(0, 7)}-01`) : de;
+  const consultaAte = vista === "mes" ? somarDias(consultaDe, 41) : ate;
+  const aniv = useQuery({ queryKey: ["crm-planner-aniversarios", empresaId, me, consultaDe, consultaAte], enabled: !!empresaId, retry: false,
+    queryFn: () => lerCrmPlanner<AniversarioPlanner[]>("fn_crm_planner_aniversarios", { p_empresa_id: empresaId, p_de: consultaDe, p_ate: consultaAte }) });
+  const aniversariosDoDia = (d: string) => (aniv.data ?? []).filter((a) => a.dia === d);
   const dias = useMemo(() => { const r: string[] = []; for (let d = de; d <= ate; d = somarDias(d, 1)) r.push(d); return r; }, [de, ate]);
   const horaria = (vista === "dia" || vista === "semana" || vista === "4dias" || (vista === "personalizado" && dias.length <= 14));
 
@@ -167,6 +176,7 @@ export function CalendarioPlanner({ me, proprio, reunioes, itens, onCriar, onAbr
         </Select>
       </div>
 
+      {aniv.error && <p role="alert" className="p-3 text-sm text-destructive">{aniv.error.message} <button type="button" className="min-h-11 underline" onClick={() => void aniv.refetch()}>Tentar novamente</button></p>}
       {horaria && (
         <div ref={moldura} className={cn(dias.length > 3 && "max-sm:max-h-[640px] max-sm:overflow-auto max-sm:overscroll-x-contain")} {...(dias.length > 3 ? { tabIndex: 0, role: "group", "aria-label": "Agenda — deslize para os lados para ver os outros dias" } : {})}>
         <div className={cn(dias.length > 3 && "max-sm:min-w-[calc(56px+var(--dias)*(100vw-7rem)/3)]")} style={{ ["--dias" as string]: dias.length }}>
@@ -178,7 +188,7 @@ export function CalendarioPlanner({ me, proprio, reunioes, itens, onCriar, onAbr
                   <span className="text-[10px] uppercase text-muted-foreground">{nomeDia(d, { weekday: "short" })}</span>
                   <span className={cn("flex h-8 w-8 items-center justify-center rounded-full text-lg", d === hojeISO() && "bg-primary text-primary-foreground")}>{d.slice(8, 10)}</span>
                 </button>
-                <div className="mt-1 max-h-24 space-y-0.5 overflow-y-auto">{tarefasDoDia(d).map((i) => <ChipTarefa key={i.id} i={i} />)}</div>
+                <div className="mt-1 max-h-40 space-y-0.5 overflow-y-auto">{aniversariosDoDia(d).map((a) => <AniversarioPlannerCard key={`${a.id}-${a.dia}`} evento={a}/>)}{tarefasDoDia(d).map((i) => <ChipTarefa key={i.id} i={i} />)}</div>
               </div>
             ))}
           </div>
@@ -219,6 +229,8 @@ export function CalendarioPlanner({ me, proprio, reunioes, itens, onCriar, onAbr
               <div key={d} onClick={() => abrirRapido(d)} className={cn("min-h-24 cursor-pointer border-b border-l border-border p-1 hover:bg-muted/40", d.slice(0, 7) !== ref.slice(0, 7) && "bg-muted/30 text-muted-foreground")}>
                 <button type="button" onClick={(e) => { e.stopPropagation(); irPara(d); }} className={cn("mb-1 flex h-6 w-6 items-center justify-center rounded-full text-xs", d === hojeISO() && "bg-primary text-primary-foreground")}>{Number(d.slice(8, 10))}</button>
                 <div className="space-y-0.5">
+                  {aniversariosDoDia(d).slice(0, 2).map((a) => <AniversarioPlannerCard key={`${a.id}-${a.dia}`} evento={a}/>)}
+                  {aniversariosDoDia(d).length > 2 && <button type="button" className="min-h-11 text-xs underline" onClick={(e) => { e.stopPropagation(); irPara(d); }}>+{aniversariosDoDia(d).length-2} aniversários</button>}
                   {reunioesDoDia(d).slice(0, 3).map((r) => <CardReuniao key={r.id} r={r} compacto />)}
                   {tarefasDoDia(d).slice(0, 2).map((i) => <ChipTarefa key={i.id} i={i} />)}
                   {reunioesDoDia(d).length + tarefasDoDia(d).length > 5 && <p className="text-[10px] text-muted-foreground">+{reunioesDoDia(d).length + tarefasDoDia(d).length - 5} mais</p>}
@@ -240,7 +252,7 @@ export function CalendarioPlanner({ me, proprio, reunioes, itens, onCriar, onAbr
                 <div className="grid grid-cols-7 gap-0.5 text-center text-[10px]">
                   {Array.from({ length: 42 }, (_, n) => somarDias(ini, n)).map((d) => {
                     const fora = d.slice(0, 7) !== primeiro.slice(0, 7);
-                    const tem = !fora && (reunioesDoDia(d).length > 0 || tarefasDoDia(d).length > 0);
+                    const tem = !fora && (reunioesDoDia(d).length > 0 || tarefasDoDia(d).length > 0 || aniversariosDoDia(d).length > 0);
                     return (
                       <button key={d} type="button" disabled={fora} onClick={() => irPara(d)}
                         className={cn("relative h-6 rounded-full", fora ? "opacity-0" : "hover:bg-muted", d === hojeISO() && "bg-primary text-primary-foreground")}>
@@ -258,19 +270,20 @@ export function CalendarioPlanner({ me, proprio, reunioes, itens, onCriar, onAbr
 
       {(vista === "programacao" || (vista === "personalizado" && !horaria)) && (
         <div className="divide-y divide-border">
-          {dias.filter((d) => reunioesDoDia(d).length || tarefasDoDia(d).length).map((d) => (
+          {dias.filter((d) => reunioesDoDia(d).length || tarefasDoDia(d).length || aniversariosDoDia(d).length).map((d) => (
             <div key={d} className="grid gap-2 p-2 sm:grid-cols-[160px_1fr]">
               <button type="button" onClick={() => irPara(d)} className="text-left text-sm">
                 <b className={cn(d === hojeISO() && "text-primary")}>{nomeDia(d, { day: "2-digit", month: "short" })}</b>
                 <span className="ml-1 capitalize text-muted-foreground">{nomeDia(d, { weekday: "short" })}</span>
               </button>
               <div className="space-y-1">
+                {aniversariosDoDia(d).map((a) => <AniversarioPlannerCard key={`${a.id}-${a.dia}`} evento={a}/>)}
                 {reunioesDoDia(d).map((r) => <div key={r.id}><CardReuniao r={r} /></div>)}
                 {tarefasDoDia(d).map((i) => <ChipTarefa key={i.id} i={i} />)}
               </div>
             </div>
           ))}
-          {!dias.some((d) => reunioesDoDia(d).length || tarefasDoDia(d).length) && <p className="py-10 text-center text-sm text-muted-foreground">Nada agendado neste período.</p>}
+          {!dias.some((d) => reunioesDoDia(d).length || tarefasDoDia(d).length || aniversariosDoDia(d).length) && <p className="py-10 text-center text-sm text-muted-foreground">Nada agendado neste período.</p>}
         </div>
       )}
 

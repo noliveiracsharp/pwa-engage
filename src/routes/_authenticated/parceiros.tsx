@@ -25,6 +25,8 @@ import { ImportarParceirosDialog } from "@/components/parceiros/ImportarParceiro
 import { ExpurgoEmpresaDialog } from "@/components/empresas/ExpurgoEmpresaDialog";
 import { useAuth } from "@/hooks/useAuth";
 import { useLeadsClientes } from "@/hooks/useLeadsClientes";
+import { FiltroLeadsInativos, type ResultadoInatividade } from "@/components/crm/FiltroLeadsInativos";
+import { type FiltroInatividade } from "@/lib/crm-planner";
 import { papelComercial, passaPapel } from "@/lib/crm-contatos";
 
 const SECOES_PARCEIRO = [
@@ -37,6 +39,7 @@ const SECOES_PARCEIRO = [
 
 export const Route = createFileRoute("/_authenticated/parceiros")({
   staticData: { sitemap: false },
+  validateSearch: (s: Record<string, unknown>): { contatoLead?: string } => ({ ...(typeof s["contatoLead"] === "string" ? { contatoLead: s["contatoLead"] } : {}) }),
   head: () => ({
     meta: [
       { title: "Parceiros de Negócios — ConectCon HUB" },
@@ -51,6 +54,10 @@ export const Route = createFileRoute("/_authenticated/parceiros")({
 });
 
 function ParceirosPage() {
+  const buscaUrl = Route.useSearch();
+  const navegar = Route.useNavigate();
+  const inatividade: FiltroInatividade = ["30", "60", "nunca"].includes(buscaUrl.contatoLead ?? "") ? buscaUrl.contatoLead as FiltroInatividade : "todos";
+  const [resultadoInatividade, setResultadoInatividade] = useState<ResultadoInatividade | null>(null);
   const { data: all = [], isLoading } = useTableRows("parceiros");
   const save = useSaveRecord("parceiros");
   const remove = useDeleteRecord("parceiros");
@@ -102,6 +109,7 @@ function ParceirosPage() {
           return (
             matchesAny([r["razao_social"], r["nome_fantasia"], r["documento"], r["telefone"], r["cidade"], pai?.["razao_social"]], f.busca) &&
             passaPapel(f.papel, r, ehLead(r)) &&
+            (f.papel !== "lead" || inatividade === "todos" || resultadoInatividade?.chave !== `${empresaId}:${inatividade}` || resultadoInatividade.ids.has(String(rowId(r)))) &&
             (f.status === "todos" || (f.status === "ativo" ? r["status"] !== false : r["status"] === false)) &&
             (f.situacao === "todos" || (f.situacao === "nao" ? !r["situacao_cadastral"] : String(r["situacao_cadastral"] ?? "").toUpperCase() === f.situacao)) &&
             passaClassificacao(f.classificacao, r["classificacao_id"]) &&
@@ -110,7 +118,7 @@ function ParceirosPage() {
           );
         })
         .sort((a, b) => String(a["razao_social"] ?? "").localeCompare(String(b["razao_social"] ?? ""), "pt-BR")),
-    [escopo, porId, f, classificacoes, leads.ids], // eslint-disable-line react-hooks/exhaustive-deps
+    [escopo, porId, f, classificacoes, leads.ids, inatividade, resultadoInatividade, empresaId], // eslint-disable-line react-hooks/exhaustive-deps
   );
 
   const columns: Column[] = [
@@ -263,6 +271,7 @@ function ParceirosPage() {
             <FilterInput label="Buscar" value={f.busca} onChange={(v) => setF({ ...f, busca: v })} placeholder="Nome, documento, telefone ou cidade" />
             <FilterSelect label="Tipo" value={f.papel} onChange={(v) => setF({ ...f, papel: v })}
               options={[{ value: "todos", label: "Todos" }, { value: "cliente", label: "Clientes" }, { value: "fornecedor", label: "Fornecedores" }, ...(leads.disponivel ? [{ value: "lead", label: "Leads" }] : [])]} />
+            {f.papel === "lead" && <FiltroLeadsInativos empresaId={String(empresaId ?? "")} filtro={inatividade} aplicado={resultadoInatividade?.chave === `${empresaId}:${inatividade}`} onResultado={setResultadoInatividade} onFiltro={(v) => { setResultadoInatividade(null); void navegar({ search: (prev) => ({ ...prev, contatoLead: v }) }); }}/>}
             <FilterSelect label="Status" value={f.status} onChange={(v) => setF({ ...f, status: v })}
               options={[{ value: "todos", label: "Todos" }, { value: "ativo", label: "Ativo" }, { value: "inativo", label: "Inativo" }]} />
             <FilterSelect label="Situação Receita" value={f.situacao} onChange={(v) => setF({ ...f, situacao: v })}
@@ -285,6 +294,7 @@ function ParceirosPage() {
           filtros={[
             f.busca && `Busca: ${f.busca}`,
             f.papel !== "todos" && `Tipo: ${f.papel === "cliente" ? "Clientes" : f.papel === "lead" ? "Leads" : "Fornecedores"}`,
+            f.papel === "lead" && inatividade !== "todos" && resultadoInatividade?.chave === `${empresaId}:${inatividade}` && `Contato do lead: ${inatividade === "nunca" ? "Nunca contatados" : `Mais de ${inatividade} dias`}`,
             f.status !== "todos" && `Status: ${f.status === "ativo" ? "Ativo" : "Inativo"}`,
             f.situacao !== "todos" && `Situação Receita: ${f.situacao}`,
             f.estrutura !== "todos" && `Estrutura: ${tipoHierarquiaLabel(f.estrutura)}`,

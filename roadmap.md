@@ -1,3 +1,10 @@
+## Integração CRM e Planner
+- [x] Próximas ações viram tarefas vinculadas, sem duplicar ao editar; conclusão preservada no Planner.
+- [x] Aniversários anuais no calendário, separados de produtividade e disparos.
+- [x] Filtros processados de leads sem contato há mais de 30/60 dias e nunca contatados.
+- [x] 28 testes passaram; controles reais isolados com dados simulados em 1280/390/320 px; revisão independente sem críticos/altos.
+- [ ] Instalar novo script e validar dados reais — depende do banco próprio do usuário.
+
 ## Chat da equipe — badges nas abas e abertura direta
 - [x] Badges de contagem nas abas Atendentes, Grupos e Tarefas, alinhados ao badge do ícone lateral (sem chaves órfãs de outra empresa).
 - [x] Abertura automática na aba com notificações; atendentes e grupos com não lidas no topo; grupos recém-criados reconhecidos em tempo real.
@@ -9,14 +16,16 @@
 - [x] Envio automático com tentativa única por contato/tipo/dia, sem repetir envio incerto; registro na linha do tempo. Serviço de envios v27.
 - [x] Oferta sem aba de CRM, com atalho "CRM do cliente".
 - [x] 16 testes (regras e script reaplicado em banco de teste); telas reais com o usuário de teste e respostas simuladas em 1280/390/320 px, sem gravar nada. Nenhuma mensagem real enviada.
-- [ ] Rodar conectcon-crm-consolidado.sql, atualizar a função cobranca-regua com o v27 e publicar; conferir um aniversário e um relacionamento reais — depende do usuário no banco próprio.
-- [ ] Próxima ação do CRM virar lembrete no Planner — ideia aceita, não iniciada.
-- [ ] Visão de leads sem contato há 30/60 dias — ideia aceita, não iniciada.
+- [x] Conferidor do usuário indicou conectcon-crm-consolidado.sql instalado.
+- [ ] Confirmar serviço cobranca-regua v27 e conferir mensagens reais de aniversário/relacionamento — depende do usuário.
+- [x] Próxima ação do CRM virar lembrete no Planner — entregue com conectcon-crm-planner.sql.
+- [x] Visão de leads sem contato há 30/60 dias — entregue com conectcon-crm-planner.sql.
 
 ## Comprovação de envios e notas fiscais
 - [x] Histórico por título em Contas a Receber e Notas Fiscais; canal/destino/eventos separados, limites de comprovação explícitos, selos clicáveis e alerta conservador de autorização posterior.
 - [x] Consulta protegida por empresa e permissão; 10 testes passaram, SQL reaplicado em banco de teste. Controles reais isolados com respostas simuladas em 1280/390/320 px: abertura pelos selos, destinatários, eventos, alerta, ausência do script, atualizar e fechar; sem transbordo, mensagens ou alterações reais. Revisão independente sem achados críticos/altos.
-- [ ] Instalar script no banco próprio e validar evidências reais — depende do usuário.
+- [x] Conferidor enviado pelo usuário indicou instalado; isso verifica presença, não todas as definições/políticas.
+- [ ] Validar evidências reais do histórico — depende do usuário.
 
 ## Cobrança vencida — situação automática e Pix com encargos
 - [x] Identificar atraso ao abrir e consultar automaticamente o boleto existente, com aviso em caso de indisponibilidade e nova consulta manual.
@@ -24,7 +33,8 @@
 - [x] Pagamento confirmado remove Pix e bloqueia envio; boleto cancelado não cancela a dívida.
 - [x] Serviço v26 recalcula o Pix no envio manual e na leitura pública; consulta de taxas exclusiva do serviço por título e empresa, sem mudar as permissões das telas.
 - [x] 38 testes passaram; Deno check e compilação OK; janela real com respostas simuladas em 1280/390/320 px: consulta única, atraso, pagamento confirmado, banco indisponível, nova consulta e Pix dinâmico preservado. Nenhum boleto emitido ou mensagem enviada.
-- [ ] Executar conectcon-cobranca-pix-encargos.sql, publicar cobranca-regua-v26.ts e publicar o sistema; conferir uma cobrança real — depende do usuário no Supabase próprio.
+- [x] Conferidor do usuário indicou conectcon-cobranca-pix-encargos.sql instalado.
+- [ ] Confirmar motor de envios atualizado (v27 inclui v26) e conferir cobrança real — depende do usuário.
 
 ## Próximas frentes
 - [ ] Espaços & Reservas sob Perfil Gestor.
