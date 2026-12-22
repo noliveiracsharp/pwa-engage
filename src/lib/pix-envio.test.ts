@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { meioDaForma, erroValorPix, desfechoEnvio, erroPixEnvio, pixEnvioDe, pixEnvioVivo, podeLiberarPix, statusDoBanco, statusDoBoleto, statusDoRetorno, statusPagamentoBanco } from "./pix-envio";
+import { ajusteBoleto, erroValorBoleto, valorMinimoDaRecusa, meioDaForma, erroValorPix, desfechoEnvio, erroPixEnvio, pixEnvioDe, pixEnvioVivo, podeLiberarPix, statusDoBanco, statusDoBoleto, statusDoRetorno, statusPagamentoBanco } from "./pix-envio";
 
 describe("Envio de Pix pelo banco", () => {
   it("Registrar pagamento envia Pix e boleto; outras formas não disparam o banco", () => {
@@ -43,7 +43,7 @@ describe("Envio de Pix pelo banco", () => {
   });
   it("orienta a instalar o script ou atualizar o motor", () => {
     expect(erroPixEnvio("Could not find the function public.fn_pix_envio_reservar in the schema cache")).toMatch(/conectcon-pix-envio\.sql/);
-    expect(erroPixEnvio("Título sem boleto emitido.")).toMatch(/versão 5/);
+    expect(erroPixEnvio("Título sem boleto emitido.")).toMatch(/versão 6/);
     expect(erroPixEnvio("Inter recusou o Pix: chave inválida")).toBe("Inter recusou o Pix: chave inválida");
     expect(erroPixEnvio("Could not find the function public.fn_boleto_pagamento_reservar in the schema cache", "boleto")).toMatch(/boleto.*conectcon-pix-envio\.sql/);
   });
@@ -78,5 +78,18 @@ describe("Valor do Pix parcial", () => {
   });
   it("barra valor acima do saldo", () => {
     expect(erroValorPix(1000.01, 1000)).toMatch(/saldo/);
+  });
+  it("boleto vencido: o valor informado quita o saldo e a diferença é juros e multa ou desconto", () => {
+    expect(ajusteBoleto(1262.33, 1261.93)).toEqual({ acrescimo: 0.4, desconto: 0 });
+    expect(ajusteBoleto(1261.93, 1261.93)).toEqual({ acrescimo: 0, desconto: 0 });
+    expect(ajusteBoleto(1200, 1261.93)).toEqual({ acrescimo: 0, desconto: 61.93 });
+    for (const valor of [0, -1, NaN, Infinity]) expect(erroValorBoleto(valor)).toMatch(/maior que zero/);
+    expect(erroValorBoleto(1262.33)).toBeNull();
+  });
+  it("lê o valor mínimo que o banco informou ao recusar o boleto", () => {
+    expect(valorMinimoDaRecusa("Inter recusou o boleto: Pagamento mínimo aceito: R$ 1262.27. Gentileza alterar o valor total pago para prosseguir.")).toBe(1262.27);
+    expect(valorMinimoDaRecusa("Pagamento minimo aceito: R$ 1.262,27.")).toBe(1262.27);
+    expect(valorMinimoDaRecusa("Inter recusou o boleto: saldo insuficiente")).toBeNull();
+    expect(valorMinimoDaRecusa("")).toBeNull();
   });
 });

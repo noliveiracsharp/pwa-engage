@@ -17,7 +17,7 @@ import { rowId, text } from "@/lib/crud";
 import { chavePixExibir, rotuloTipoPix, temPix, type DadosBancarios, type TipoPix } from "@/lib/dados-bancarios";
 import { saldoTitulo } from "@/lib/financeiro";
 import { formatBRL } from "@/lib/orcamentos";
-import { erroValorPix, erroPixEnvio, pixEnvioDe, pixEnvioVivo, podeLiberarPix, statusPagamentoBanco, type MeioPagamentoBanco, type PixEnvio } from "@/lib/pix-envio";
+import { ajusteBoleto, erroMotorDesatualizado, erroValorBoleto, erroValorPix, valorMinimoDaRecusa, erroPixEnvio, pixEnvioDe, pixEnvioVivo, podeLiberarPix, statusPagamentoBanco, type MeioPagamentoBanco, type PixEnvio } from "@/lib/pix-envio";
 import type { Row } from "@/lib/row";
 import { cn } from "@/lib/utils";
 
@@ -51,13 +51,23 @@ export function PixEnvioDialog({ titulo, nome, dados, contas, envio, meio: meioP
   const pago = atual?.status === "pago";
   const meio: MeioPagamentoBanco = atual && (vivo || pago) ? atual.meio : meioPedido;
   const boleto = meio === "boleto";
-  const valor = boleto ? saldo : Number(valorTexto);
-  const erroValor = boleto ? null : erroValorPix(valor, saldo);
+  // Pix: valor até o saldo (parcial). Boleto: o valor que sai da conta quita o saldo; a diferença é juros e multa, ou desconto.
+  const valor = Number(valorTexto);
+  const erroValor = boleto ? erroValorBoleto(valor) : erroValorPix(valor, saldo);
+  const ajuste = boleto && !erroValor ? ajusteBoleto(valor, saldo) : { acrescimo: 0, desconto: 0 };
+  const comAjuste = ajuste.acrescimo > 0 || ajuste.desconto > 0;
+  const textoAjuste = ajuste.acrescimo > 0 ? `Inclui ${formatBRL(ajuste.acrescimo)} de juros e multa sobre o valor em aberto de ${formatBRL(saldo)}.`
+    : ajuste.desconto > 0 ? `Desconto de ${formatBRL(ajuste.desconto)} sobre o valor em aberto de ${formatBRL(saldo)}.` : "";
   const restante = Math.max(0, Math.round((saldo - valor) * 100) / 100);
   const parcial = !boleto && !erroValor && restante > 0;
   const lido = boleto ? lerBoleto(linha) : null;
   const dadosBoleto = lido && "boleto" in lido ? lido.boleto : null;
   const valorDiferente = !!dadosBoleto?.valor && Math.abs(dadosBoleto.valor - saldo) > 0.005;
+  const hoje = new Date(); const hojeISO = `${hoje.getFullYear()}-${String(hoje.getMonth() + 1).padStart(2, "0")}-${String(hoje.getDate()).padStart(2, "0")}`;
+  const vencido = !!dadosBoleto?.vencimento && dadosBoleto.vencimento < hojeISO;
+  // O banco informa o mínimo aceito ao recusar um boleto vencido: oferece usar esse valor, sem trocar sozinho.
+  const minimoBanco = boleto && atual?.status === "falhou" ? valorMinimoDaRecusa(atual.erro) : null;
+  const sugerirMinimo = minimoBanco !== null && Math.round(valor * 100) < Math.round(minimoBanco * 100);
   const destinoOk = boleto ? !!dadosBoleto : temPix(dados);
   const oQue = boleto ? "boleto" : "Pix";
 
@@ -76,7 +86,7 @@ export function PixEnvioDialog({ titulo, nome, dados, contas, envio, meio: meioP
   };
   const avisar = (e: PixEnvio) => {
     const meta = statusPagamentoBanco(e.meio, e.status);
-    if (e.status === "pago") toast.success(`${meta.label}. ${e.valor < saldo ? "O valor foi abatido; o saldo restante continua em aberto." : "O valor foi abatido da conta."}`);
+    if (e.status === "pago") toast.success(`${meta.label}. ${e.meio === "pix" && e.valor < saldo ? "O valor foi abatido; o saldo restante continua em aberto." : "O valor foi abatido da conta."}`);
     else if (e.status === "falhou") toast.error(e.erro || `${meta.label}.`);
     else if (e.status === "incerto") toast.error(e.erro || meta.ajuda);
     else toast.success(`${meta.label}.`);
@@ -85,8 +95,8 @@ export function PixEnvioDialog({ titulo, nome, dados, contas, envio, meio: meioP
   const enviar = async () => {
     if (!bancoDisponivel || !destinoOk || !conta || saldo <= 0 || erroValor) return;
     const ok = await confirmar(boleto ? {
-      title: `Pagar boleto de ${formatBRL(saldo)}?`,
-      description: `Boleto de ${nome || "fornecedor"}, linha digitável terminada em ${dadosBoleto?.linha.slice(-8) ?? ""}. O valor sai da conta ${nomeConta(conta)} e, depois de aceito pelo banco, não pode ser desfeito por aqui.`,
+      title: `Pagar boleto de ${formatBRL(valor)}?`,
+      description: `${textoAjuste ? `${textoAjuste} A conta é quitada. ` : ""}Boleto de ${nome || "fornecedor"}, linha digitável terminada em ${dadosBoleto?.linha.slice(-8) ?? ""}. O valor sai da conta ${nomeConta(conta)} e, depois de aceito pelo banco, não pode ser desfeito por aqui.`,
       confirmText: "Pagar boleto",
     } : {
       title: `Enviar Pix de ${formatBRL(valor)}?`,
@@ -95,18 +105,19 @@ export function PixEnvioDialog({ titulo, nome, dados, contas, envio, meio: meioP
     });
     if (!ok) return;
     await rodar("enviar", async () => {
+      // Motor antigo ignoraria o valor informado e enviaria o saldo: confere antes, sem movimentar nada.
+      if (parcial || comAjuste) {
+        const capacidades = await chamarBanco<{ pix_parcial?: boolean; boleto_valor?: boolean }>("pagamento_capacidades", {});
+        if ((parcial ? capacidades.pix_parcial : capacidades.boleto_valor) !== true) throw new Error(erroMotorDesatualizado());
+      }
       if (boleto && dadosBoleto && dadosBoleto.linha !== text(titulo["linha_digitavel"]).replace(/\D/g, "")) {
         const { error } = await supabase.from("financeiro_titulos").update({ linha_digitavel: dadosBoleto.linha } as never)
           .eq("id", text(rowId(titulo))).eq("empresa_id", text(titulo["empresa_id"]));
         if (error) throw new Error(`Não foi possível salvar a linha digitável: ${error.message}`);
       }
-      if (parcial) {
-        const capacidades = await chamarBanco<{ pix_parcial?: boolean }>("pagamento_capacidades", {});
-        if (capacidades.pix_parcial !== true) throw new Error('O motor bancário está desatualizado. Publique a versão 5 da função "banco-cobranca".');
-      }
       if (!pedido.current) pedido.current = crypto.randomUUID();
       setPedidoIniciado(true);
-      const r = await chamarBanco<{ envio?: unknown }>(boleto ? "boleto_pagar" : "pix_enviar", { titulo_id: text(rowId(titulo)), conta_id: contaId, pedido_id: pedido.current, ...(!boleto ? { valor } : {}) });
+      const r = await chamarBanco<{ envio?: unknown }>(boleto ? "boleto_pagar" : "pix_enviar", { titulo_id: text(rowId(titulo)), conta_id: contaId, pedido_id: pedido.current, ...(!boleto || comAjuste ? { valor } : {}) });
       const e = receber(r.envio);
       if (!e) throw new Error(`O banco não devolveu a situação do ${oQue}. Confira o extrato antes de tentar de novo.`);
       avisar(e);
@@ -196,9 +207,30 @@ export function PixEnvioDialog({ titulo, nome, dados, contas, envio, meio: meioP
                 </p>
               </div>
             )}
-            {boleto && valorDiferente && dadosBoleto?.valor && (
+            {boleto && (
+              <div className="space-y-1">
+                <Label htmlFor="boleto-valor">Valor a pagar (R$)</Label>
+                <InputMoeda id="boleto-valor" value={valorTexto} onChange={setValorTexto} disabled={!!ocupado || pedidoIniciado}
+                  aria-invalid={!!erroValor} aria-describedby="boleto-valor-ajuda" />
+                <p id="boleto-valor-ajuda" className={cn("text-sm", erroValor ? "text-destructive" : "text-muted-foreground")} aria-live="polite">
+                  {erroValor || (textoAjuste ? `${textoAjuste} A conta é quitada quando o banco confirmar.`
+                    : `Valor em aberto: ${formatBRL(saldo)}. Altere somente se o boleto tiver juros, multa ou desconto.`)}
+                </p>
+                {sugerirMinimo && minimoBanco !== null && (
+                  <Button type="button" variant="outline" size="sm" className="min-h-11 sm:min-h-9" disabled={!!ocupado || pedidoIniciado} onClick={() => setValorTexto(String(minimoBanco))}>
+                    Usar o mínimo informado pelo banco: {formatBRL(minimoBanco)}
+                  </Button>
+                )}
+              </div>
+            )}
+            {boleto && vencido && !comAjuste && !erroValor && dadosBoleto?.vencimento && (
               <p className="bg-warning/15 text-warning rounded-md p-3 text-sm" role="alert">
-                O valor no boleto ({formatBRL(dadosBoleto.valor)}) é diferente do valor em aberto da conta ({formatBRL(saldo)}). O pagamento sai pelo valor em aberto e o banco pode recusar. Se houver juros ou desconto, ajuste o valor da conta antes.
+                Este boleto venceu em {dataBR(dadosBoleto.vencimento)}. O banco só aceita o valor atualizado com juros e multa; pelo valor em aberto, o pagamento tende a ser recusado.
+              </p>
+            )}
+            {boleto && valorDiferente && !comAjuste && dadosBoleto?.valor && (
+              <p className="bg-warning/15 text-warning rounded-md p-3 text-sm" role="alert">
+                O valor no boleto ({formatBRL(dadosBoleto.valor)}) é diferente do valor em aberto da conta ({formatBRL(saldo)}). Confira o valor a pagar antes de enviar.
               </p>
             )}
             {contas.length === 0 ? (
@@ -212,7 +244,7 @@ export function PixEnvioDialog({ titulo, nome, dados, contas, envio, meio: meioP
             {!bancoDisponivel && <p role="alert" className="text-destructive text-sm">Não foi possível confirmar os pagamentos em andamento. Feche e abra novamente antes de enviar.</p>}
             <p className="text-muted-foreground text-xs">
               {boleto
-                ? "O boleto é enviado ao banco hoje, pelo valor em aberto. Se a conta exigir aprovação, ele fica aguardando no aplicativo do banco e a conta só é baixada quando o banco confirmar o pagamento."
+                ? "O boleto é enviado ao banco hoje, pelo valor informado. Se a conta exigir aprovação, ele fica aguardando no aplicativo do banco e a conta só é baixada quando o banco confirmar o pagamento."
                 : "O Pix é enviado pelo valor informado. Se a conta exigir aprovação, ele fica aguardando no aplicativo do banco e a conta só é baixada quando o banco confirmar."}
             </p>
           </>
@@ -234,7 +266,7 @@ export function PixEnvioDialog({ titulo, nome, dados, contas, envio, meio: meioP
           {!vivo && !pago && (
             <Button type="button" disabled={!bancoDisponivel || !!ocupado || !destinoOk || !conta || saldo <= 0 || !!erroValor} onClick={() => void enviar()}>
               {ocupado === "enviar" ? <Loader2 className="mr-1 h-4 w-4 animate-spin" /> : <Send className="mr-1 h-4 w-4" />}
-              {ocupado === "enviar" ? "Enviando…" : boleto ? `Pagar boleto de ${formatBRL(saldo)}` : `Enviar Pix de ${formatBRL(valor)}`}
+              {ocupado === "enviar" ? "Enviando…" : boleto ? `Pagar boleto de ${formatBRL(valor)}` : `Enviar Pix de ${formatBRL(valor)}`}
             </Button>
           )}
         </DialogFooter>

@@ -27,7 +27,8 @@ CREATE TABLE usuarios(id uuid PRIMARY KEY, empresa_id uuid, altera boolean);
 CREATE TABLE parceiros(id uuid PRIMARY KEY, empresa_id uuid, razao_social text);
 CREATE TABLE financeiro_contas_bancarias(id uuid PRIMARY KEY, empresa_id uuid, provedor_api text, api_ativo boolean);
 CREATE TABLE financeiro_titulos(id uuid PRIMARY KEY, empresa_id uuid, parceiro_id uuid, tipo text, status text DEFAULT 'aberto', descricao text,
-  valor numeric, valor_pago numeric, pago_em date, forma_pagamento text, conta_bancaria_id uuid, agendado_para date, vencimento date, linha_digitavel text);
+  valor numeric, valor_pago numeric, pago_em date, forma_pagamento text, conta_bancaria_id uuid, agendado_para date, vencimento date, linha_digitavel text,
+  juros numeric(14,2) NOT NULL DEFAULT 0, desconto numeric(14,2) NOT NULL DEFAULT 0);
 CREATE FUNCTION fin_rpc_empresa(p uuid) RETURNS uuid LANGUAGE sql STABLE AS $$
   SELECT u.empresa_id FROM usuarios u WHERE u.id = auth.uid() AND (p IS NULL OR p = u.empresa_id) $$;
 CREATE FUNCTION cond_financeiro_permissao(a text, p text) RETURNS boolean LANGUAGE sql STABLE AS $$
@@ -200,6 +201,45 @@ describe("Envio de Pix no banco de dados", () => {
     expect(await titulo(920)).toMatchObject({ status: "pago", valor_pago: "1000.00" });
   });
 
+  it("boleto vencido: paga com juros e multa, quita a conta e registra o acréscimo; com desconto também quita", async () => {
+    await login(101);
+    const novo = (n: number, valor: number, pago: number | null) => db.query(
+      "INSERT INTO financeiro_titulos(id,empresa_id,parceiro_id,tipo,descricao,valor,valor_pago,vencimento,linha_digitavel) VALUES ($1,$2,$3,'pagar','Servidor',$4,$5,'2026-12-18',$6)",
+      [id(n), id(1), id(12), valor, pago, LINHA]);
+    const comValor = (t: number, pedido: number, valor: number | string | null) => db.query<{ r: { assumido: boolean; envio: Envio & { valor_titulo: number } } }>(
+      "SELECT fn_boleto_pagamento_reservar_valor($1,$2,$3,$4::numeric) r", [id(t), id(50), id(pedido), valor]);
+    const encargos = async (n: number) => (await db.query<{ juros: string; desconto: string }>("SELECT juros::text, desconto::text FROM financeiro_titulos WHERE id=$1", [id(n)])).rows[0]!;
+    await novo(930, 1261.93, null);
+    for (const valor of [0, -1, 0.001, "NaN", "Infinity", null]) await expect(comValor(930, 60, valor)).rejects.toThrow(/valor/i);
+    const r = (await comValor(930, 60, 1262.33)).rows[0]!.r;
+    expect(r.envio).toMatchObject({ meio: "boleto", valor: 1262.33, valor_titulo: 1261.93 });
+    // Mesmo pedido nunca troca o valor nem paga de novo.
+    expect((await comValor(930, 60, 1300)).rows[0]!.r).toMatchObject({ assumido: false, envio: { valor: 1262.33 } });
+    await concluir(60, "aguardando_aprovacao", "tx-60");
+    expect(await titulo(930)).toMatchObject({ status: "aberto", valor_pago: null });
+    await concluir(60, "pago"); await concluir(60, "pago");
+    expect(await titulo(930)).toMatchObject({ status: "pago", valor_pago: "1262.33", forma_pagamento: "Boleto" });
+    expect(await encargos(930)).toEqual({ juros: "0.40", desconto: "0.00" });
+    // Com desconto e pagamento parcial anterior: quita o saldo e guarda o desconto.
+    await novo(931, 500, 200);
+    expect((await comValor(931, 61, 290)).rows[0]!.r.envio).toMatchObject({ valor: 290, valor_titulo: 300 });
+    await concluir(61, "pago");
+    expect(await titulo(931)).toMatchObject({ status: "pago", valor_pago: "490.00" });
+    expect(await encargos(931)).toEqual({ juros: "0.00", desconto: "10.00" });
+    // Sem valor informado continua pelo saldo, sem juros nem desconto.
+    await novo(932, 80, null);
+    expect((await reservarBoleto(932, 50, 62)).envio).toMatchObject({ valor: 80, valor_titulo: 80 });
+    await concluir(62, "pago");
+    expect(await titulo(932)).toMatchObject({ status: "pago", valor_pago: "80.00" });
+    expect(await encargos(932)).toEqual({ juros: "0.00", desconto: "0.00" });
+    for (const usuario of [103, 102]) {
+      await login(usuario);
+      await novo(933 + usuario, 50, null);
+      await expect(comValor(933 + usuario, 63, 51)).rejects.toThrow(/permissão/);
+    }
+    await login(101);
+  });
+
   it("a reserva parcial exige a mesma permissão e o mesmo escopo de empresa", async () => {
     for (const usuario of [103, 102]) {
       await login(usuario);
@@ -243,5 +283,9 @@ describe("Atualização de quem já tinha só o envio de Pix", () => {
     expect(r.rows).toEqual([{ titulo_id: id(900), meio: "pix", status: "aguardando_aprovacao" }]);
     const b = await antigo.query<{ r: { envio: Envio } }>("SELECT fn_boleto_pagamento_reservar($1,$2,$3) r", [id(908), id(50), id(30)]);
     expect(b.rows[0]?.r.envio).toMatchObject({ meio: "boleto", linha_digitavel: LINHA });
+    // Pagamento enviado antes da atualização (sem o saldo quitado gravado) baixa pelo próprio valor, como antes.
+    await antigo.query("SELECT fn_pix_envio_concluir($1,'pago')", [id(1)]);
+    const t = await antigo.query<{ status: string; valor_pago: string; juros: string }>("SELECT status, valor_pago::text, juros::text FROM financeiro_titulos WHERE id=$1", [id(900)]);
+    expect(t.rows[0]).toEqual({ status: "pago", valor_pago: "1000.00", juros: "0.00" });
   }, 30000);
 });

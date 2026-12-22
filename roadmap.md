@@ -503,3 +503,8 @@
 - [x] Meu Condomínio → Canais de envio: WhatsApp e e-mail próprios, com a situação de quem envia; em branco usa administradora e depois a empresa acima.
 - [x] Avisos, chamados e estoque do condomínio seguem a mesma ordem de WhatsApp.
 - [ ] Ativar e testar com envio real — aguarda rodar conectcon-condominios-canais-envio.sql e publicar a função cobranca-regua v23 no banco próprio.
+
+## Contas a Pagar — boleto vencido pelo banco
+- [x] Valor a pagar editável no boleto (juros e multa, ou desconto), com o mínimo informado pelo banco oferecido após a recusa.
+- [x] Banco de dados e motor bancário versão 6 entregues; 35 testes e tela conferida em 1280 e 390 px com o banco simulado.
+- [ ] Rodar conectcon-pix-envio-v6.sql e publicar a função banco-cobranca versão 6 — depende do usuário no banco próprio.

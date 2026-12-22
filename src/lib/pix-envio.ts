@@ -1,5 +1,5 @@
 /** Pagamentos pelo banco integrado em Contas a Pagar: Pix na chave do fornecedor e boleto pela linha digitável.
- *  Regras puras, espelhadas na função "banco-cobranca" (versão 5) e em supabase/sql/conectcon-pix-envio.sql. */
+ *  Regras puras, espelhadas na função "banco-cobranca" (versão 6) e em supabase/sql/conectcon-pix-envio.sql. */
 export type MeioPagamentoBanco = "pix" | "boleto";
 /** Só estas formas enviam dinheiro pela integração; as demais continuam na baixa manual. */
 export const meioDaForma = (forma: string): MeioPagamentoBanco | null => forma === "Pix" ? "pix" : forma === "Boleto" ? "boleto" : null;
@@ -86,8 +86,9 @@ export function podeLiberarPix(e: { status: unknown; tem_protocolo: unknown; cri
 }
 
 export const SCRIPT_PIX = "conectcon-pix-envio.sql";
-/** Versão da função "banco-cobranca" que paga boleto e trata Pix e boleto na mesma consulta. */
-export const VERSAO_MOTOR_BANCO = 5;
+/** Versão da função "banco-cobranca" que paga boleto pelo valor informado (juros, multa ou desconto). */
+export const VERSAO_MOTOR_BANCO = 6;
+export const erroMotorDesatualizado = () => `O motor bancário está desatualizado. Publique a versão ${VERSAO_MOTOR_BANCO} da função "banco-cobranca".`;
 /** Traduz o erro para quem está na tela. */
 export function erroPixEnvio(msg: string, meio: MeioPagamentoBanco = "pix"): string {
   if (/fn_pix_envio|fn_boleto_pagamento|_pag_banco|schema cache|does not exist|PGRST202/i.test(msg)) {
@@ -95,7 +96,8 @@ export function erroPixEnvio(msg: string, meio: MeioPagamentoBanco = "pix"): str
       ? `O pagamento de boleto pelo banco ainda não foi instalado no banco de dados. Rode o script ${SCRIPT_PIX} no SQL Editor.`
       : `O envio de Pix ainda não foi instalado no banco de dados. Rode o script ${SCRIPT_PIX} no SQL Editor.`;
   }
-  if (/T[ií]tulo sem boleto emitido|A[cç][aã]o desconhecida|conta que recebe|ainda n[aã]o (paga|consulta) boleto/i.test(msg)) return `O motor bancário está desatualizado. Publique a versão ${VERSAO_MOTOR_BANCO} da função "banco-cobranca".`;
+  if (/T[ií]tulo sem boleto emitido|A[cç][aã]o desconhecida|conta que recebe|ainda n[aã]o (paga|consulta) boleto/i.test(msg)) return erroMotorDesatualizado();
+  if (/fn_boleto_pagamento_reservar_valor|valor_titulo/i.test(msg)) return `O pagamento de boleto com juros ou desconto ainda não foi instalado no banco de dados. Rode o script ${SCRIPT_PIX} no SQL Editor.`;
   return msg || (meio === "boleto" ? "Não foi possível pagar o boleto." : "Não foi possível enviar o Pix.");
 }
 
@@ -122,4 +124,21 @@ export function erroValorPix(valor: number, saldo: number): string | null {
   if (!Number.isFinite(valor) || valor <= 0) return "Informe um valor do Pix maior que zero.";
   if (Math.round(valor * 100) > Math.round(saldo * 100)) return "O valor do Pix não pode superar o saldo em aberto.";
   return null;
+}
+
+const centavos = (v: number) => Math.round(v * 100);
+/** Boleto: o valor informado é o que sai da conta e quita todo o saldo em aberto; a diferença é juros e multa, ou desconto. */
+export function ajusteBoleto(valor: number, saldo: number): { acrescimo: number; desconto: number } {
+  const d = centavos(valor) - centavos(saldo);
+  return { acrescimo: d > 0 ? d / 100 : 0, desconto: d < 0 ? -d / 100 : 0 };
+}
+export function erroValorBoleto(valor: number): string | null {
+  return !Number.isFinite(valor) || valor <= 0 ? "Informe um valor do boleto maior que zero." : null;
+}
+/** Valor mínimo informado pelo banco ao recusar um boleto vencido ("Pagamento mínimo aceito: R$ 1262.27"). */
+export function valorMinimoDaRecusa(erro: string): number | null {
+  const t = /m[ií]nimo aceito:?\s*(?:R\$)?\s*(\d[\d.,]*\d|\d)/i.exec(erro)?.[1];
+  if (!t) return null;
+  const n = Number(/,\d{1,2}$/.test(t) ? t.replace(/\./g, "").replace(",", ".") : t.replace(/,/g, ""));
+  return Number.isFinite(n) && n > 0 ? centavos(n) / 100 : null;
 }
