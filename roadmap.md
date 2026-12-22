@@ -1,10 +1,9 @@
 ## Equipe dentro da empresa escolhida
 - [x] Colaboradores, Perfil de Acesso, Fluxos e Pessoas viram abas dentro da ficha da empresa; Master trabalha na empresa aberta, sem trocar a empresa do topo. Funções continua única para o sistema.
-- [x] Abas do topo de Empresas mantidas, com aviso de qual empresa são os dados (opção em uso na pergunta feita ao usuário).
+- [x] Abas de equipe saíram do topo de Empresas (resposta do usuário: só dentro da empresa); ficam no topo apenas para quem não consegue abrir a própria empresa na lista.
 - [x] Master sem empresa escolhida no cadastro do colaborador grava na empresa em uso, não na empresa do próprio Master.
 - [x] 4 testes; ficha real conferida em 1280 e 390 px com o usuário de teste e Master simulado, gravações bloqueadas.
 - [ ] Validar com um Master real abrindo outra empresa — depende do usuário.
-- [ ] Decidir se as abas saem do topo — aguarda resposta do usuário.
 
 ## Preços de produtos e serviços — quatro casas decimais
 - [x] Permitir digitação e exibição de até quatro casas no custo e na venda, incluindo recálculo do catálogo.

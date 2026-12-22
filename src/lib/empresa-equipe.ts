@@ -19,3 +19,16 @@ export function escopoEquipe(p: { empresaId: string; operadora: boolean; isMaste
   if (p.isMaster) return "contexto";
   return p.minhaEmpresaId !== "" && p.minhaEmpresaId === p.empresaId ? "propria" : null;
 }
+
+/**
+ * As telas da empresa saem do topo de Empresas: o caminho é abrir a empresa na lista.
+ * Ficam no topo só para quem não teria esse caminho (sem leitura da lista, ou cuja
+ * própria empresa não aparece nela como operadora), para ninguém perder o acesso.
+ */
+export function abasDoTopoEmpresas<T extends { path: string }>(
+  abas: T[],
+  p: { podeAbrirLista: boolean; isMaster: boolean; minhaEmpresaNaLista: boolean },
+): T[] {
+  const temCaminho = p.podeAbrirLista && (p.isMaster || p.minhaEmpresaNaLista);
+  return temCaminho ? abas.filter((a) => !ehTelaDaEmpresa(a.path)) : abas;
+}
