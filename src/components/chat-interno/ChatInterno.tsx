@@ -30,6 +30,15 @@ import { TarefasChat, NovaTarefa } from "@/components/chat-interno/TarefasChat";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { GerenciarGrupo } from "@/components/chat-interno/GerenciarGrupo";
 import { tabelaLeitura } from "@/lib/procedures-lista";
+import { lerPlanner } from "@/lib/planner-escopo";
+import {
+  contarNaoLidasAbas,
+  escolherAbaInicial,
+  formatarBadgeChat,
+  ordenarAtendentesChat,
+  ordenarGruposChat,
+  type AbaChatInterno,
+} from "@/lib/chat-interno-badges";
 
 /** Chamada ativa fica fora dos componentes: fechar/reorganizar o chat não derruba a ligação. */
 type ChamadaAtiva = Chamada & { canalId: string; empresaId: string; me: string; nome: string; titulo: string };
@@ -134,6 +143,7 @@ export function ChatInterno({ sidebarOpen, onAbrir, condominioId }: { sidebarOpe
   const acoplado = expanded && desktop && !!dockEl;
   const [busca, setBusca] = useState("");
   const [sel, setSel] = useState<Sel | null>(null);
+  const [aba, setAba] = useState<AbaChatInterno>("atendentes");
   const [criando, setCriando] = useState(false);
   const [gNome, setGNome] = useState("");
   const [gMembros, setGMembros] = useState<Set<string>>(new Set());
@@ -180,6 +190,38 @@ export function ChatInterno({ sidebarOpen, onAbrir, condominioId }: { sidebarOpe
     },
   });
 
+  const { data: tarefasChat = [] } = useQuery({
+    queryKey: ["tarefas-usuarios", me, empresaId],
+    enabled: !condo && !!me && !!empresaId,
+    retry: false,
+    queryFn: async () => {
+      try {
+        return await lerPlanner<Row[]>("fn_planner_tarefas", { p_empresa_id: empresaId, p_usuario_id: me });
+      } catch {
+        return [] as Row[];
+      }
+    },
+  });
+
+  // Mantém o badge de Tarefas atualizado mesmo quando a aba ainda não foi aberta.
+  useEffect(() => {
+    if (condo || !me || !empresaId) return;
+    const ch = supabase
+      .channel(`chat_interno_tarefas_badge:${me}`)
+      .on("postgres_changes", { event: "*", schema: "public", table: "tarefas_usuarios" }, () => {
+        void qc.invalidateQueries({ queryKey: ["tarefas-usuarios", me, empresaId] });
+      })
+      .subscribe();
+    return () => {
+      void supabase.removeChannel(ch);
+    };
+  }, [condo, me, empresaId, qc]);
+
+  const tarefasPendentes = useMemo(
+    () => tarefasChat.filter((t) => String(t["responsavel_id"] ?? "") === me && t["status"] === "aguardando").length,
+    [tarefasChat, me],
+  );
+
   const [naoLidas, setNaoLidas] = useState<Record<string, number>>({});
   const [piscar, setPiscar] = useState(false);
   const ctxRef = useRef({ open, usuarios, grupos });
@@ -199,7 +241,19 @@ export function ChatInterno({ sidebarOpen, onAbrir, condominioId }: { sidebarOpe
         if (!meus.includes(canal)) return;
         const { open: aberto, usuarios: us, grupos: gs } = ctxRef.current;
         if (aberto && canalAberto === canal && !document.hidden) return;
-        const grupo = gs.find((g) => String(g["id"]) === canal);
+        let grupo = gs.find((g) => String(g["id"]) === canal);
+        if (!grupo) {
+          // Grupo recém-criado pode ainda não estar no cache local: verifica o tipo do canal.
+          const { data: canalInfo } = await consultaPorProcedure(supabase, "chat_interno_canais", () => supabase.from("chat_interno_canais"))
+            .select("id,tipo,nome")
+            .eq("id", canal)
+            .limit(1);
+          const info = (canalInfo?.[0] as Row | undefined);
+          if (info && info["tipo"] === "grupo") {
+            grupo = info;
+            void qc.invalidateQueries({ queryKey: ["chat-interno-grupos", me, empresaId] });
+          }
+        }
         const autor = us.find((u) => String(u["id"]) === rem);
         const nomeAutor = String(pick(autor ?? {}, ["nome"], "Colega"));
         const chave = grupo ? canal : rem;
@@ -268,10 +322,19 @@ export function ChatInterno({ sidebarOpen, onAbrir, condominioId }: { sidebarOpe
     setNaoLidas((n) => (n[chave] ? { ...n, [chave]: 0 } : n));
   }, [sel, open]);
 
-  const totalNaoLidas = Object.values(naoLidas).reduce((a, b) => a + b, 0);
+  const contagens = useMemo(
+    () => contarNaoLidasAbas({ naoLidas, usuarios, grupos, tarefasPendentes, condo }),
+    [naoLidas, usuarios, grupos, tarefasPendentes, condo],
+  );
+  const totalNaoLidas = contagens.total;
+
   useEffect(() => {
-    if (totalNaoLidas === 0) setPiscar(false);
-  }, [totalNaoLidas]);
+    if (contagens.totalMensagens === 0) setPiscar(false);
+  }, [contagens.totalMensagens]);
+
+  useEffect(() => {
+    if (condo && aba === "tarefas") setAba("atendentes");
+  }, [condo, aba]);
 
   // O chat só fecha pelo botão de fechar (sem clique fora/ESC), para não derrubar chamadas.
   const painelRef = useRef<HTMLDivElement>(null);
@@ -318,10 +381,22 @@ export function ChatInterno({ sidebarOpen, onAbrir, condominioId }: { sidebarOpe
 
   const lista = useMemo(() => {
     const t = busca.trim().toLowerCase();
-    return usuarios
-      .filter((u) => !t || String(pick(u, ["nome"], "")).toLowerCase().includes(t))
-      .sort((a, b) => Number(online.has(String(b["id"]))) - Number(online.has(String(a["id"]))));
-  }, [usuarios, busca, online]);
+    const filtrados = usuarios.filter((u) => !t || String(pick(u, ["nome"], "")).toLowerCase().includes(t));
+    return ordenarAtendentesChat(filtrados, online, naoLidas);
+  }, [usuarios, busca, online, naoLidas]);
+
+  const gruposOrdenados = useMemo(() => ordenarGruposChat(grupos, naoLidas), [grupos, naoLidas]);
+
+  const alternarPainel = () => {
+    setOpen((o) => {
+      if (!o) {
+        onAbrir?.();
+        setAba((atual) => escolherAbaInicial({ ...contagens, condo, atual }));
+      }
+      return !o;
+    });
+    setPiscar(false);
+  };
 
   return (
     <>
@@ -330,7 +405,7 @@ export function ChatInterno({ sidebarOpen, onAbrir, condominioId }: { sidebarOpe
           <button
             ref={botaoRef}
             type="button"
-            onClick={() => { setOpen((o) => { if (!o) onAbrir?.(); return !o; }); setPiscar(false); }}
+            onClick={alternarPainel}
             aria-label="Chat da equipe"
             className={cn(
               "flex items-center gap-3 rounded-md px-3 py-2 text-sm font-medium text-sidebar-foreground transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground",
@@ -343,7 +418,7 @@ export function ChatInterno({ sidebarOpen, onAbrir, condominioId }: { sidebarOpe
               {totalNaoLidas > 0 && (
                 <span className="absolute -top-2 -right-2 flex h-4 min-w-4 items-center justify-center">
                   {piscar && <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-destructive opacity-75" />}
-                  <span className="relative rounded-full bg-destructive px-1 text-[10px] font-bold leading-4 text-destructive-foreground">{totalNaoLidas > 9 ? "9+" : totalNaoLidas}</span>
+                  <span className="relative rounded-full bg-destructive px-1 text-[10px] font-bold leading-4 text-destructive-foreground">{formatarBadgeChat(totalNaoLidas, 9)}</span>
                 </span>
               )}
             </span>
@@ -449,11 +524,46 @@ export function ChatInterno({ sidebarOpen, onAbrir, condominioId }: { sidebarOpe
               />
             </div>
           ) : (
-            <Tabs defaultValue="atendentes" className="flex min-h-0 flex-1 flex-col animate-in fade-in">
-              <TabsList className={cn("mx-4 mt-3 grid", condo ? "grid-cols-2" : "grid-cols-3")}>
-                <TabsTrigger value="atendentes" className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground">{condo ? "Pessoas" : "Atendentes"}</TabsTrigger>
-                <TabsTrigger value="grupos" className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground">Grupos</TabsTrigger>
-                {!condo && <TabsTrigger value="tarefas" className="data-[state=active]:bg-primary data-[state=active]:text-primary-foreground">Tarefas</TabsTrigger>}
+            <Tabs value={aba} onValueChange={(v) => setAba(v as AbaChatInterno)} className="flex min-h-0 flex-1 flex-col animate-in fade-in">
+              <TabsList className={cn("mx-3 mt-3 grid overflow-visible sm:mx-4", condo ? "grid-cols-2" : "grid-cols-3")}>
+                <TabsTrigger
+                  value="atendentes"
+                  aria-label={contagens.atendentes > 0 ? `${condo ? "Pessoas" : "Atendentes"}, ${contagens.atendentes} não lida${contagens.atendentes > 1 ? "s" : ""}` : (condo ? "Pessoas" : "Atendentes")}
+                  className="relative overflow-visible px-1.5 max-sm:text-xs data-[state=active]:bg-primary data-[state=active]:text-primary-foreground"
+                >
+                  <span className="truncate">{condo ? "Pessoas" : "Atendentes"}</span>
+                  {contagens.atendentes > 0 && (
+                    <span className="pointer-events-none absolute -top-2 -right-1 z-10 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[10px] font-bold leading-none text-destructive-foreground shadow-sm">
+                      {formatarBadgeChat(contagens.atendentes)}
+                    </span>
+                  )}
+                </TabsTrigger>
+                <TabsTrigger
+                  value="grupos"
+                  aria-label={contagens.grupos > 0 ? `Grupos, ${contagens.grupos} não lida${contagens.grupos > 1 ? "s" : ""}` : "Grupos"}
+                  className="relative overflow-visible px-1.5 max-sm:text-xs data-[state=active]:bg-primary data-[state=active]:text-primary-foreground"
+                >
+                  <span className="truncate">Grupos</span>
+                  {contagens.grupos > 0 && (
+                    <span className="pointer-events-none absolute -top-2 -right-1 z-10 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[10px] font-bold leading-none text-destructive-foreground shadow-sm">
+                      {formatarBadgeChat(contagens.grupos)}
+                    </span>
+                  )}
+                </TabsTrigger>
+                {!condo && (
+                  <TabsTrigger
+                    value="tarefas"
+                    aria-label={contagens.tarefas > 0 ? `Tarefas, ${contagens.tarefas} pendente${contagens.tarefas > 1 ? "s" : ""}` : "Tarefas"}
+                    className="relative overflow-visible px-1.5 max-sm:text-xs data-[state=active]:bg-primary data-[state=active]:text-primary-foreground"
+                  >
+                    <span className="truncate">Tarefas</span>
+                    {contagens.tarefas > 0 && (
+                      <span className="pointer-events-none absolute -top-2 -right-1 z-10 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-[10px] font-bold leading-none text-destructive-foreground shadow-sm">
+                        {formatarBadgeChat(contagens.tarefas)}
+                      </span>
+                    )}
+                  </TabsTrigger>
+                )}
               </TabsList>
               <TabsContent value="atendentes" className="flex min-h-0 flex-1 flex-col">
                 <div className="relative mx-4 my-3">
@@ -524,8 +634,8 @@ export function ChatInterno({ sidebarOpen, onAbrir, condominioId }: { sidebarOpe
                     </div>
                     <ScrollArea className="min-h-0 flex-1">
                       <div className="space-y-0.5 px-2 pb-3">
-                        {grupos.length === 0 && <p className="px-3 py-6 text-center text-sm text-muted-foreground">Nenhum grupo criado ainda.</p>}
-                        {grupos.map((g) => (
+                        {gruposOrdenados.length === 0 && <p className="px-3 py-6 text-center text-sm text-muted-foreground">Nenhum grupo criado ainda.</p>}
+                        {gruposOrdenados.map((g) => (
                           <button key={String(g["id"])} type="button" onClick={() => setSel({ tipo: "grupo", canal: g })} className="flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left hover:bg-accent">
                             <Avatar className="h-10 w-10"><AvatarFallback><Users className="h-4 w-4" /></AvatarFallback></Avatar>
                             <p className="truncate text-sm font-medium">{String(g["nome"] ?? "Grupo")}</p>

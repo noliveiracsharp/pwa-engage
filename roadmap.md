@@ -1,3 +1,8 @@
+## Chat da equipe — badges nas abas e abertura direta
+- [x] Badges de contagem nas abas Atendentes, Grupos e Tarefas, alinhados ao badge do ícone lateral (sem chaves órfãs de outra empresa).
+- [x] Abertura automática na aba com notificações; atendentes e grupos com não lidas no topo; grupos recém-criados reconhecidos em tempo real.
+- [ ] Conferir recebimento em tempo real entre dois usuários após publicar — depende do uso real.
+
 ## CRM consolidado no cliente
 - [x] Lead no cadastro (chave "É Lead?"), selo e filtro na lista; Oferta ganha converte em cliente e registra na linha do tempo.
 - [x] Contatos do relacionamento na aba CRM (separados dos contatos de cobrança): cargo, telefone, e-mail, nascimento, aniversário e relacionamento a cada X dias (padrão 90), com mensagens padrão da empresa.
