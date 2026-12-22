@@ -6,6 +6,8 @@ import { useTableRows } from "@/lib/crud";
 import { pick } from "@/lib/row";
 import { SUBMENU_REGISTRY } from "@/lib/submenu-registry";
 import { usePagePermissions } from "@/hooks/usePagePermissions";
+import { useAuth } from "@/hooks/useAuth";
+import { ehTelaDaEmpresa } from "@/lib/empresa-equipe";
 
 const PAGINA = "__pagina__";
 
@@ -29,6 +31,8 @@ export function SubmenuTabs({ children }: { children: ReactNode }) {
   const { data: funcoes = [] } = useTableRows("funcoes");
   const pai = funcoes.find((f) => String(f["path"] ?? "") === pathname);
   const [aba, setAba] = useState<string>(PAGINA);
+  const { empresa } = useAuth();
+  const empresaEmUso = String(pick(empresa ?? {}, ["nome", "titulo", "nome_fantasia", "razao_social"]) ?? "");
   // Perfil sem leitura na tela principal (só em alguma aba): esconde a aba principal.
   const permsPai = usePagePermissions(pathname);
   const semPrincipal = !permsPai.loading && !permsPai.canRead && abas.length > 0;
@@ -72,6 +76,11 @@ export function SubmenuTabs({ children }: { children: ReactNode }) {
         const C = SUBMENU_REGISTRY[a.path]!;
         return (
           <TabsContent key={a.id} value={a.path}>
+            {ativa === a.path && pathname === "/empresas" && ehTelaDaEmpresa(a.path) && empresaEmUso && (
+              <p className="bg-muted text-muted-foreground mb-3 rounded-md px-3 py-2 text-sm">
+                Dados de <strong className="text-foreground">{empresaEmUso}</strong>, a empresa em uso. Para trabalhar em outra, abra a empresa na lista e use as abas dentro dela.
+              </p>
+            )}
             {ativa === a.path && (
               <Suspense fallback={<p className="text-muted-foreground text-sm">Carregando…</p>}>
                 <C />

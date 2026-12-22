@@ -228,8 +228,10 @@ function UsuariosPage() {
         return;
       }
       values["empresa_id"] = escolhida && ids.has(escolhida) ? values["empresa_id"] : userEmpresaId;
-    } else if (!text(values["empresa_id"]) && userEmpresaId) {
-      values["empresa_id"] = userEmpresaId;
+    } else if (!text(values["empresa_id"])) {
+      // Master sem empresa escolhida: o colaborador fica na empresa em que ele está trabalhando.
+      const emUso = text(empresaAtual ? rowId(empresaAtual) : "") || userEmpresaId;
+      if (emUso) values["empresa_id"] = emUso;
     }
     if (pw.senha !== pw.confirma) {
       toast.error("As senhas não conferem.");

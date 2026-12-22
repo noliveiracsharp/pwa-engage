@@ -9,7 +9,7 @@ import { chaveEmpresaPadrao, empresaAoSair } from "@/lib/empresa-padrao";
 
 const CTX_KEY = "atendeai.empresaContexto";
 /** Mude este valor a cada atualização publicada: força novo login de todos. */
-const APP_RELEASE = "2026-12-22-crm-planner-40";
+const APP_RELEASE = "2026-12-22-empresa-equipe-41";
 const RELEASE_KEY = "atendeai.release";
 
 type AuthContextValue = {
@@ -230,6 +230,20 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 }
 
 export const useAuth = () => useContext(AuthContext);
+
+/**
+ * Empresa aberta na ficha (Master): as telas de equipe dentro dela leem e gravam nessa empresa,
+ * exatamente como se ela estivesse escolhida no topo, sem trocar a empresa do restante do sistema.
+ */
+export function AuthEscopoEmpresa({ empresa, children }: { empresa: Row; children: ReactNode }) {
+  const auth = useAuth();
+  const id = String(pick<string | number>(empresa, ["id"]) ?? "");
+  const value = useMemo(
+    () => (auth.isMaster && id ? { ...auth, empresa, empresaContextoId: id } : auth),
+    [auth, empresa, id],
+  );
+  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+}
 
 /** Contexto local: não altera login, perfil nem a empresa global do ERP. */
 export function AuthEscopoFinanceiro({ empresa, children }: { empresa: Row; children: ReactNode }) {

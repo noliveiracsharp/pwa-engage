@@ -17,6 +17,9 @@ import { passaClassificacao, SEM_CLASSIFICACAO } from "@/lib/filtro-classificaca
 import { caminhoClassificacao, useClassificacoes } from "@/components/parceiros/ClassificacaoField";
 import { formatCpfCnpj, formatPhoneDisplay, matchesAny } from "@/lib/input-masks";
 import { tabelaLeitura } from "@/lib/procedures-lista";
+import { useSubmenuAbas } from "@/hooks/useMenu";
+import { ehTelaDaEmpresa } from "@/lib/empresa-equipe";
+import { SUBMENU_REGISTRY } from "@/lib/submenu-registry";
 
 export const Route = createFileRoute("/_authenticated/empresas")({
   staticData: { sitemap: false },
@@ -88,6 +91,8 @@ function EmpresasPage() {
     const paiPerms = { canRead: perms.canRead, canCreate: perms.canCreate, canUpdate: perms.canUpdate, canDelete: perms.canDelete };
     return secoesComPermissao(base, paiPerms, definidas, perms.subtabs.map((t) => ({ ...t, kind: subtabKind(t), label: t.descricao })));
   }, [funcoes, perms]);
+  // Colaboradores, perfis, fluxos e pessoas liberados ao perfil abrem dentro da empresa escolhida.
+  const abasEquipe = useSubmenuAbas("/empresas").filter((a) => ehTelaDaEmpresa(a.path) && SUBMENU_REGISTRY[a.path]);
   const [f, setF] = useState({ busca: "", status: "todos", tipo: "operadoras", classificacao: [] as string[] });
   const { data: classificacoes = [] } = useClassificacoes();
 
@@ -209,6 +214,7 @@ function EmpresasPage() {
         empresa={record}
         saving={save.isPending}
         sections={sections}
+        abasEquipe={abasEquipe}
         readOnly={record ? !perms.canUpdate : !perms.canCreate}
         onSave={(values) => save.mutate({ values, original: record }, { onSuccess: () => setOpen(false) })}
       />

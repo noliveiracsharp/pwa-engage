@@ -23,7 +23,9 @@ import { IaConfigPainel } from "@/components/financeiro/IaConfigDialog";
 import { EmpresaEmailPainel } from "@/components/empresas/EmpresaEmailPainel";
 import { FocusNfeSync } from "@/components/empresas/FocusNfeSync";
 import { useAudit } from "@/lib/audit";
-import { useAuth } from "@/hooks/useAuth";
+import { AuthEscopoEmpresa, useAuth } from "@/hooks/useAuth";
+import { ConteudoAbaFilha } from "@/components/layout/SubmenuTabs";
+import { escopoEquipe } from "@/lib/empresa-equipe";
 import { rowId, useTableRows } from "@/lib/crud";
 import { TODOS_QUADROS } from "@/lib/etiquetas";
 import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sheet";
@@ -701,7 +703,11 @@ type Props = {
   /** Submenus (funções filhas) na ordem e com o título da tabela funcoes. */
   sections?: Array<{ key: string; kind: string; label: string; perms: ChildPerms }>;
   readOnly?: boolean;
+  /** Telas da equipe (colaboradores, perfis, fluxos, pessoas) liberadas ao perfil: viram abas desta empresa. */
+  abasEquipe?: Array<{ path: string; label: string }>;
 };
+
+const ABA_EQUIPE = "__eq:";
 
 const DEFAULT_SECTIONS = [
   { key: "dados", kind: "dados", label: "Dados", perms: FULL },
@@ -711,7 +717,7 @@ const DEFAULT_SECTIONS = [
   { key: "notas", kind: "notas", label: "Notas rápidas", perms: FULL },
 ];
 
-export function EmpresaSheet({ open, onOpenChange, empresa, saving, onSave, sections, readOnly }: Props) {
+export function EmpresaSheet({ open, onOpenChange, empresa, saving, onSave, sections, readOnly, abasEquipe = [] }: Props) {
   // Instâncias pertencem à empresa editada: aba dentro do formulário.
   const comSecoes = !!sections && sections.length > 0;
   const todas = comSecoes ? sections! : DEFAULT_SECTIONS;
@@ -724,6 +730,20 @@ export function EmpresaSheet({ open, onOpenChange, empresa, saving, onSave, sect
   if (comSecoes) readOnly = false;
   const [cnpjLoading, setCnpjLoading] = useState(false);
   const { empresaId: empresaAtivaId } = useAudit();
+  const { isMaster: souMaster, usuario } = useAuth();
+  const empresaAbertaId = empresa ? text(rowId(empresa)) : "";
+  const escopoEq = escopoEquipe({
+    empresaId: empresaAbertaId,
+    operadora: !!empresa && empresa["is_tenant"] !== false,
+    isMaster: souMaster,
+    minhaEmpresaId: text(pick(usuario ?? {}, ["empresa_id", "id_empresa", "empresaid"])),
+  });
+  const equipe = escopoEq ? abasEquipe : [];
+  const primeiraAba = tabs[0]!.key;
+  const [aba, setAba] = useState(primeiraAba);
+  // Cada abertura (ou troca de empresa) começa nos dados cadastrais.
+  useEffect(() => { if (open) setAba(primeiraAba); }, [open, empresaAbertaId, primeiraAba]);
+  const naEquipe = aba.startsWith(ABA_EQUIPE);
 
   async function lookupCnpj(value: string) {
     const cnpj = digitsOnly(value);
@@ -995,12 +1015,12 @@ export function EmpresaSheet({ open, onOpenChange, empresa, saving, onSave, sect
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent className="w-full overflow-y-auto pb-0 sm:max-w-2xl">
+      <SheetContent className="w-full overflow-y-auto pb-0 sm:max-w-none md:w-[60vw]">
         <SheetHeader className="px-4 pb-4">
           <SheetTitle className="pr-8">{title}</SheetTitle>
         </SheetHeader>
 
-        <Tabs key={tabs[0]!.key} defaultValue={tabs[0]!.key} className="px-4">
+        <Tabs key={primeiraAba} value={aba} onValueChange={setAba} className="min-w-0 px-4">
           <div className="flex flex-wrap items-center gap-2">
             <TabsList className="h-auto flex-wrap">
               {tabs.map((t) => (
@@ -1008,6 +1028,9 @@ export function EmpresaSheet({ open, onOpenChange, empresa, saving, onSave, sect
               ))}
               {empresa && iaSecao && <TabsTrigger value="__ia">Inteligência Artificial</TabsTrigger>}
               {empresa && emailSecao && rowId(empresa) !== undefined && <TabsTrigger value="__email">E-mail</TabsTrigger>}
+              {equipe.map((a) => (
+                <TabsTrigger key={a.path} value={`${ABA_EQUIPE}${a.path}`}>{a.label}</TabsTrigger>
+              ))}
             </TabsList>
             {empresa && docSecao && rowId(empresa) !== undefined && (
               <div className="ml-auto">
@@ -1170,6 +1193,18 @@ export function EmpresaSheet({ open, onOpenChange, empresa, saving, onSave, sect
               <EmpresaEmailPainel empresaId={text(rowId(empresa))} readOnly={!emailSecao?.perms.canUpdate} />
             )}
           </TabsContent>
+          {empresa && equipe.map((a) => (
+            <TabsContent key={a.path} value={`${ABA_EQUIPE}${a.path}`} className="mt-4 min-w-0 space-y-3">
+              <p className="bg-muted text-muted-foreground rounded-md px-3 py-2 text-sm">
+                Você está trabalhando em <strong className="text-foreground">{text(pick(empresa, ["nome", "titulo", "nome_fantasia", "razao_social"], "esta empresa"))}</strong>. O que for cadastrado ou alterado aqui fica nesta empresa.
+              </p>
+              {aba === `${ABA_EQUIPE}${a.path}` && (
+                escopoEq === "contexto"
+                  ? <AuthEscopoEmpresa empresa={empresa}><ConteudoAbaFilha path={a.path} /></AuthEscopoEmpresa>
+                  : <ConteudoAbaFilha path={a.path} />
+              )}
+            </TabsContent>
+          ))}
           <TabsContent value="__ia" className="mt-4">
             {empresa && text(rowId(empresa)) === text(empresaAtivaId) ? (
               <IaConfigPainel readOnly={!iaSecao?.perms.canUpdate} />
@@ -1182,12 +1217,19 @@ export function EmpresaSheet({ open, onOpenChange, empresa, saving, onSave, sect
         </Tabs>
 
         <div className="bg-background sticky bottom-0 z-10 mt-4 flex justify-end gap-2 border-t px-6 py-4">
-          <Button variant="outline" onClick={() => onOpenChange(false)}>
-            Cancelar
-          </Button>
-          <Button onClick={submit} disabled={saving || dadosLocked}>
-            {saving ? "Salvando…" : "Salvar"}
-          </Button>
+          {naEquipe ? (
+            // Cada tela da equipe grava por conta própria: aqui só resta fechar a ficha.
+            <Button variant="outline" onClick={() => onOpenChange(false)}>Fechar</Button>
+          ) : (
+            <>
+              <Button variant="outline" onClick={() => onOpenChange(false)}>
+                Cancelar
+              </Button>
+              <Button onClick={submit} disabled={saving || dadosLocked}>
+                {saving ? "Salvando…" : "Salvar"}
+              </Button>
+            </>
+          )}
         </div>
       </SheetContent>
     </Sheet>
