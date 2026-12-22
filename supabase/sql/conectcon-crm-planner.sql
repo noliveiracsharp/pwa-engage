@@ -1,4 +1,5 @@
 -- CRM → Planner. Execute depois de conectcon-crm-consolidado.sql e dos scripts do Planner.
+-- v2: nomes de empresas compatíveis com titulo/nome e aliases legados.
 -- Reaplicável. Não altera a régua nem envia mensagens. Aniversários são projeções anuais, não tarefas.
 BEGIN;
 ALTER TABLE public.tarefas_usuarios ADD COLUMN IF NOT EXISTS crm_interacao_id uuid REFERENCES public.crm_interacoes(id) ON DELETE SET NULL;
@@ -33,7 +34,7 @@ BEGIN
       RAISE EXCEPTION 'Sem permissão para alterar a próxima ação de outra pessoa.' USING ERRCODE='42501';
     END IF;
   END IF;
-  SELECT coalesce(nullif(e.nome_fantasia,''),e.razao_social) INTO nome_cliente FROM public.empresas e WHERE e.id=NEW.cliente_id;
+  SELECT coalesce(nullif(to_jsonb(e)->>'titulo',''),nullif(to_jsonb(e)->>'nome_fantasia',''),nullif(to_jsonb(e)->>'nome',''),to_jsonb(e)->>'razao_social') INTO nome_cliente FROM public.empresas e WHERE e.id=NEW.cliente_id;
   dia := (NEW.proxima_acao_em AT TIME ZONE 'America/Sao_Paulo')::date;
   INSERT INTO public.tarefas_usuarios(empresa_id,criado_por,responsavel_id,titulo,descricao,data_entrega,data_planejada,status,crm_interacao_id)
   VALUES(NEW.empresa_id,NEW.usuario_id,NEW.usuario_id,'[CRM] '||NEW.proxima_acao_tipo||' — '||coalesce(nome_cliente,'Cliente'),NEW.texto,dia,dia,'andamento',NEW.id)
@@ -51,7 +52,7 @@ DROP TRIGGER IF EXISTS crm_planner_remover ON public.crm_interacoes;
 CREATE TRIGGER crm_planner_remover BEFORE DELETE ON public.crm_interacoes FOR EACH ROW EXECUTE FUNCTION public.crm_planner_sincronizar();
 -- Instalação não reabre tarefas concluídas. Só materializa ações existentes com autoria válida.
 INSERT INTO public.tarefas_usuarios(empresa_id,criado_por,responsavel_id,titulo,descricao,data_entrega,data_planejada,status,crm_interacao_id)
-SELECT i.empresa_id,i.usuario_id,i.usuario_id,'[CRM] '||i.proxima_acao_tipo||' — '||coalesce(nullif(e.nome_fantasia,''),e.razao_social,'Cliente'),i.texto,
+SELECT i.empresa_id,i.usuario_id,i.usuario_id,'[CRM] '||i.proxima_acao_tipo||' — '||coalesce(nullif(to_jsonb(e)->>'titulo',''),nullif(to_jsonb(e)->>'nome_fantasia',''),nullif(to_jsonb(e)->>'nome',''),to_jsonb(e)->>'razao_social','Cliente'),i.texto,
  (i.proxima_acao_em AT TIME ZONE 'America/Sao_Paulo')::date,(i.proxima_acao_em AT TIME ZONE 'America/Sao_Paulo')::date,'andamento',i.id
 FROM public.crm_interacoes i JOIN public.usuarios u ON u.id=i.usuario_id AND u.empresa_id=i.empresa_id JOIN public.empresas e ON e.id=i.cliente_id
 WHERE i.proxima_acao_em IS NOT NULL AND nullif(btrim(i.proxima_acao_tipo),'') IS NOT NULL
@@ -72,7 +73,7 @@ BEGIN
   IF p_de IS NULL OR p_ate IS NULL OR p_ate<p_de OR p_ate-p_de>400 THEN RAISE EXCEPTION 'Selecione até 400 dias.'; END IF;
   SELECT coalesce(jsonb_agg(jsonb_build_object('id',s.id,'cliente_id',s.cliente_id,'nome',s.nome,'cargo',s.cargo,
     'cliente',s.cliente,'telefone',s.telefone,'email',s.email,'dia',s.dia) ORDER BY s.dia,s.nome),'[]'::jsonb) INTO resultado FROM (
-    SELECT c.id,c.cliente_id,c.nome,c.cargo,c.telefone,c.email,coalesce(nullif(e.nome_fantasia,''),e.razao_social) cliente,
+    SELECT c.id,c.cliente_id,c.nome,c.cargo,c.telefone,c.email,coalesce(nullif(to_jsonb(e)->>'titulo',''),nullif(to_jsonb(e)->>'nome_fantasia',''),nullif(to_jsonb(e)->>'nome',''),to_jsonb(e)->>'razao_social') cliente,
       public.crm_planner_aniversario_data(c.data_nascimento,y.ano) dia
     FROM public.crm_contatos c JOIN public.empresas e ON e.id=c.cliente_id AND e.empresa_pai_id=v
     CROSS JOIN generate_series(extract(year FROM p_de)::int,extract(year FROM p_ate)::int) y(ano)

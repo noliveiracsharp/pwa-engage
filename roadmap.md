@@ -1,4 +1,5 @@
 ## Integração CRM e Planner
+- [x] Corrigir nomes de empresas nos três caminhos do SQL (instalação, ações e aniversários); testes usam titulo/nome sem os aliases de parceiros.
 - [x] Próximas ações viram tarefas vinculadas, sem duplicar ao editar; conclusão preservada no Planner.
 - [x] Aniversários anuais no calendário, separados de produtividade e disparos.
 - [x] Filtros processados de leads sem contato há mais de 30/60 dias e nunca contatados.

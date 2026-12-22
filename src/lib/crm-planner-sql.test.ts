@@ -14,7 +14,7 @@ describe('CRM Planner no banco',()=>{
   CREATE FUNCTION app_ve_tudo() RETURNS boolean LANGUAGE sql AS $$SELECT coalesce(current_setting('teste.gestor',true),'true')='true'$$;
   CREATE FUNCTION fin_rpc_empresa(uuid) RETURNS uuid LANGUAGE sql AS $$SELECT CASE WHEN $1='${id(1)}'::uuid THEN $1 END$$;
   CREATE FUNCTION planner_empresa(uuid) RETURNS uuid LANGUAGE plpgsql AS $$BEGIN IF auth.uid() IS NULL OR $1<>'${id(1)}'::uuid THEN RAISE EXCEPTION 'Empresa não autorizada';END IF;RETURN $1;END$$;
-  CREATE TABLE empresas(id uuid PRIMARY KEY,empresa_pai_id uuid,nome_fantasia text,razao_social text,is_lead boolean);
+  CREATE TABLE empresas(id uuid PRIMARY KEY,empresa_pai_id uuid,titulo text,nome text,is_lead boolean);
   CREATE TABLE usuarios(id uuid PRIMARY KEY,empresa_id uuid);
   CREATE TABLE crm_interacoes(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),empresa_id uuid,cliente_id uuid,usuario_id uuid,texto text,tipo text,proxima_acao_em timestamptz,proxima_acao_tipo text,ocorrido_em timestamptz DEFAULT now());
   CREATE TABLE tarefas_usuarios(id uuid PRIMARY KEY DEFAULT gen_random_uuid(),empresa_id uuid,criado_por uuid,responsavel_id uuid,titulo text,descricao text,data_entrega date,data_planejada date,status text);
@@ -23,10 +23,15 @@ describe('CRM Planner no banco',()=>{
   INSERT INTO empresas VALUES('${id(1)}',null,'ConectCon','ConectCon',false),('${id(2)}','${id(1)}','Cliente','Cliente',true),('${id(3)}','${id(1)}','Nunca','Nunca',true),('${id(4)}','${id(9)}','Oculto','Oculto',true);
   INSERT INTO usuarios VALUES('${id(10)}','${id(1)}'),('${id(11)}','${id(1)}');
   INSERT INTO crm_contatos VALUES('${id(20)}','${id(2)}','${id(1)}','Ana','Síndica',null,null,true,'1980-02-29','${id(10)}'),('${id(21)}','${id(2)}','${id(1)}','Bia','Gerente',null,null,true,'1980-02-28','${id(11)}'),('${id(22)}','${id(4)}','${id(9)}','Oculta','Gerente',null,null,true,'1980-02-28','${id(10)}');
+  INSERT INTO crm_interacoes(id,empresa_id,cliente_id,usuario_id,texto,tipo,proxima_acao_tipo,proxima_acao_em) VALUES('${id(29)}','${id(1)}','${id(2)}','${id(10)}','Ação anterior à instalação','nota','visita','2026-12-23T12:00Z');
   SET teste.auth='${id(10)}';`);
   await db.exec(sql); await db.exec(sql);
  });
  afterAll(async()=>{await db.close()});
+ it('instala e reaplica com titulo/nome sem aliases legados, materializando a ação existente uma única vez',async()=>{
+  expect(await rows(`select titulo,descricao from tarefas_usuarios where crm_interacao_id='${id(29)}'`)).toEqual([{titulo:'[CRM] visita — Cliente',descricao:'Ação anterior à instalação'}]);
+  await db.exec(`delete from crm_interacoes where id='${id(29)}'`);
+ });
  it('ação cria uma tarefa, edição não duplica e usa data de São Paulo',async()=>{
   await db.exec(`insert into crm_interacoes(id,empresa_id,cliente_id,usuario_id,texto,tipo,proxima_acao_tipo,proxima_acao_em) values('${id(30)}','${id(1)}','${id(2)}','${id(10)}','Ligar sobre contrato','nota','ligacao','2026-12-23T01:00:00Z');`);
   expect((await rows('select data_entrega::text, titulo from tarefas_usuarios'))[0]).toMatchObject({data_entrega:'2026-12-22',titulo:'[CRM] ligacao — Cliente'});
@@ -47,7 +52,7 @@ describe('CRM Planner no banco',()=>{
  });
  it('aniversários anuais: gestão vê empresa, colaborador seus contatos, sem gerar tarefas',async()=>{
   const fn=`fn_crm_planner_aniversarios('${id(1)}','2027-02-28','2027-02-28')`;
-  expect(await rpc(fn)).toMatchObject([{nome:'Ana',dia:'2027-02-28'},{nome:'Bia',dia:'2027-02-28'}]);
+  expect(await rpc(fn)).toMatchObject([{nome:'Ana',cliente:'Cliente',dia:'2027-02-28'},{nome:'Bia',cliente:'Cliente',dia:'2027-02-28'}]);
   await db.exec("SET teste.gestor='false'");expect(await rpc(fn)).toMatchObject([{nome:'Ana'}]);await db.exec("SET teste.gestor='true'");
   expect(await rows('select id from tarefas_usuarios')).toHaveLength(1);
   await expect(rpc(`fn_crm_planner_aniversarios('${id(9)}','2027-02-28','2027-02-28')`)).rejects.toThrow('Empresa não autorizada');
