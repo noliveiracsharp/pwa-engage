@@ -86,31 +86,40 @@ export function CampoVariaveis({ value, onChange, variaveis, empresaId, rows = 8
     escolher(chave);
   };
 
+  // O botão fica ao lado (linha única) ou acima (texto longo) do campo, nunca por cima do que foi digitado.
+  const botao = (
+    <Button type="button" variant={linha ? "outline" : "ghost"} size="sm" className={cn("shrink-0 px-2 text-xs", linha ? "h-9" : "h-7")} onMouseDown={(e) => e.preventDefault()} onClick={abrirLista} title="Inserir variável" aria-label="Inserir variável">
+      <Braces className="mr-1 h-3.5 w-3.5" aria-hidden="true" />Variável
+    </Button>
+  );
+
   return (
     <div className={cn("relative", className)}>
-      <Textarea
-        ref={ref}
-        rows={linha ? 1 : rows}
-        value={value}
-        className={cn(linha && "min-h-9 resize-none overflow-hidden whitespace-nowrap pr-24", campoClassName)}
-        placeholder={placeholder}
-        onChange={(e) => { onChange(e.target.value); atualizarGatilho(e.target.value, e.target.selectionStart); }}
-        onClick={(e) => atualizarGatilho(value, e.currentTarget.selectionStart)}
-        onBlur={() => setTimeout(() => { if (!criando) setGatilho(null); }, 150)}
-        onKeyDown={(e) => {
-          if (linha && e.key === "Enter" && !gatilho) { e.preventDefault(); return; }
-          if (!gatilho || criando) return;
-          if (e.key === "ArrowDown") { e.preventDefault(); setAtivo((a) => Math.min(a + 1, Math.max(filtradas.length - 1, 0))); }
-          else if (e.key === "ArrowUp") { e.preventDefault(); setAtivo((a) => Math.max(a - 1, 0)); }
-          else if ((e.key === "Enter" || e.key === "Tab") && filtradas[ativo]) { e.preventDefault(); escolher(filtradas[ativo].chave); }
-          else if (e.key === "Escape") { e.preventDefault(); setGatilho(null); }
-        }}
-      />
-      <Button type="button" variant="ghost" size="sm" className={cn("absolute right-1 h-7 px-2 text-xs", linha ? "top-1" : "top-1")} onMouseDown={(e) => e.preventDefault()} onClick={abrirLista} title="Inserir variável">
-        <Braces className="mr-1 h-3.5 w-3.5" />Variável
-      </Button>
+      <div className={linha ? "flex items-center gap-1.5" : "flex flex-col gap-1"}>
+        {!linha && <div className="flex justify-end">{botao}</div>}
+        <Textarea
+          ref={ref}
+          rows={linha ? 1 : rows}
+          value={value}
+          title={linha && value ? value : undefined}
+          className={cn(linha && "min-h-9 min-w-0 flex-1 resize-none overflow-hidden whitespace-nowrap", campoClassName)}
+          placeholder={placeholder}
+          onChange={(e) => { onChange(e.target.value); atualizarGatilho(e.target.value, e.target.selectionStart); }}
+          onClick={(e) => atualizarGatilho(value, e.currentTarget.selectionStart)}
+          onBlur={() => setTimeout(() => { if (!criando) setGatilho(null); }, 150)}
+          onKeyDown={(e) => {
+            if (linha && e.key === "Enter" && !gatilho) { e.preventDefault(); return; }
+            if (!gatilho || criando) return;
+            if (e.key === "ArrowDown") { e.preventDefault(); setAtivo((a) => Math.min(a + 1, Math.max(filtradas.length - 1, 0))); }
+            else if (e.key === "ArrowUp") { e.preventDefault(); setAtivo((a) => Math.max(a - 1, 0)); }
+            else if ((e.key === "Enter" || e.key === "Tab") && filtradas[ativo]) { e.preventDefault(); escolher(filtradas[ativo].chave); }
+            else if (e.key === "Escape") { e.preventDefault(); setGatilho(null); }
+          }}
+        />
+        {linha && botao}
+      </div>
       {gatilho && (
-        <div className="absolute right-0 left-0 z-50 mt-1 max-h-72 overflow-y-auto rounded-md border border-border bg-popover p-1 text-sm shadow-lg" onMouseDown={(e) => e.preventDefault()}>
+        <div className="absolute top-full right-0 left-0 z-50 mt-1 max-h-72 overflow-y-auto rounded-md border border-border bg-popover p-1 text-sm shadow-lg" onMouseDown={(e) => e.preventDefault()}>
           {filtradas.length === 0 && !criando && <p className="px-2 py-1.5 text-xs text-muted-foreground">Nenhuma variável encontrada.</p>}
           {!criando && filtradas.map((v, i) => (
             <button key={v.chave} type="button" onClick={() => escolher(v.chave)} className={cn("flex w-full items-center justify-between gap-2 rounded px-2 py-1.5 text-left", i === ativo ? "bg-accent" : "hover:bg-accent")}>

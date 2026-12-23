@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
@@ -33,6 +33,9 @@ import { IaPropriedades } from "@/components/fluxos/IaPropriedades";
 import { SimuladorFluxo } from "@/components/fluxos/SimuladorFluxo";
 import { TesteHttp } from "@/components/fluxos/TesteHttp";
 import { PainelEntrada } from "@/components/fluxos/PainelEntrada";
+import { ModelosHttp, useModelosHttp } from "@/components/fluxos/ModelosHttp";
+import { dadosModeloPadrao } from "@/lib/fluxos-http-modelos";
+import { configRepeticao } from "@/lib/fluxos-externo";
 import {
   CATALOGO, dadosPadrao, nomeTipo, resumoNo, saidasDoNo, temEntrada,
   type CategoriaNo, type DadosNo, type TipoNo,
@@ -63,7 +66,7 @@ function variaveisDoFluxo(nos: FluxoNode[]): VariavelDef[] {
     const t = n.data.tipo;
     if (t === "http") {
       const b = v || "resposta";
-      out.push({ chave: b, descricao: "Resposta da API (use .campo)" }, { chave: `${b}_status`, descricao: "Status HTTP" }, { chave: `${b}_erro`, descricao: "Erro da chamada" });
+      out.push({ chave: b, descricao: "Resposta da API (use .campo)" }, { chave: `${b}_status`, descricao: "Status HTTP" }, { chave: `${b}_erro`, descricao: "Erro da chamada (vazio quando deu certo)" }, { chave: `${b}_tentativas`, descricao: "Quantas vezes a API foi chamada" });
     } else if (t === "cnpj") {
       const p = String(n.data["prefixo"] || "empresa");
       for (const c of CAMPOS_CNPJ) out.push({ chave: `${p}_${c}`, descricao: `CNPJ consultado: ${c.replace("_", " ")}` });
@@ -268,7 +271,29 @@ function FluxosPage() {
   const qc = useQueryClient();
   const { empresa } = useAuth();
   const empresaId = empresa ? String(empresa["id"]) : null;
-  const { screenToFlowPosition } = useReactFlow();
+  const { screenToFlowPosition, fitView } = useReactFlow();
+  const modelosQ = useModelosHttp(empresaId);
+
+  // Dentro da ficha da empresa, o desenho ocupa exatamente o espaço livre da ficha,
+  // para o fluxo e os controles de zoom ficarem sempre à vista.
+  const raizRef = useRef<HTMLDivElement>(null);
+  const [altura, setAltura] = useState<number | null>(null);
+  useEffect(() => {
+    const el = raizRef.current;
+    const ficha = el?.closest<HTMLElement>('[role="dialog"]');
+    if (!el || !ficha) return;
+    const medir = () => {
+      const rodape = ficha.querySelector<HTMLElement>("[data-rodape-ficha]");
+      const topo = el.getBoundingClientRect().top - ficha.getBoundingClientRect().top + ficha.scrollTop;
+      const livre = ficha.clientHeight - topo - (rodape?.offsetHeight ?? 0) - 24;
+      setAltura(Math.round(Math.max(livre, Math.min(520, window.innerHeight * 0.7))));
+    };
+    medir();
+    const ro = new ResizeObserver(medir);
+    ro.observe(ficha);
+    window.addEventListener("resize", medir);
+    return () => { ro.disconnect(); window.removeEventListener("resize", medir); };
+  }, []);
 
   const fluxosQ = useQuery({
     queryKey: ["fluxos_atendimento", empresaId],
@@ -330,6 +355,14 @@ function FluxosPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fluxoId, fluxo?.["updated_at"]]);
 
+  // Ao abrir ou trocar de fluxo, enquadra o desenho inteiro na área visível.
+  const alturaPronta = altura !== null;
+  useEffect(() => {
+    if (!fluxoId) return;
+    const t = setTimeout(() => void fitView({ padding: 0.15, maxZoom: 1 }), 120);
+    return () => clearTimeout(t);
+  }, [fluxoId, alturaPronta, fitView]);
+
   const onConnect = useCallback(
     (c: Connection) => setEdges((es) => addEdge({ ...c, type: "ligacao" }, es.filter((e) => !(e.source === c.source && e.sourceHandle === c.sourceHandle)))),
     [setEdges],
@@ -380,7 +413,9 @@ function FluxosPage() {
     if (!fluxo) { toast.info("Crie ou selecione um fluxo primeiro"); return; }
     const id = `${tipo}-${Date.now().toString(36)}`;
     const position = pos ?? screenToFlowPosition({ x: window.innerWidth / 2, y: window.innerHeight / 2 });
-    setNodes((ns) => [...ns, { id, type: "bloco", position, data: comResumo({ tipo, ...dadosPadrao(tipo) }) }]);
+    // Bloco de requisição nasce com o modelo padrão da empresa, quando há um.
+    const modelo = tipo === "http" ? dadosModeloPadrao(modelosQ.data ?? []) : null;
+    setNodes((ns) => [...ns, { id, type: "bloco", position, data: comResumo({ tipo, ...dadosPadrao(tipo), ...(modelo ?? {}) }) }]);
     setSelId(id);
   };
 
@@ -399,8 +434,11 @@ function FluxosPage() {
   };
 
   const sel = nodes.find((n) => n.id === selId && !ehNota(n));
-  const atualizarSel = (patch: DadosNo) =>
+  const atualizarSel = (patch: DadosNo) => {
     setNodes((ns) => ns.map((n) => (n.id === selId ? { ...n, data: comResumo({ ...n.data, ...patch } as NoData) } : n)));
+    // "Seguir mesmo se falhar" deixa o bloco com uma saída só: a ligação da saída Falha deixa de existir.
+    if (patch["sempre_seguir"] === true) setEdges((es) => es.filter((e) => !(e.source === selId && e.sourceHandle === "falha")));
+  };
   const duplicarNo = useCallback((id: string) => {
     const novoId = `copia-${Date.now().toString(36)}`;
     setNodes((ns) => {
@@ -518,7 +556,7 @@ function FluxosPage() {
   }, [nodes, trilhaTeste]);
 
   return (
-    <div className="flex h-[calc(100dvh-8rem)] min-h-[520px] flex-col gap-3">
+    <div ref={raizRef} style={altura ? { height: altura, minHeight: 0 } : undefined} className="flex h-[calc(100dvh-8rem)] min-h-[520px] flex-col gap-3">
       <div className="flex flex-wrap items-center gap-2">
         <Workflow aria-hidden className="size-5 text-primary max-sm:hidden" />
         <Select value={fluxoId} onValueChange={setFluxoId}>
@@ -645,8 +683,8 @@ function FluxosPage() {
               >
                 <Background gap={18} />
                 <Controls className="overflow-hidden rounded-md border border-border !shadow-sm [&_button]:!border-border [&_button]:!bg-card [&_button]:!text-foreground [&_button:hover]:!bg-muted [&_button_svg]:!fill-current" />
-                <MiniMap pannable zoomable className="!bg-card" />
-                <Panel position="top-right" className="flex gap-1 rounded-lg border bg-card p-1 shadow-sm">
+                <MiniMap pannable zoomable className="!bg-card max-sm:!hidden" />
+                <Panel position="top-right" className="flex max-w-[calc(100%-1.5rem)] flex-wrap justify-end gap-1 rounded-lg border bg-card p-1 shadow-sm">
                   <Button size="sm" variant={modoSelecao ? "ghost" : "secondary"} onClick={() => setModoSelecao(false)} title="Arrastar o quadro" aria-pressed={!modoSelecao}><Hand className="size-4" /> Mover</Button>
                   <Button size="sm" variant={modoSelecao ? "secondary" : "ghost"} onClick={() => setModoSelecao(true)} title="Arraste para marcar vários blocos (ou segure Shift)" aria-pressed={modoSelecao}><BoxSelect className="size-4" /> Selecionar</Button>
                   <Button size="sm" variant="ghost" onClick={adicionarNota} title="Adicionar anotação colorida"><StickyNote className="size-4" /> Anotação</Button>
@@ -815,6 +853,12 @@ function MidiaMensagem({ d, atualizar }: { d: DadosNo; atualizar: (p: DadosNo) =
   );
 }
 
+/** Modelos de requisição da empresa do fluxo aberto. */
+function ModelosDoBloco({ d, atualizar }: { d: DadosNo; atualizar: (p: DadosNo) => void }) {
+  const { empresaId } = useContext(VarsCtx);
+  return <ModelosHttp empresaId={empresaId} d={d} aplicar={atualizar} />;
+}
+
 function Propriedades({ no, atualizar, quadros, etapas, campos, fluxos }: {
   no: FluxoNode; atualizar: (p: DadosNo) => void; quadros: Row[]; etapas: Row[]; campos: Row[]; fluxos: Row[];
 }) {
@@ -889,9 +933,14 @@ function Propriedades({ no, atualizar, quadros, etapas, campos, fluxos }: {
           <p className="text-xs text-muted-foreground">Mesma consulta da tela de Empresas. Saída <strong>Encontrado</strong> quando o CNPJ existe; senão segue por <strong>Não encontrado / inválido</strong>.</p>
         </>
       );
-    case "http":
+    case "http": {
+      const metodo = s("metodo") || "GET";
+      const repetir = d["repetir"] === true;
+      const rep = configRepeticao({ ...d, repetir: true });
+      const v = s("variavel") || "resposta";
       return (
         <>
+          <ModelosDoBloco d={d} atualizar={atualizar} />
           <Campo label="Método">
             <Select value={s("metodo") || "GET"} onValueChange={(v) => atualizar({ metodo: v })}>
               <SelectTrigger><SelectValue /></SelectTrigger>
@@ -914,8 +963,53 @@ function Propriedades({ no, atualizar, quadros, etapas, campos, fluxos }: {
           <Campo label="Guardar resposta em" ajuda={`Use {{${s("variavel") || "resposta"}.campo}} nas mensagens, ou trate listas no bloco JavaScript. O status fica em {{${s("variavel") || "resposta"}_status}}.`}>
             <Input value={s("variavel")} onChange={(e) => atualizar({ variavel: e.target.value })} />
           </Campo>
+          <fieldset className="min-w-0 space-y-3 rounded-md border p-3">
+            <legend className="px-1 text-sm font-medium">Se a requisição der erro</legend>
+            <div className="flex items-center justify-between gap-3">
+              <Label htmlFor="http-repetir" className="text-sm font-normal">Tentar de novo automaticamente<span className="block text-xs text-muted-foreground">Repete só erro temporário: API sem resposta, tempo esgotado, 429 ou 5xx. Erros como 400, 401, 403 e 404 não são repetidos.</span></Label>
+              <Switch id="http-repetir" checked={repetir} onCheckedChange={(x) => atualizar(x ? { repetir: true, tentativas: rep.repeticoes, intervalo: rep.intervaloMs / 1000 } : { repetir: false })} />
+            </div>
+            {repetir && (
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Campo label="Repetir até">
+                  <Select value={String(rep.repeticoes)} onValueChange={(x) => atualizar({ tentativas: Number(x) })}>
+                    <SelectTrigger aria-label="Quantas vezes repetir"><SelectValue /></SelectTrigger>
+                    <SelectContent sort={false}>
+                      <SelectItem value="1">1 vez</SelectItem>
+                      <SelectItem value="2">2 vezes</SelectItem>
+                      <SelectItem value="3">3 vezes</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </Campo>
+                <Campo label="Intervalo">
+                  <Select value={String(rep.intervaloMs / 1000)} onValueChange={(x) => atualizar({ intervalo: Number(x) })}>
+                    <SelectTrigger aria-label="Intervalo entre as tentativas"><SelectValue /></SelectTrigger>
+                    <SelectContent sort={false}>
+                      <SelectItem value="1">1 segundo</SelectItem>
+                      <SelectItem value="2">2 segundos</SelectItem>
+                      <SelectItem value="5">5 segundos</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </Campo>
+              </div>
+            )}
+            {repetir && metodo !== "GET" && (
+              <p role="note" className="rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-xs">Atenção: com {metodo}, se a API demorar a responder e a chamada for repetida, a ação pode acontecer duas vezes do outro lado (por exemplo, dois cadastros). Use só se a API aceitar a mesma chamada repetida.</p>
+            )}
+            <div className="flex items-center justify-between gap-3">
+              <Label htmlFor="http-sempre" className="text-sm font-normal">Seguir o fluxo mesmo se falhar<span className="block text-xs text-muted-foreground">O bloco passa a ter uma única saída. Ligado, a ligação da saída Falha é removida.</span></Label>
+              <Switch id="http-sempre" checked={d["sempre_seguir"] === true} onCheckedChange={(x) => atualizar({ sempre_seguir: x })} />
+            </div>
+            <p className="text-xs text-muted-foreground">
+              {d["sempre_seguir"] === true
+                ? <>Para tratar o erro adiante, use uma Condição com <code>{`{{${v}_erro}}`}</code> (vazio quando deu certo) ou <code>{`{{${v}_status}}`}</code>.</>
+                : <>A saída <strong>Falha</strong> só é usada {repetir ? "depois que as tentativas acabam ou quando o erro é definitivo" : "quando a requisição dá erro"}. O motivo fica em <code>{`{{${v}_erro}}`}</code>.</>}
+              {" "}O total de chamadas fica em <code>{`{{${v}_tentativas}}`}</code>. Cada chamada espera até 10 segundos e o bloco inteiro, até 30.
+            </p>
+          </fieldset>
         </>
       );
+    }
     case "codigo":
       return (
         <Campo label="Código JavaScript" ajuda="Use input.<variável> (respostas de API já vêm como objeto/lista). Faça return { nome: valor } — cada chave vira uma variável para os próximos blocos, ex.: {{lista}}.">

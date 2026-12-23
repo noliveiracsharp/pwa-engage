@@ -1,3 +1,11 @@
+## Fluxos de Atendimento — requisição HTTP
+- [x] Botão Variável ao lado (linha única) ou acima (texto longo) do campo, sem cobrir o texto.
+- [x] Modelos de requisição por empresa: salvar, usar como cópia independente, marcar o padrão dos novos blocos e excluir.
+- [x] Tratamento de erro no bloco: repetir erro temporário (até 3 vezes, 1/2/5 s), saída Falha só no fim, e "Seguir o fluxo mesmo se falhar" com saída única.
+- [x] Fluxo em destaque dentro da ficha da empresa: ficha larga na aba de Fluxos, desenho na altura livre e enquadrado ao abrir.
+- [x] 14 testes de regras + 5 do script; conferido em 1440 e 390 px com fluxo e banco simulados, sem gravar nada.
+- [ ] Rodar conectcon-fluxos-http-modelos.sql e validar com uma API real — depende do usuário.
+
 ## Equipe dentro da empresa escolhida
 - [x] Colaboradores, Perfil de Acesso, Fluxos e Pessoas viram abas dentro da ficha da empresa; Master trabalha na empresa aberta, sem trocar a empresa do topo. Funções continua única para o sistema.
 - [x] Abas de equipe saíram do topo de Empresas (resposta do usuário: só dentro da empresa); ficam no topo apenas para quem não consegue abrir a própria empresa na lista.

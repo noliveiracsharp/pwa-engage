@@ -21,27 +21,83 @@ export function lerCabecalhos(texto: string, vars: Record<string, string>) {
   return h;
 }
 
-export async function executarHttp(d: Record<string, unknown>, vars: Record<string, string>, f: typeof fetch = fetch): Promise<ResultadoExterno> {
+/** Tempo máximo de cada chamada e do bloco inteiro (com as repetições), para a conversa não ficar presa. */
+export const TEMPO_CHAMADA_MS = 10_000;
+export const TEMPO_BLOCO_MS = 30_000;
+export const MAX_REPETICOES = 3;
+const INTERVALOS_S = [1, 2, 5];
+
+/** Lê a configuração "repetir se falhar" do bloco, sempre dentro dos limites. */
+export function configRepeticao(d: Record<string, unknown>): { repeticoes: number; intervaloMs: number } {
+  if (d["repetir"] !== true) return { repeticoes: 0, intervaloMs: 0 };
+  const n = Math.trunc(Number(d["tentativas"]));
+  const i = Number(d["intervalo"]);
+  return {
+    repeticoes: Number.isFinite(n) && n >= 1 ? Math.min(n, MAX_REPETICOES) : 2,
+    intervaloMs: (INTERVALOS_S.includes(i) ? i : 1) * 1000,
+  };
+}
+
+/** Só vale repetir o que pode dar certo na próxima: sem resposta, tempo esgotado, 408, 429 e 5xx. */
+export const falhaTemporaria = (status: number | null) => status === null || status === 408 || status === 429 || status >= 500;
+
+type Ambiente = { dormir: (ms: number) => Promise<void>; agora: () => number };
+const AMBIENTE: Ambiente = { dormir: (ms) => new Promise((r) => setTimeout(r, ms)), agora: () => Date.now() };
+
+/**
+ * Requisição HTTP com tratamento de erro no próprio bloco:
+ * repete falhas temporárias (try), sai por "falha" quando as tentativas acabam (catch)
+ * ou segue sempre pela mesma saída quando `sempre_seguir` está ligado (finally).
+ */
+export async function executarHttp(d: Record<string, unknown>, vars: Record<string, string>, f: typeof fetch = fetch, amb: Ambiente = AMBIENTE): Promise<ResultadoExterno> {
   const variavel = String(d["variavel"] || "resposta");
   const novas = { ...vars };
-  try {
-    const url = new URL(interpolar(String(d["url"] ?? ""), vars));
-    if (!/^https?:$/.test(url.protocol) || HOST_BLOQUEADO.test(url.hostname)) throw new Error("Endereço não permitido");
-    const metodo = String(d["metodo"] || "GET").toUpperCase();
-    const headers = lerCabecalhos(String(d["cabecalhos"] ?? ""), vars);
-    const corpo = metodo === "GET" || metodo === "DELETE" ? undefined : interpolar(String(d["corpo"] ?? ""), vars) || undefined;
-    if (corpo && !Object.keys(headers).some((k) => k.toLowerCase() === "content-type")) headers["Content-Type"] = "application/json";
-    const ctrl = new AbortController();
-    const t = setTimeout(() => ctrl.abort(), 10000);
-    const resp = await f(url.toString(), { method: metodo, headers, body: corpo ?? null, signal: ctrl.signal }).finally(() => clearTimeout(t));
-    const texto = (await resp.text()).slice(0, 100_000);
-    novas[variavel] = texto;
-    novas[`${variavel}_status`] = String(resp.status);
-    return { saida: resp.ok ? "sucesso" : "falha", variaveis: novas };
-  } catch (e) {
-    const msg = e instanceof Error ? e.message : String(e);
+  const saidaFalha = d["sempre_seguir"] === true ? "sucesso" : "falha";
+  let tentativas = 0;
+  const falhar = (msg: string, erro?: string): ResultadoExterno => {
     novas[`${variavel}_erro`] = msg;
-    return { saida: "falha", variaveis: novas, erro: msg };
+    novas[`${variavel}_tentativas`] = String(tentativas);
+    return { saida: saidaFalha, variaveis: novas, ...(erro ? { erro } : {}) };
+  };
+  let url: URL; let metodo: string; let headers: Record<string, string>; let corpo: string | undefined;
+  try {
+    url = new URL(interpolar(String(d["url"] ?? ""), vars));
+    if (!/^https?:$/.test(url.protocol) || HOST_BLOQUEADO.test(url.hostname)) throw new Error("Endereço não permitido");
+    metodo = String(d["metodo"] || "GET").toUpperCase();
+    headers = lerCabecalhos(String(d["cabecalhos"] ?? ""), vars);
+    corpo = metodo === "GET" || metodo === "DELETE" ? undefined : interpolar(String(d["corpo"] ?? ""), vars) || undefined;
+    if (corpo && !Object.keys(headers).some((k) => k.toLowerCase() === "content-type")) headers["Content-Type"] = "application/json";
+  } catch (e) {
+    // Endereço inválido não melhora tentando de novo.
+    const msg = e instanceof Error ? e.message : String(e);
+    return falhar(msg, msg);
+  }
+  const { repeticoes, intervaloMs } = configRepeticao(d);
+  const inicio = amb.agora();
+  for (;;) {
+    tentativas++;
+    let status: number | null = null;
+    let erro = "";
+    try {
+      const ctrl = new AbortController();
+      const t = setTimeout(() => ctrl.abort(), TEMPO_CHAMADA_MS);
+      const resp = await f(url.toString(), { method: metodo, headers, body: corpo ?? null, signal: ctrl.signal }).finally(() => clearTimeout(t));
+      status = resp.status;
+      novas[variavel] = (await resp.text()).slice(0, 100_000);
+      novas[`${variavel}_status`] = String(status);
+      if (resp.ok) {
+        novas[`${variavel}_erro`] = "";
+        novas[`${variavel}_tentativas`] = String(tentativas);
+        return { saida: "sucesso", variaveis: novas };
+      }
+    } catch (e) {
+      erro = e instanceof Error ? e.message : String(e);
+    }
+    const cabeNoTempo = amb.agora() - inicio + intervaloMs + TEMPO_CHAMADA_MS <= TEMPO_BLOCO_MS;
+    if (tentativas > repeticoes || !falhaTemporaria(status) || !cabeNoTempo) {
+      return erro ? falhar(erro, erro) : falhar(`HTTP ${status}`);
+    }
+    await amb.dormir(intervaloMs);
   }
 }
 

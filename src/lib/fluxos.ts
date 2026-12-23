@@ -86,6 +86,8 @@ export function saidasDoNo(tipo: TipoNo, dados: DadosNo): { id: string; rotulo: 
     case "ia":
       return [{ id: "respondeu", rotulo: "Respondeu" }, { id: "nao_sabe", rotulo: "Não soube" }];
     case "http":
+      // "Seguir mesmo se falhar": uma única saída (mesmo id, para as ligações existentes continuarem valendo).
+      if (dados["sempre_seguir"] === true) return [{ id: "sucesso", rotulo: "Sempre (sucesso ou falha)" }];
       return [{ id: "sucesso", rotulo: "Sucesso" }, { id: "falha", rotulo: "Falha" }];
     case "cnpj":
       return [{ id: "encontrado", rotulo: "Encontrado" }, { id: "nao_encontrado", rotulo: "Não encontrado / inválido" }];
@@ -152,7 +154,7 @@ export function resumoNo(tipo: TipoNo, d: DadosNo, nomes: { etapa?: string | und
       if (d["modo"] === "json") return `Todos os campos de ${d["origem"] || "?"}${Array.isArray(d["chaves"]) ? ` (${(d["chaves"] as unknown[]).length} campos)` : ""}`;
       if (Array.isArray(d["linhas"]) && (d["linhas"] as unknown[]).length) return `${(d["linhas"] as unknown[]).length} campo(s)`;
       return `${d["template"] && d["template"] !== "todos" ? `[${d["template"]}] ` : ""}${d["chave"] || "?"} = ${d["valor"] ?? ""}`;
-    case "http": return `${d["metodo"] ?? "GET"} ${d["url"] ?? ""} → {{${d["variavel"] || "resposta"}}}`;
+    case "http": return `${d["metodo"] ?? "GET"} ${d["url"] ?? ""} → {{${d["variavel"] || "resposta"}}}${d["repetir"] === true ? " · repete se falhar" : ""}${d["sempre_seguir"] === true ? " · segue mesmo com erro" : ""}`;
     case "cnpj": return `{{${d["origem"] || "cnpj"}}} → {{${d["prefixo"] || "empresa"}_razao_social}}…`;
     case "codigo": return String(d["codigo"] ?? "").split("\n").find((l) => l.trim() && !l.trim().startsWith("//")) ?? "Código";
     case "ia": return `${MODELOS_IA.find((m) => m.id === d["modelo"])?.nome.split(" (")[0] ?? "IA"} · ${String(d["instrucoes"] ?? "")}`;

@@ -13,6 +13,9 @@ export const testarHttpFluxo = createServerFn({ method: "POST" })
       cabecalhos: z.string().max(20000),
       corpo: z.string().max(100000),
       vars: z.record(z.string(), z.string().max(5000)),
+      repetir: z.boolean().optional(),
+      tentativas: z.number().int().min(1).max(3).optional(),
+      intervalo: z.number().min(1).max(5).optional(),
     }).parse(d),
   )
   .handler(async ({ data }) => {
@@ -24,5 +27,6 @@ export const testarHttpFluxo = createServerFn({ method: "POST" })
       ms: Date.now() - inicio,
       corpo: r.variaveis["r"] ?? "",
       erro: r.erro ?? null,
+      tentativas: Number(r.variaveis["r_tentativas"] || 1),
     };
   });

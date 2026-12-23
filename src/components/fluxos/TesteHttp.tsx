@@ -8,8 +8,9 @@ import { Input } from "@/components/ui/input";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { testarHttpFluxo } from "@/lib/fluxos-http.functions";
 import { cn } from "@/lib/utils";
+import { configRepeticao } from "@/lib/fluxos-externo";
 
-type Resultado = { ok: boolean; status: number; ms: number; corpo: string; erro: string | null };
+type Resultado = { ok: boolean; status: number; ms: number; corpo: string; erro: string | null; tentativas?: number };
 
 const NOMES: Record<number, string> = { 200: "OK", 201: "Criado", 204: "Sem conteúdo", 400: "Requisição inválida", 401: "Não autorizado", 403: "Proibido", 404: "Não encontrado", 405: "Método não permitido", 422: "Dados inválidos", 429: "Muitas requisições", 500: "Erro no servidor", 502: "Gateway inválido", 503: "Indisponível" };
 
@@ -54,7 +55,7 @@ export function TesteHttp({ d, variavel }: { d: Record<string, unknown>; variave
   const rodar = async () => {
     setCarregando(true);
     try {
-      setRes(await testar({ data: { metodo: String(d["metodo"] || "GET"), url: String(d["url"] ?? ""), cabecalhos: String(d["cabecalhos"] ?? ""), corpo: String(d["corpo"] ?? ""), vars: vals } }));
+      setRes(await testar({ data: { metodo: String(d["metodo"] || "GET"), url: String(d["url"] ?? ""), cabecalhos: String(d["cabecalhos"] ?? ""), corpo: String(d["corpo"] ?? ""), vars: vals, ...(d["repetir"] === true ? { repetir: true, tentativas: configRepeticao(d).repeticoes, intervalo: configRepeticao(d).intervaloMs / 1000 } : {}) } }));
     } catch (e) {
       setRes({ ok: false, status: 0, ms: 0, corpo: "", erro: e instanceof Error ? e.message : String(e) });
     } finally { setCarregando(false); }
@@ -87,6 +88,7 @@ export function TesteHttp({ d, variavel }: { d: Record<string, unknown>; variave
             <span className={cn("size-2.5 rounded-full", res.ok ? "bg-success" : "bg-destructive")} />
             {res.ok ? "Conexão OK" : "Falhou"}
             {res.status > 0 && <span>• {res.status} {NOMES[res.status] ?? ""}</span>}
+            {(res.tentativas ?? 1) > 1 && <span>• {res.tentativas} tentativas</span>}
             {res.ms > 0 && <span className="ml-auto text-xs opacity-80">{res.ms} ms</span>}
           </div>
           {res.erro && <p className="text-xs text-destructive">{res.erro}</p>}

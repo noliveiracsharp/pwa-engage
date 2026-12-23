@@ -1014,7 +1014,7 @@ export function EmpresaSheet({ open, onOpenChange, empresa, saving, onSave, sect
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent className="w-full overflow-y-auto pb-0 sm:max-w-none md:w-[60vw]">
+      <SheetContent className="w-full overflow-y-auto pb-0 sm:max-w-none md:w-[60vw]" {...(aba === `${ABA_EQUIPE}/fluxos` ? { "data-panel-full": "" } : {})}>
         <SheetHeader className="px-4 pb-4">
           <SheetTitle className="pr-8">{title}</SheetTitle>
         </SheetHeader>
@@ -1215,7 +1215,7 @@ export function EmpresaSheet({ open, onOpenChange, empresa, saving, onSave, sect
           </TabsContent>
         </Tabs>
 
-        <div className="bg-background sticky bottom-0 z-10 mt-4 flex justify-end gap-2 border-t px-6 py-4">
+        <div data-rodape-ficha className="bg-background sticky bottom-0 z-10 mt-4 flex justify-end gap-2 border-t px-6 py-4">
           {naEquipe ? (
             // Cada tela da equipe grava por conta própria: aqui só resta fechar a ficha.
             <Button variant="outline" onClick={() => onOpenChange(false)}>Fechar</Button>
