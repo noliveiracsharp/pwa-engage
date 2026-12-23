@@ -628,7 +628,7 @@ function Titulos({ tipo, perms }: { tipo: TipoTitulo; perms: Perms }) {
     key: `ids|${ofertaIds.join(",")}`,
     apply: (q) => q.in("id", ofertaIds),
   });
-  const numOferta = (id: string) => text(ofertasFin.find((o) => text(rowId(o)) === id)?.["numero"]);
+  const numOferta = (id: string) => text(ofertasFin.find((o) => text(rowId(o)) === id)?.["numero"]).replace(/^#+/, "");
   const ehSerie = (t: Row) => t["origem_tipo"] === "manual" && (!!t["origem_id"] || !!serieLegada(t));
   const ehRecorrente = (t: Row) => ehSerie(t) || (t["origem_tipo"] === "oferta" && !!t["origem_id"]);
   const [excluirAlvo, setExcluirAlvo] = useState<Row[] | null>(null);

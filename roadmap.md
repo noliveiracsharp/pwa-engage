@@ -1,3 +1,8 @@
+## Contas a Receber — parcelas da Oferta
+- [x] Link "Oferta #número" sem o # duplicado.
+- [x] Aviso quando as parcelas de implantação não somam o total da Oferta (só aviso, sem correção automática).
+- [ ] Regularizar as parcelas da Oferta #2026-0007 (2/10 a 10/10 e a diferença da 1/10) — depende do usuário.
+
 ## Fluxos de Atendimento — requisição HTTP
 - [x] Edição de todos os blocos em modal sobre a ficha da Empresa; cliques, rolagem, teclado, ações fixas, retorno à ficha e simulador conferidos em 1280/390 px com dados simulados, sem gravações reais. 29 testes passaram; compilação OK.
 - [x] Botão Variável ao lado (linha única) ou acima (texto longo) do campo, sem cobrir o texto.

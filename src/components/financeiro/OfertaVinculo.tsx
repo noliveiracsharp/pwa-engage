@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { useNavigate } from "@tanstack/react-router";
-import { useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { AlertTriangle, ExternalLink, FileText } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
@@ -13,7 +13,8 @@ import { SearchSelect } from "@/components/data-table/SearchSelect";
 import { useSaveOrcamento } from "@/hooks/useSaveOrcamento";
 import { rowId, text, useTableRows } from "@/lib/crud";
 import { formatBRL, formatDate, naturezaOf, num, type Natureza } from "@/lib/orcamentos";
-import { valorEsperadoDoTitulo } from "@/lib/oferta-titulo-sync";
+import { divergenciaImplantacao, ehParcelaImplantacao, valorEsperadoDoTitulo } from "@/lib/oferta-titulo-sync";
+import { tabelaLeitura } from "@/lib/procedures-lista";
 import type { Row } from "@/lib/row";
 
 /** Id da Oferta vinculada ao lançamento (coluna própria ou origem gerada pela Oferta). */
@@ -38,7 +39,7 @@ export function VincularOfertaDialog({ titulo, onClose }: { titulo: Row; onClose
   const nomeCli = (id: unknown) => { const p = parceiros.find((x) => text(rowId(x)) === text(id)); return p ? text(p["nome_fantasia"] || p["razao_social"] || p["nome"]) : ""; };
   const opcoes = useMemo(() => ofertas
     .filter((o) => !cliente || text(o["parceiro_id"]) === cliente)
-    .map((o) => ({ value: text(rowId(o)), label: `#${text(o["numero"])} — ${nomeCli(o["parceiro_id"]) || "sem cliente"}` })), [ofertas, parceiros, cliente]);
+    .map((o) => ({ value: text(rowId(o)), label: `#${text(o["numero"]).replace(/^#+/, "")} — ${nomeCli(o["parceiro_id"]) || "sem cliente"}` })), [ofertas, parceiros, cliente]);
 
   const confirmar = async () => {
     setBusy(true);
@@ -127,6 +128,22 @@ export function OfertaConsultaSheet({ ofertaId, titulo, onClose }: { ofertaId: s
   const diverge = esperado !== null && Math.abs(esperado - atual) >= 0.01 && text(titulo?.["status"]) !== "pago";
   const temSerie = !!titulo?.["origem_id"];
 
+  // Parcelas de implantação: compara a soma de todas as parcelas da Oferta com o total dela.
+  const empresaTitulo = text(titulo?.["empresa_id"]);
+  const comparaImplantacao = !!titulo && ehParcelaImplantacao(titulo);
+  const { data: parcelasOferta = [] } = useQuery({
+    queryKey: ["table", "financeiro_titulos", "parcelas-oferta", ofertaId, empresaTitulo],
+    enabled: comparaImplantacao,
+    queryFn: async (): Promise<Row[]> => {
+      let q = tabelaLeitura("financeiro_titulos").eq("origem_tipo", "oferta").eq("origem_id", ofertaId);
+      if (empresaTitulo) q = q.eq("empresa_id", empresaTitulo);
+      const { data, error } = await q;
+      if (error) throw new Error(error.message);
+      return (data ?? []) as Row[];
+    },
+  });
+  const divImpl = o && comparaImplantacao ? divergenciaImplantacao(parcelasOferta, o) : null;
+
   const sincronizar = async () => {
     if (!titulo || esperado === null) return;
     setBusy(true);
@@ -150,7 +167,7 @@ export function OfertaConsultaSheet({ ofertaId, titulo, onClose }: { ofertaId: s
     <Sheet open onOpenChange={(v) => !v && onClose()}>
       <SheetContent className="w-full overflow-y-auto sm:max-w-[60vw]">
         <SheetHeader>
-          <SheetTitle className="flex items-center gap-2"><FileText className="text-primary h-5 w-5" /> Oferta #{text(o?.["numero"]).replace(/^#/, "") || "—"}</SheetTitle>
+          <SheetTitle className="flex items-center gap-2"><FileText className="text-primary h-5 w-5" /> Oferta #{text(o?.["numero"]).replace(/^#+/, "") || "—"}</SheetTitle>
           <SheetDescription>Consulta — {p ? text(p["nome_fantasia"] || p["razao_social"] || p["nome"]) : "sem cliente"}</SheetDescription>
         </SheetHeader>
         {!o ? <p className="text-muted-foreground mt-6 text-sm">Carregando Oferta…</p> : (
@@ -172,6 +189,15 @@ export function OfertaConsultaSheet({ ofertaId, titulo, onClose }: { ofertaId: s
                   </div>
                 )}
                 <Button size="sm" onClick={() => void sincronizar()} disabled={busy}>{busy ? "Sincronizando…" : "Sincronizar valor com a Oferta"}</Button>
+              </div>
+            )}
+            {divImpl && (
+              <div role="alert" className="border-warning bg-warning/10 space-y-1.5 rounded-md border p-3 text-sm">
+                <p className="flex items-start gap-2 font-medium"><AlertTriangle className="text-warning mt-0.5 h-4 w-4 shrink-0" />
+                  <span>As {divImpl.parcelas} parcelas de implantação somam {formatBRL(divImpl.lancado)}, mas a Oferta soma {formatBRL(divImpl.esperado)}.</span></p>
+                <p>Contas a Receber está <strong>{formatBRL(Math.abs(divImpl.diferenca))} {divImpl.diferenca > 0 ? "abaixo" : "acima"}</strong> da Oferta
+                  {divImpl.emAberto > 0 ? ` — ${divImpl.emAberto} parcela(s) ainda em aberto.` : " — todas as parcelas já foram recebidas."}</p>
+                <p className="text-muted-foreground text-xs">O valor não é corrigido sozinho, porque pode haver parcela recebida e nota fiscal emitida. Ajuste as parcelas em aberto ou lance a diferença em um título complementar.</p>
               </div>
             )}
             {o["descricao"] ? <p className="text-sm">{text(o["descricao"])}</p> : null}
