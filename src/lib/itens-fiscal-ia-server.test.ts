@@ -158,8 +158,10 @@ describe("sugestão fiscal no servidor", () => {
     });
     it("avisa quando a chave da empresa é recusada, sem repetir", async () => {
       propria();
-      mocks.streamText.mockImplementation(() => {
-        throw Object.assign(new Error("401"), { statusCode: 401 });
+      mocks.streamText.mockImplementation((o: { onError: (e: { error: unknown }) => void }) => {
+        // Como a biblioteca real: avisa o erro do provedor e rejeita o texto sem status.
+        o.onError({ error: Object.assign(new Error("401"), { statusCode: 401 }) });
+        return { text: Promise.reject(new Error("NoOutputGeneratedError")) };
       });
       const r = await sugerirFiscal(input);
       expect(r.erro).toContain("chave de IA da empresa foi recusada");
