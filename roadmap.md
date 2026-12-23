@@ -1,7 +1,7 @@
 ## Dados fiscais com IA
-- [ ] Sugestão individual e em lote com prévia, preservando campos preenchidos por padrão.
-- [ ] Validar regras de preservação, autorização, computador e celular.
-- [ ] Instalar rotinas no banco próprio e publicar — depende do usuário.
+- [x] Sugestão individual e em lote com prévia, preservando campos preenchidos por padrão.
+- [x] 15 testes passaram: preservação, autorização, validação de códigos, conclusão da IA e falha de catálogo; ficha/lote em 1280/390 px com respostas simuladas. Revisão independente sem críticos/altos.
+- [ ] Instalar conectcon-itens-fiscal-ia.sql no banco próprio, publicar e validar uma classificação real com o contador — depende do usuário.
 
 ## Descrição completa dos itens
 - [x] Unificar descrição, marca, modelo e detalhe na Oferta, PDF e notas fiscais, incluindo a régua automática.
