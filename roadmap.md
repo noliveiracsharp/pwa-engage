@@ -1,3 +1,8 @@
+## Dados fiscais com IA
+- [ ] Sugestão individual e em lote com prévia, preservando campos preenchidos por padrão.
+- [ ] Validar regras de preservação, autorização, computador e celular.
+- [ ] Instalar rotinas no banco próprio e publicar — depende do usuário.
+
 ## Descrição completa dos itens
 - [x] Unificar descrição, marca, modelo e detalhe na Oferta, PDF e notas fiscais, incluindo a régua automática.
 - [x] 27 testes passaram; lista, edição, PDF e prévia fiscal conferidos em 1280/390 px com dados simulados, sem transmissão de notas nem mudanças reais.

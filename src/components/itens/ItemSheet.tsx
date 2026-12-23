@@ -20,6 +20,8 @@ import { padraoPorNatureza, usePrecificacao } from "@/components/itens/Precifica
 import { useCategoriasItens } from "@/lib/itens-categorias";
 import { classificarItem } from "@/lib/itens-classificacao";
 import { HistoricoCompras } from "@/components/itens/HistoricoCompras";
+import { FiscalIaDialog } from "@/components/itens/FiscalIaDialog";
+import { mudancasFiscais } from "@/lib/itens-fiscal-ia";
 import { NcmBusca } from "@/components/itens/NcmBusca";
 import { HoraTecnicaDialog } from "@/components/itens/HoraTecnicaDialog";
 import { RichEditor } from "@/components/orcamentos/RichEditor";
@@ -141,6 +143,7 @@ export function ItemSheet({ open, onOpenChange, record, saving, readOnly, duplic
   const [v, setV] = useState<Values>(EMPTY);
   const [quick, setQuick] = useState<null | "unidade" | "centro" | "marca">(null);
   const [horaOpen, setHoraOpen] = useState(false);
+  const [fiscalIaOpen, setFiscalIaOpen] = useState(false);
   const [aba, setAba] = useState<"geral" | "fiscal" | "compras" | "plano">("geral");
   useEffect(() => { if (open) setAba("geral"); }, [open]);
 
@@ -572,7 +575,7 @@ export function ItemSheet({ open, onOpenChange, record, saving, readOnly, duplic
                 value={v.preco_custo}
                 onChange={(val) => setPricing({ preco_custo: val })}
               />
-              <HoraTecnicaDialog open={horaOpen} onOpenChange={setHoraOpen} onAplicar={(c) => setPricing({ preco_custo: String(c) })} />
+      <HoraTecnicaDialog open={horaOpen} onOpenChange={setHoraOpen} onAplicar={(c) => setPricing({ preco_custo: String(c) })} />
             </div>
 
             <div className="min-w-0 space-y-1.5">
@@ -765,6 +768,7 @@ export function ItemSheet({ open, onOpenChange, record, saving, readOnly, duplic
           <div className={aba === "fiscal" ? "grid gap-x-4 gap-y-5 pt-2 sm:grid-cols-2" : "hidden"}>
             <div className="min-w-0 sm:col-span-2">
               <h3 className="text-sm font-semibold">Dados fiscais</h3>
+              {!readOnly && <Button type="button" variant="outline" className="mt-2" onClick={() => setFiscalIaOpen(true)}>Preencher com IA</Button>}
               <p className="text-muted-foreground text-xs">
                 {v.tipo === "Produto" ? "Usados na emissão de NF-e / NFC-e." : "Usados na emissão de NFS-e."}
               </p>
@@ -826,6 +830,8 @@ export function ItemSheet({ open, onOpenChange, record, saving, readOnly, duplic
             {saving || salvandoPlano ? "Salvando…" : "Salvar"}
           </Button>
         </div>
+
+              <FiscalIaDialog open={open && fiscalIaOpen} onOpenChange={setFiscalIaOpen} itens={[{ ...v, marca: String(marcas.find(m => String(rowId(m)) === v.itens_marcas_id)?.["descricao"] ?? "") }]} onApply={(campos, preservar) => setV(atual => ({ ...atual, ...mudancasFiscais(atual, campos, preservar) }))} />
 
         {activeQuick && (
           <QuickCreateDialog

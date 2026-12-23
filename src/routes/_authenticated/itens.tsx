@@ -14,6 +14,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { DataTable, type Column } from "@/components/data-table/DataTable";
 import { FilterInput, FilterSelect } from "@/components/data-table/FilterField";
 import { StatusBadge } from "@/components/data-table/StatusBadge";
+import { FiscalIaDialog } from "@/components/itens/FiscalIaDialog";
 import { ItemSheet } from "@/components/itens/ItemSheet";
 import { ReajusteOfertasDialog } from "@/components/itens/ReajusteOfertasDialog";
 import type { NovoPreco } from "@/lib/reajuste-itens";
@@ -129,6 +130,7 @@ function ItensPage() {
   const [precOpen, setPrecOpen] = useState(false);
   const [reajuste, setReajuste] = useState<{ itemId: string; nome: string; novo: NovoPreco } | null>(null);
   const [fiscalOpen, setFiscalOpen] = useState(false);
+  const [fiscalIaItens, setFiscalIaItens] = useState<Row[]>([]);
   const [relOpen, setRelOpen] = useState(false);
   const [galeria, setGaleria] = useState<{ titulo: string; imagens: string[] } | null>(null);
   const lista = useItensLista(aplicados, pagina, tamanho, ordem.key, ordem.dir, perms.canRead);
@@ -337,6 +339,7 @@ function ItensPage() {
               onLimpar={() => setSel(new Set())}
               acoes={[
                 ...(perms.canUpdate ? [
+                  { label: "Preencher dados fiscais com IA", icon: <Wand2 className="h-4 w-4" />, preparar: async () => { setFiscalIaItens(filtered.filter((r,i) => sel.has(String(rowId(r) ?? i))).map(r => ({ ...r, marca: String(marcaById.get(String(r["itens_marcas_id"] ?? ""))?.["descricao"] ?? "") }))); return false; }, executar: async () => ({ ok: true }) },
                   { label: "Ativar", icon: <CheckCircle2 className="h-4 w-4" />, executar: lote.definirStatus(true) },
                   { label: "Inativar", icon: <Ban className="h-4 w-4" />, confirmacao: "Inativar {n} item(ns)?", executar: lote.definirStatus(false) },
                   { label: "Classificar automaticamente (preencher vazios)", icon: <Wand2 className="h-4 w-4" />, executar: classificar(false) },
@@ -462,6 +465,7 @@ function ItensPage() {
         />
       )}
       <PrecificacaoDialog open={precOpen} onOpenChange={setPrecOpen} />
+      <FiscalIaDialog open={fiscalIaItens.length > 0} onOpenChange={o => { if (!o) setFiscalIaItens([]); }} itens={fiscalIaItens} />
       <FiscalContadorDialog open={fiscalOpen && fiscal.isSuccess && !fiscal.isFetching} onOpenChange={setFiscalOpen} itens={fiscal.data?.rows ?? []} />
       <ImagensCarrosselDialog
         open={galeria !== null}
