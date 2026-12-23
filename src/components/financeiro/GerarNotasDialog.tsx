@@ -82,7 +82,7 @@ export function GerarNotasDialog({empresaId,titulos=[],nomeParceiro,onClose,onSa
  if(emitir && !await confirmar({title:'Emitir notas fiscais?',description:`${previa.length} nota(s), total ${formatBRL(previa.reduce((s,n)=>s+n.valor,0))}, no ambiente fiscal ativo. Boletos não serão reemitidos. A fila continua ao navegar, mas mantenha o aplicativo aberto. A autorização depende da prefeitura/SEFAZ.`}))return;
  setBusy(true);setErro('');
  try{
- const criadas=await fiscalRpc<{id:string;existente:boolean;status:string}[]>('fn_fiscal_rascunhos',{p_empresa_id:empresaId,p_notas:previa});
+ const criadas=await fiscalRpc<{id:string;existente:boolean;status:string}[]>('fn_fiscal_rascunhos',{p_empresa_id:empresaId,p_notas:previa.map(n=>({...n,discriminacao:n.itens.map(i=>i.descricao).join('; ')}))});
  configurarFilaFiscal(qc);
  const enfileiradas=emitir?filaFiscal.enfileirar(empresaId,criadas.map((n,i)=>({...n,rotulo:previa[i]?.rotulo??`Nota ${n.id.slice(0,8)}`}))):0;
  let travadas=0;

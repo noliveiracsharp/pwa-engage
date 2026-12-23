@@ -15,3 +15,12 @@ describe('Notas a partir do Contas a Receber', () => {
   it('bloqueia rateio inconsistente', () => { expect(()=>notasDoTitulo(titulo,[{valor:600}],new Map(),'nfse')).toThrow('não fecham'); });
   it('não emite nota de conta a pagar', () => { expect(()=>notasDoTitulo({...titulo,tipo:'pagar'},[],new Map(),'nfse')).toThrow('a receber'); });
 });
+
+describe("identificação completa na nota do título", () => {
+  it("complementa o nome de catálogo com a descrição salva do rateio", () => {
+    const cat = new Map([["p", { descricao: "Catraca", marca: "Alianza", modelo: "PT ALZ", natureza: "produto" }]]);
+    const nota = notasDoTitulo({...titulo, valor: 100}, [{item_id: "p", descricao: "Instalar na portaria", quantidade: 2, valor: 100}], cat, "nfse")[0]!;
+    expect(nota.itens[0]?.descricao).toBe("Catraca Alianza PT ALZ — Instalar na portaria");
+    expect(nota.itens[0]?.valor_unitario).toBe(50);
+  });
+});

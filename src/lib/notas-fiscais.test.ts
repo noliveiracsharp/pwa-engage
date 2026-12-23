@@ -36,3 +36,12 @@ describe("notas fiscais", () => {
     expect(p).toContain("NCM ausente: X");
   });
 });
+
+describe("identificação completa na nota da Oferta", () => {
+  it("inclui marca e modelo mesmo com detalhe personalizado", () => {
+    const catalogo = new Map([["p1", { descricao: "Catraca", marca: "Alianza", modelo: "Mini Torniquete PT ALZ", ncm: "85258929" }]]);
+    const nota = notasDaOferta(orc, [{ item_id: "p1", natureza: "produto", quantidade: 2, valor_unitario: 18700.82, detalhe: "<p>Instalar na portaria</p>" }], catalogo)[0]!;
+    expect(nota.itens[0]?.descricao).toBe("Catraca Alianza Mini Torniquete PT ALZ — Instalar na portaria");
+    expect(nota.valor).toBe(37401.64);
+  });
+});

@@ -1,3 +1,4 @@
+import { nomeItemCompleto } from "@/lib/item-nome";
 import { tx } from "@/lib/i18n-termos";
 import { useEffect, useRef, useState } from "react";
 import { Check, ChevronDown, ChevronUp, Eye, MapPin, Pencil, Plus, Trash2, X } from "lucide-react";
@@ -184,7 +185,7 @@ export function OrcamentoLinhas({
             const marca = marcaById.get(String(pick(item ?? {}, ["itens_marcas_id"]) ?? ""));
             const nomeMarca = String(pick(marca ?? {}, ["descricao"]) ?? "").trim();
             const codigo = item ? String(item["codigo"] ?? "") : "";
-            const descricao = item ? String(item["descricao"] ?? "") : "";
+            const descricao = nomeItemCompleto(item, nomeMarca);
             const nomeItem = codigo ? `${codigo} — ${descricao}` : descricao;
             const unidadeLabel =
               (l.unidade_medida_id && unidadeById.get(l.unidade_medida_id)) || "";
@@ -524,7 +525,7 @@ export function OrcamentoLinhas({
                       <p className="text-muted-foreground truncate text-xs">Marca: {nomeMarca}</p>
                     )}
                     {l.detalhe && (
-                      <p className="text-muted-foreground truncate text-xs">{textoDoHtml(l.detalhe)}</p>
+                      <p className="text-muted-foreground whitespace-normal break-words text-xs">{textoDoHtml(l.detalhe)}</p>
                     )}
                     <p className="text-muted-foreground text-xs">
                       {formatQtd(l.quantidade)} {unidadeLabel} × {formatBRL(num(l.valor_unitario))}
@@ -553,7 +554,7 @@ export function OrcamentoLinhas({
                       <p className="text-muted-foreground truncate text-xs">Marca: {nomeMarca}</p>
                     )}
                     {l.detalhe && (
-                      <p className="text-muted-foreground truncate text-xs">{textoDoHtml(l.detalhe)}</p>
+                      <p className="text-muted-foreground whitespace-normal break-words text-xs">{textoDoHtml(l.detalhe)}</p>
                     )}
                   </div>
                   <span className="text-right text-sm tabular-nums">

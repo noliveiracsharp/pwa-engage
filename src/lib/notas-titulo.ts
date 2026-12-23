@@ -1,4 +1,5 @@
-import { num, round2 } from '@/lib/orcamentos';
+import { descricaoItemCompleta } from "@/lib/item-nome";
+import { num, round2, textoDetalhe } from '@/lib/orcamentos';
 import type { Row } from '@/lib/row';
 import type { ItemNota, RascunhoNota, TipoNota } from '@/lib/notas-fiscais';
 
@@ -24,7 +25,7 @@ export function notasDoTitulo(t: Row, linhas: Row[], catalogo: Map<string, Row>,
     const total = round2(num(l['valor']));
     if (total <= 0) throw new Error('Itens com valor nulo ou negativo precisam de revisão fiscal.');
     const quantidade = num(l['quantidade']) || 1;
-    const item: ItemNota = { item_id: String(l['item_id'] ?? '') || null, descricao: String(l['descricao'] ?? t['descricao'] ?? ''), quantidade,
+    const item: ItemNota = { item_id: String(l['item_id'] ?? '') || null, descricao: descricaoItemCompleta(cat, String(cat?.['marca'] ?? ''), textoDetalhe(l['descricao'] ?? t['descricao'])), quantidade,
       valor_unitario: total / quantidade, total, ncm: String(cat?.['ncm'] ?? '') || undefined,
       cfop: String(cat?.['cfop_padrao'] ?? '') || undefined, lc116: String(cat?.['lc116'] ?? '') || undefined };
     const g = grupos.get(tipo) ?? { tipo, parceiro_id: parceiro, valor: 0, itens: [] };
