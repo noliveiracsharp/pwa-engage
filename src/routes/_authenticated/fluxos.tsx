@@ -25,7 +25,7 @@ import { Switch } from "@/components/ui/switch";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { SlidersHorizontal } from "lucide-react";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Sheet, SheetContent, SheetFooter, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet";
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 import { pick, type Row } from "@/lib/row";
 import { corEtapa } from "@/lib/kanban-cores";
@@ -711,38 +711,38 @@ function FluxosPage() {
         </div>
       )}
 
-      <Sheet open={!!sel} onOpenChange={(o) => !o && setSelId(null)} modal={false}>
-        <SheetContent side="right" semFundo onInteractOutside={(e) => e.preventDefault()} className={cn("flex flex-col shadow-2xl", "sm:max-w-[min(1400px,95vw)] lg:w-[70vw]")} data-no-guard>
+      <Dialog open={!!sel} onOpenChange={(o) => !o && setSelId(null)}>
+        <DialogContent onInteractOutside={(e) => e.preventDefault()} className="flex h-[100dvh] max-h-[100dvh] w-full max-w-none flex-col gap-0 overflow-hidden p-0 sm:h-[90dvh] sm:max-h-[90dvh] sm:w-[95vw] sm:max-w-[1400px]" data-no-guard>
           {sel && (
             <>
-              <SheetHeader>
-                <SheetTitle>{nomeTipo(sel.data.tipo)}</SheetTitle>
-                <SheetDescription>{CATALOGO.find((c) => c.tipo === sel.data.tipo)?.descricao}</SheetDescription>
-              </SheetHeader>
-              <div className={cn("grid flex-1 gap-4 overflow-y-auto px-4", sel.data.tipo === "http" ? "lg:grid-cols-[1fr_1.2fr_1.2fr]" : "lg:grid-cols-[1fr_1.4fr]")}>
-                {sel.data.tipo !== "gatilho" && <div className="min-h-[300px] lg:max-h-[calc(100dvh-12rem)]"><PainelEntrada vars={entradasTeste[sel.id]} /></div>}
-                <div className="space-y-4">
+              <DialogHeader className="shrink-0 border-b p-4 pr-12 text-left">
+                <DialogTitle>{nomeTipo(sel.data.tipo)}</DialogTitle>
+                <DialogDescription>{CATALOGO.find((c) => c.tipo === sel.data.tipo)?.descricao}</DialogDescription>
+              </DialogHeader>
+              <div role="region" aria-label="Conteúdo do bloco" tabIndex={0} className={cn("grid auto-rows-max min-h-0 flex-1 gap-4 overflow-y-auto overscroll-contain p-4 focus-visible:outline-2 focus-visible:outline-ring lg:auto-rows-fr lg:overflow-hidden", sel.data.tipo === "http" ? "lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)_minmax(0,1.2fr)]" : sel.data.tipo === "gatilho" ? "grid-cols-1" : "lg:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)]")}>
+                {sel.data.tipo !== "gatilho" && <div className="min-h-0 min-w-0 lg:overflow-y-auto lg:overscroll-contain"><PainelEntrada vars={entradasTeste[sel.id]} /></div>}
+                <div role="region" aria-label="Configuração do bloco" tabIndex={0} className="min-h-0 min-w-0 space-y-4 focus-visible:outline-2 focus-visible:outline-ring lg:overflow-y-auto lg:overscroll-contain lg:pr-2">
                   <Campo label="Título do bloco">
                     <Input value={String(sel.data.titulo ?? "")} placeholder={nomeTipo(sel.data.tipo)} onChange={(e) => atualizarSel({ titulo: e.target.value })} />
                   </Campo>
                   <VarsCtx.Provider value={{ vars: variaveisDoFluxo(nodes as FluxoNode[]), empresaId }}><Propriedades no={sel} atualizar={atualizarSel} quadros={quadros} etapas={etapas} campos={campos} fluxos={fluxos.filter((f) => String(f["id"]) !== fluxoId)} /></VarsCtx.Provider>
                 </div>
-                {sel.data.tipo === "http" && <TesteHttp d={sel.data as Record<string, unknown>} variavel={String(sel.data["variavel"] || "resposta")} />}
+                {sel.data.tipo === "http" && <div className="min-h-0 min-w-0 lg:overflow-y-auto lg:overscroll-contain"><TesteHttp d={sel.data as Record<string, unknown>} variavel={String(sel.data["variavel"] || "resposta")} /></div>}
               </div>
-              <SheetFooter className="flex-row justify-between border-t">
-                <div className="flex gap-1">
+              <DialogFooter className="shrink-0 gap-2 border-t bg-background p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:justify-between sm:space-x-0">
+                <div className="flex flex-wrap gap-1">
                   <Button variant="ghost" onClick={removerSel} disabled={sel.data.tipo === "gatilho"}><Trash2 className="size-4" /> Excluir bloco</Button>
                   <Button variant="ghost" onClick={() => duplicarNo(sel.id)} disabled={sel.data.tipo === "gatilho"}><Copy className="size-4" /> Duplicar</Button>
                 </div>
-                <div className="flex gap-2">
-                  <Button variant="outline" onClick={() => setTestando(true)}><Play className="size-4" /> Testar até aqui</Button>
+                <div className="flex flex-wrap gap-2">
+                  <Button variant="outline" onClick={() => { setSelId(null); setTestando(true); }}><Play className="size-4" /> Testar até aqui</Button>
                   <Button onClick={() => setSelId(null)}>Concluir</Button>
                 </div>
-              </SheetFooter>
+              </DialogFooter>
             </>
           )}
-        </SheetContent>
-      </Sheet>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

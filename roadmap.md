@@ -1,4 +1,5 @@
 ## Fluxos de Atendimento — requisição HTTP
+- [x] Edição de todos os blocos em modal sobre a ficha da Empresa; cliques, rolagem, teclado, ações fixas, retorno à ficha e simulador conferidos em 1280/390 px com dados simulados, sem gravações reais. 29 testes passaram; compilação OK.
 - [x] Botão Variável ao lado (linha única) ou acima (texto longo) do campo, sem cobrir o texto.
 - [x] Modelos de requisição por empresa: salvar, usar como cópia independente, marcar o padrão dos novos blocos e excluir.
 - [x] Tratamento de erro no bloco: repetir erro temporário (até 3 vezes, 1/2/5 s), saída Falha só no fim, e "Seguir o fluxo mesmo se falhar" com saída única.
