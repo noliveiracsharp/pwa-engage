@@ -38,6 +38,17 @@ describe("notas fiscais", () => {
 });
 
 describe("identificação completa na nota da Oferta", () => {
+  it("preserva o código do cadastro separado da descrição completa", () => {
+    const catalogo = new Map([["p1", { codigo: "P00057", descricao: "Catraca", marca: "Alianza", modelo: "PT ALZ" }]]);
+    const item = notasDaOferta(orc, [{ item_id: "p1", natureza: "produto", quantidade: 2, valor_unitario: 18700.82 }], catalogo)[0]!.itens[0]!;
+    expect(item.codigo_produto).toBe("P00057");
+    expect(item.descricao).toBe("Catraca Alianza PT ALZ");
+    expect(item.total).toBe(37401.64);
+  });
+  it("não inventa código para item sem código no catálogo", () => {
+    const item = notasDaOferta(orc, [{ item_id: "p1", natureza: "produto", quantidade: 1, valor_unitario: 100 }], cat)[0]!.itens[0]!;
+    expect(item.codigo_produto).toBeUndefined();
+  });
   it("inclui marca e modelo mesmo com detalhe personalizado", () => {
     const catalogo = new Map([["p1", { descricao: "Catraca", marca: "Alianza", modelo: "Mini Torniquete PT ALZ", ncm: "85258929" }]]);
     const nota = notasDaOferta(orc, [{ item_id: "p1", natureza: "produto", quantidade: 2, valor_unitario: 18700.82, detalhe: "<p>Instalar na portaria</p>" }], catalogo)[0]!;

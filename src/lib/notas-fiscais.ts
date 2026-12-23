@@ -3,7 +3,7 @@ import { num, round2, textoDetalhe } from "@/lib/orcamentos";
 import type { Row } from "@/lib/row";
 
 export type TipoNota = "nfe" | "nfse";
-export type ItemNota = { item_id: string | null; descricao: string; quantidade: number; valor_unitario: number; total: number; ncm?: string | undefined; cfop?: string | undefined; lc116?: string | undefined };
+export type ItemNota = { item_id: string | null; codigo_produto?: string; descricao: string; quantidade: number; valor_unitario: number; total: number; ncm?: string | undefined; cfop?: string | undefined; lc116?: string | undefined };
 export type RascunhoNota = { tipo: TipoNota; parceiro_id: string | null; valor: number; itens: ItemNota[] };
 
 export const STATUS_NOTA: Record<string, { label: string; badge: string }> = {
@@ -42,6 +42,7 @@ export function notasDaOferta(orc: Row, linhas: Row[], catalogo: Map<string, Row
     const g = grupos.get(chave) ?? { tipo, parceiro_id: pagador, valor: 0, itens: [] };
     g.itens.push({
       item_id: (l["item_id"] as string) ?? null,
+      ...(String(cat?.["codigo"] ?? "").trim() ? { codigo_produto: String(cat?.["codigo"]).trim() } : {}),
       descricao: descricaoItemCompleta(cat, String(cat?.["marca"] ?? ""), textoDetalhe(l["detalhe"])) || "Item",
       quantidade: qtd, valor_unitario: unit, total,
       ncm: String(cat?.["ncm"] ?? "") || undefined,

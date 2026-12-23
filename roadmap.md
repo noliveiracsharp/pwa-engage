@@ -1,3 +1,8 @@
+## Código do cadastro nas notas fiscais
+- [x] Mostrar na prévia e enviar no campo próprio da NF-e, preservando descrição completa e notas autorizadas.
+- [x] 22 testes passaram: Oferta/título, código ausente, motor e projeção SQL; prévia e salvamento conferidos em 1280/390 px com respostas simuladas, sem transmissão real. Revisão independente sem críticos/altos.
+- [ ] Instalar projeção fiscal, atualizar motor notas-fiscais e publicar — depende do usuário.
+
 ## Dados fiscais com IA
 - [x] Sugestão individual e em lote com prévia, preservando campos preenchidos por padrão.
 - [x] 15 testes passaram: preservação, autorização, validação de códigos, conclusão da IA e falha de catálogo; ficha/lote em 1280/390 px com respostas simuladas. Revisão independente sem críticos/altos.

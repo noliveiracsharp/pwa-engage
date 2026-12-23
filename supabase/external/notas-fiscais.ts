@@ -118,7 +118,7 @@ function corpoNfe(n: Any, emp: Any, p: Any, nc: Any) {
     email_destinatario: p.email || undefined,
     modalidade_frete: 9, informacoes_adicionais_contribuinte: n.observacoes || undefined,
     items: (n.itens ?? []).map((i: Any, k: number) => ({
-      numero_item: k + 1, codigo_produto: String(i.item_id ?? k + 1).slice(0, 60), descricao: i.descricao,
+      numero_item: k + 1, codigo_produto: (String(i.codigo_produto ?? "").trim() || String(i.item_id ?? k + 1)).slice(0, 60), descricao: i.descricao,
       codigo_ncm: i.ncm, cfop: i.cfop || nc.cfop_padrao, unidade_comercial: "UN", quantidade_comercial: i.quantidade,
       valor_unitario_comercial: i.valor_unitario, valor_bruto: i.total, unidade_tributavel: "UN", quantidade_tributavel: i.quantidade, valor_unitario_tributavel: i.valor_unitario,
       icms_origem: Number(nc.origem ?? 0), icms_situacao_tributaria: nc.csosn || "102", pis_situacao_tributaria: nc.pis_cst || "07", cofins_situacao_tributaria: nc.cofins_cst || "07",

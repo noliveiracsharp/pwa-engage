@@ -17,6 +17,13 @@ describe('Notas a partir do Contas a Receber', () => {
 });
 
 describe("identificação completa na nota do título", () => {
+  it("leva o código do cadastro sem substituir a descrição nem o valor da parcela", () => {
+    const cat = new Map([["p", { codigo: "P00057", descricao: "Catraca", natureza: "produto" }]]);
+    const item = notasDoTitulo({...titulo, valor: 100}, [{item_id: "p", descricao: "Instalar na portaria", quantidade: 2, valor: 100}], cat, "nfse")[0]!.itens[0]!;
+    expect(item.codigo_produto).toBe("P00057");
+    expect(item.descricao).toBe("Catraca — Instalar na portaria");
+    expect(item.total).toBe(100);
+  });
   it("complementa o nome de catálogo com a descrição salva do rateio", () => {
     const cat = new Map([["p", { descricao: "Catraca", marca: "Alianza", modelo: "PT ALZ", natureza: "produto" }]]);
     const nota = notasDoTitulo({...titulo, valor: 100}, [{item_id: "p", descricao: "Instalar na portaria", quantidade: 2, valor: 100}], cat, "nfse")[0]!;

@@ -2,6 +2,7 @@ import { PGlite } from '@electric-sql/pglite';
 import { readFileSync } from 'node:fs';
 import { describe, it, expect } from 'vitest';
 const sql = readFileSync(new URL('../../supabase/sql/conectcon-fiscal-descricao-completa.sql', import.meta.url), 'utf8');
+const codigoSql = readFileSync(new URL('../../supabase/sql/conectcon-fiscal-codigo-item.sql', import.meta.url), 'utf8');
 const base = readFileSync(new URL('../../supabase/sql/conectcon-notas-recebiveis.sql', import.meta.url), 'utf8');
 const contexto = base.slice(base.indexOf('CREATE OR REPLACE FUNCTION public.fn_fiscal_contexto('), base.indexOf('CREATE OR REPLACE FUNCTION public.fn_fiscal_rascunhos('));
 const id = (n: number) => `00000000-0000-0000-0000-${String(n).padStart(12, '0')}`;
@@ -38,6 +39,29 @@ async function setup() {
   return db;
 }
 describe('consulta fiscal com descrição completa', () => {
+  it('acrescenta o código nas duas origens, reaplicável e sem mudar grants ou notas', async () => {
+    const db = await setup();
+    try {
+      await db.exec(`ALTER TABLE itens ADD COLUMN codigo text; UPDATE itens SET codigo='P00057' WHERE id='${id(2)}';`);
+      await db.exec(sql); await db.exec(codigoSql); await db.exec(codigoSql);
+      for (const [origem, origemId] of [['oferta', id(1)], ['titulo', id(6)]]) {
+        const r = await db.query<{ctx: {catalogo: Record<string,unknown>[]}}>('SELECT fn_fiscal_contexto($1,$2,$3) AS ctx', [id(10), origem, origemId]);
+        expect(r.rows[0]?.ctx.catalogo.find(i=>i['id']===id(2))).toMatchObject({codigo:'P00057',descricao:'Catraca',marca:'Alianza',modelo:'Mini Torniquete PT ALZ'});
+      }
+      expect((await db.query('SELECT count(*)::int AS n FROM notas_fiscais')).rows).toEqual([{n:0}]);
+      expect((await db.query("SELECT has_function_privilege('anon','fn_fiscal_contexto(uuid,text,uuid)','EXECUTE') AS anon, has_function_privilege('authenticated','fn_fiscal_contexto(uuid,text,uuid)','EXECUTE') AS auth")).rows).toEqual([{anon:false,auth:true}]);
+      await expect(db.query('SELECT fn_fiscal_contexto($1,$2,$3)', [id(11),'oferta',id(1)])).rejects.toThrow('Sem acesso');
+    } finally { await db.close(); }
+  }, 20000);
+  it('recusa projeção incompatível de código sem sobrescrever a função', async () => {
+    const db = new PGlite();
+    try {
+      await db.exec(`CREATE FUNCTION fn_fiscal_contexto(uuid,text,uuid) RETURNS jsonb LANGUAGE sql AS $$ SELECT '{}'::jsonb $$;`);
+      await expect(db.exec(codigoSql)).rejects.toThrow('incompatível');
+      await db.exec('ROLLBACK');
+      expect((await db.query('SELECT fn_fiscal_contexto(NULL,NULL,NULL) AS ctx')).rows).toEqual([{ctx:{}}]);
+    } finally { await db.close(); }
+  }, 20000);
   it('acrescenta marca/modelo nas duas origens, preserva valores, detalhes, autorização e grants e permite reaplicar', async () => {
     const db = await setup();
     try {
