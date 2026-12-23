@@ -1,7 +1,12 @@
+## Ambiente de emissão fiscal
+- [x] Identificação de Homologação/Produção na tela e na geração/prévia; confirmar novamente a configuração antes de exibir a confirmação de emissão, sem trocar o ambiente.
+- [x] 23 testes passaram; ambos os ambientes, confirmações individual/lote, mudança durante a prévia, falha e recuperação de consulta conferidos em 1280/390 px com respostas simuladas, sem emissão ou gravação real. Compilação OK.
+- [ ] Publicar e conferir a configuração real da empresa — depende do usuário.
+
 ## Código do cadastro nas notas fiscais
 - [x] Mostrar na prévia e enviar no campo próprio da NF-e, preservando descrição completa e notas autorizadas.
 - [x] 22 testes passaram: Oferta/título, código ausente, motor e projeção SQL; prévia e salvamento conferidos em 1280/390 px com respostas simuladas, sem transmissão real. Revisão independente sem críticos/altos.
-- [ ] Instalar projeção fiscal, atualizar motor notas-fiscais e publicar — depende do usuário.
+- [x] Usuário informou que concluiu a instalação, atualização do motor e publicação; emissão real não verificada aqui.
 
 ## Dados fiscais com IA
 - [x] Sugestão individual e em lote com prévia, preservando campos preenchidos por padrão.

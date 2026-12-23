@@ -20,12 +20,16 @@ import { formatBRL, formatDate } from '@/lib/orcamentos';
 import type { Row } from '@/lib/row';
 import { supabase } from '@/integrations/supabase/client';
 import { planoFiscalParcelas } from '@/lib/titulo-fiscal';
+import { useAmbienteFiscal } from '@/hooks/useAmbienteFiscal';
+import { AmbienteFiscalAviso } from './AmbienteFiscalAviso';
+import { rotuloAmbienteFiscal } from '@/lib/fiscal-ambiente';
 
 type Previa = RascunhoNota & { rotulo: string; titulo_id?: string; orcamento_id?: string; competencia: string|null; recorrente: boolean; discriminacao: string };
 type Pulado = {id:string; cliente:string; descricao:string; vencimento:string; valor:number|null; soma:number|null; diferenca:number|null; motivo:string};
 type Contexto = {origem: Row; linhas: Row[]; catalogo: Row[]; fiscal_config: Row};
 export function GerarNotasDialog({empresaId,titulos=[],nomeParceiro,onClose,onSaved}: {empresaId:string; titulos?:Row[]; nomeParceiro?:(id:unknown)=>string; onClose:()=>void;onSaved:()=>void}) {
  const perms=usePagePermissions('/notas_fiscais'); const qc=useQueryClient();
+ const ambienteFiscal=useAmbienteFiscal(empresaId);
  const [origem,setOrigem]=useState(titulos.length?'titulo':'oferta'); const [id,setId]=useState('');
  const [busca,setBusca]=useState(''); const [consulta,setConsulta]=useState<string|null>(null);
  const [tipo,setTipo]=useState<TipoNota>('nfse'); const [rec,setRec]=useState(false); const [mes,setMes]=useState(new Date().toISOString().slice(0,7)); const [compMes,setCompMes]=useState('');
@@ -79,7 +83,12 @@ export function GerarNotasDialog({empresaId,titulos=[],nomeParceiro,onClose,onSa
  };
  const salvar=async(emitir:boolean)=>{
  if(!previa.length || busy || !perms.canCreate || (emitir&&!perms.canUpdate))return;
- if(emitir && !await confirmar({title:'Emitir notas fiscais?',description:`${previa.length} nota(s), total ${formatBRL(previa.reduce((s,n)=>s+n.valor,0))}, no ambiente fiscal ativo. Boletos não serão reemitidos. A fila continua ao navegar, mas mantenha o aplicativo aberto. A autorização depende da prefeitura/SEFAZ.`}))return;
+ if(emitir){
+ try {
+ const ambiente=await ambienteFiscal.confirmar();
+ if(!await confirmar({title:`Emitir notas fiscais em ${ambiente==='producao'?'Produção':'Homologação'}?`,description:`${previa.length} nota(s), total ${formatBRL(previa.reduce((s,n)=>s+n.valor,0))}. Ambiente: ${rotuloAmbienteFiscal(ambiente)}. Boletos não serão reemitidos. A fila continua ao navegar, mas mantenha o aplicativo aberto. A autorização depende da prefeitura/SEFAZ.`}))return;
+ }catch(e){setErro((e as Error).message);return;}
+ }
  setBusy(true);setErro('');
  try{
  const criadas=await fiscalRpc<{id:string;existente:boolean;status:string}[]>('fn_fiscal_rascunhos',{p_empresa_id:empresaId,p_notas:previa.map(n=>({...n,discriminacao:n.itens.map(i=>i.descricao).join('; ')}))});
@@ -101,6 +110,7 @@ export function GerarNotasDialog({empresaId,titulos=[],nomeParceiro,onClose,onSa
  }catch(e){setErro((e as Error).message);}finally{setBusy(false);}
  };
  return <Sheet open onOpenChange={o=>{if(!o&&!busy)onClose();}}><SheetContent className="w-full lg:w-[60vw] sm:max-w-none flex flex-col h-full"><SheetHeader><SheetTitle>Gerar notas fiscais{titulos.length?` — ${titulos.length} título(s)`:''}</SheetTitle></SheetHeader>
+ <AmbienteFiscalAviso ambiente={ambienteFiscal.ambiente} carregando={ambienteFiscal.carregando} atualizar={ambienteFiscal.atualizar}/>
  <div className="space-y-4 flex-1 overflow-y-auto min-h-0">
  {!titulos.length&&<><Label>Origem</Label><SearchSelect value={origem} onChange={v=>{setOrigem(v);setId('');setConsulta(null);limpar();}} options={[{value:'titulo',label:'Contas a Receber'},{value:'oferta',label:'Oferta'}]}/>
  <div className="flex gap-2"><Input aria-label="Buscar origem fiscal" value={busca} placeholder="Nome, CPF/CNPJ ou descrição" onChange={e=>setBusca(e.target.value)}/><Button variant="outline" disabled={isFetching} onClick={()=>setConsulta(busca)}><Search className="h-4 w-4"/>Processar</Button></div>
@@ -118,5 +128,5 @@ export function GerarNotasDialog({empresaId,titulos=[],nomeParceiro,onClose,onSa
  {previa.map((n,i)=><section key={i} className="border-t pt-3 space-y-2"><div className="flex justify-between font-semibold"><span>{n.tipo==='nfe'?'NF-e':'NFS-e'} • {n.itens.length} item(ns)</span><span>{formatBRL(n.valor)}</span></div>
  {n.itens.map((item,j)=><div key={j} className="grid gap-2 sm:grid-cols-[minmax(0,1fr)_100px_100px]"><div className="min-w-0 flex items-center gap-2">{item.codigo_produto&&<span aria-label={`Código do cadastro ${i+1}-${j+1}`} className="shrink-0 rounded-md border bg-muted px-2 py-2 text-xs font-medium">{item.codigo_produto}</span>}<Input className="min-w-0" aria-label={`Descrição ${i+1}-${j+1}`} value={item.descricao} onChange={e=>setPrevia(p=>p.map((a,k)=>k!==i?a:{...a,itens:a.itens.map((b,l)=>l!==j?b:{...b,descricao:e.target.value})}))}/></div>
  {n.tipo==='nfe'?<><Input aria-label={`NCM ${i+1}-${j+1}`} placeholder="NCM" value={item.ncm??''} onChange={e=>setPrevia(p=>p.map((a,k)=>k!==i?a:{...a,itens:a.itens.map((b,l)=>l!==j?b:{...b,ncm:e.target.value})}))}/><Input aria-label={`CFOP ${i+1}-${j+1}`} placeholder="CFOP" value={item.cfop??''} onChange={e=>setPrevia(p=>p.map((a,k)=>k!==i?a:{...a,itens:a.itens.map((b,l)=>l!==j?b:{...b,cfop:e.target.value})}))}/></>:<span className="text-sm tabular-nums self-center">{formatBRL(item.total)}</span>}</div>)}</section>)}
- </div><SheetFooter className="shrink-0 border-t pt-4"><Button variant="outline" disabled={busy} onClick={onClose}>Cancelar</Button><Button variant="outline" disabled={busy||!previa.length||!perms.canCreate} onClick={()=>void salvar(false)}>Salvar rascunhos</Button><Button disabled={busy||!previa.length||!perms.canCreate||!perms.canUpdate} onClick={()=>void salvar(true)}><Send className="h-4 w-4"/>Emitir notas</Button></SheetFooter></SheetContent></Sheet>;
+ </div><SheetFooter className="shrink-0 border-t pt-4"><Button variant="outline" disabled={busy} onClick={onClose}>Cancelar</Button><Button variant="outline" disabled={busy||!previa.length||!perms.canCreate} onClick={()=>void salvar(false)}>Salvar rascunhos</Button><Button disabled={busy||!previa.length||!perms.canCreate||!perms.canUpdate||!ambienteFiscal.ambiente||ambienteFiscal.carregando} onClick={()=>void salvar(true)}><Send className="h-4 w-4"/>Emitir notas</Button></SheetFooter></SheetContent></Sheet>;
 }

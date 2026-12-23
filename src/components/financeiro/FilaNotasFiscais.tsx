@@ -11,6 +11,8 @@ import type { EstadoFiscal, ItemFiscal } from '@/lib/fiscal-fila-motor';
 import { fiscalRpc } from '@/lib/fiscal-api';
 import { DocumentosNotaFiscal } from './DocumentosNotaFiscal';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
+import { consultarAmbienteFiscal } from '@/hooks/useAmbienteFiscal';
+import { rotuloAmbienteFiscal } from '@/lib/fiscal-ambiente';
 
 const rotulos: Record<EstadoFiscal, string> = { fila: 'Na fila', enviando: 'Enviando', processando: 'Aguardando autorização', autorizada: 'Autorizada', erro: 'Rejeitada', aguardando: 'Verificar status', cancelada: 'Retirada da fila' };
 
@@ -51,7 +53,10 @@ export function FilaNotasFiscais() {
     if (await confirmar({ title: 'Encerrar acompanhamento desta nota?', description: 'Isso não cancela nem reemite a nota. Confira sua situação em Notas Fiscais antes de excluir ou tentar emitir novamente.' })) filaFiscal.dispensar(n);
   };
   const tentar = async (n: ItemFiscal) => {
-    if (await confirmar({ title: 'Tentar emitir esta nota novamente?', description: 'A situação salva será conferida antes do envio. Notas autorizadas não serão reemitidas; notas em processamento serão apenas consultadas.' })) await filaFiscal.tentarNovamente(n);
+    try {
+      const ambiente = await consultarAmbienteFiscal(n.empresaId);
+      if (await confirmar({ title: 'Tentar emitir esta nota novamente?', description: `Ambiente: ${rotuloAmbienteFiscal(ambiente)}. A situação salva será conferida antes do envio. Notas autorizadas não serão reemitidas; notas em processamento serão apenas consultadas.` })) await filaFiscal.tentarNovamente(n);
+    } catch (e) { toast.error((e as Error).message); }
   };
   return <aside aria-label="Fila de notas fiscais" className="fixed bottom-4 right-4 z-[80] w-[calc(100%-2rem)] max-w-sm rounded-lg border bg-popover text-popover-foreground shadow-lg">
     <div className="flex items-center gap-2 border-b p-3">

@@ -25,6 +25,9 @@ import { ReenviarNotaDialog } from '@/components/financeiro/ReenviarNotaDialog';
 import { BarraAcoesLote, type AcaoLote } from '@/components/data-table/AcoesLote';
 import { enviarCobrancaDireta, type CanalCobranca } from '@/lib/cobranca-envio';
 import { Mail, MessageCircle } from 'lucide-react';
+import { useAmbienteFiscal } from '@/hooks/useAmbienteFiscal';
+import { AmbienteFiscalAviso } from '@/components/financeiro/AmbienteFiscalAviso';
+import { rotuloAmbienteFiscal } from '@/lib/fiscal-ambiente';
 
 export const Route = createFileRoute("/_authenticated/notas_fiscais")({
   staticData: { sitemap: false },
@@ -45,6 +48,7 @@ function NotasFiscaisPage() {
   const perms = usePagePermissions("/notas_fiscais");
   const { empresaId } = useAudit();
   const qc = useQueryClient();
+  const ambienteFiscal = useAmbienteFiscal(empresaId ? String(empresaId) : undefined, perms.canRead);
   const { data: notas = [], isLoading, error: erroNotas } = useQuery({ queryKey: ["fiscal-notas", empresaId], enabled: !!empresaId && perms.canRead, queryFn: () => fiscalRpc("fn_fiscal_notas", { p_empresa_id: empresaId }) });
   const remove = useDeleteRecord("notas_fiscais");
   const [f, setF] = useState({ busca: "", tipo: "todos", status: "todos" });
@@ -66,7 +70,10 @@ function NotasFiscaisPage() {
       const pend = pendenciasNota({ tipo: n["tipo"] as "nfe", parceiro_id: (n["parceiro_id"] as string) ?? null, valor: Number(n["valor"] ?? 0), itens: (n["itens"] as never) ?? [] },
         String(pick(p ?? {}, ["documento", "cnpj", "cpf"]) ?? ""));
       if (pend.length) { toast.error(pend.join(" ")); return; }
-      if (!(await confirmar({ title: "Emitir nota fiscal?", description: `${n["tipo"] === "nfe" ? "NF-e" : "NFS-e"} de ${formatBRL(n["valor"])} para ${String(n["cliente"] ?? "—")}.` }))) return;
+      try {
+        const ambiente = await ambienteFiscal.confirmar();
+        if (!(await confirmar({ title: `Emitir nota fiscal em ${ambiente === 'producao' ? 'Produção' : 'Homologação'}?`, description: `${n["tipo"] === "nfe" ? "NF-e" : "NFS-e"} de ${formatBRL(n["valor"])} para ${String(n["cliente"] ?? "—")}. Ambiente: ${rotuloAmbienteFiscal(ambiente)}.` }))) return;
+      } catch (e) { toast.error((e as Error).message); return; }
       configurarFilaFiscal(qc);
       const quantidade = filaFiscal.enfileirar(String(empresaId ?? ""), [{ id, status: String(n["status"]), rotulo: `${String(n['cliente'] ?? 'Nota')} · ${formatBRL(n['valor'])}` }]);
       if (quantidade) toast.success("Nota adicionada à fila fiscal.");
@@ -144,6 +151,7 @@ function NotasFiscaisPage() {
 
   return (
     <>
+      <AmbienteFiscalAviso ambiente={ambienteFiscal.ambiente} carregando={ambienteFiscal.carregando} atualizar={ambienteFiscal.atualizar} />
       <p className="rounded border bg-muted/40 p-3 text-sm">Registro criado em não é emissão fiscal. A situação Autorizada não comprova envio ao cliente; confira o PDF/XML e o histórico de envios.</p>
       {erroNotas && <p role="alert" className="text-destructive text-sm">{(erroNotas as Error).message}</p>}
       <DataTable
