@@ -1,6 +1,8 @@
 ## Dados fiscais com IA
 - [x] Sugestão individual e em lote com prévia, preservando campos preenchidos por padrão.
 - [x] 15 testes passaram: preservação, autorização, validação de códigos, conclusão da IA e falha de catálogo; ficha/lote em 1280/390 px com respostas simuladas. Revisão independente sem críticos/altos.
+- [x] Sugestões usam a chave de IA da empresa quando configurada; falha mostra o motivo e limite de 30 itens fica destacado (21 testes; 1280/390 px com respostas simuladas).
+- [ ] Em conectcon.app a IA da plataforma não respondeu: cadastrar a chave em Empresas → Inteligência Artificial e gerar novamente — depende do usuário.
 - [ ] Instalar conectcon-itens-fiscal-ia.sql no banco próprio, publicar e validar uma classificação real com o contador — depende do usuário.
 
 ## Descrição completa dos itens

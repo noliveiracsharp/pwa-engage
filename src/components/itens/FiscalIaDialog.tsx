@@ -254,7 +254,15 @@ export function FiscalIaDialog({
           >
             {ocupado ? "Processando…" : "Gerar sugestões"}
           </Button>
-          {itens.length > 30 && <p role="alert">Selecione até 30 itens por análise.</p>}
+          {itens.length > 30 && (
+            <p
+              role="alert"
+              className="border-destructive/40 bg-destructive/10 text-destructive rounded-md border p-3 text-sm"
+            >
+              Você selecionou {itens.length} itens e o limite é de 30 por análise. Feche esta
+              janela, deixe até 30 itens marcados e abra a ação novamente.
+            </p>
+          )}
           {progresso && (
             <p role="status" className="text-sm">
               {progresso}

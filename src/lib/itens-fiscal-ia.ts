@@ -96,3 +96,35 @@ export function mudancasFiscais(
   }
   return out;
 }
+
+export type MotivoFalhaIa =
+  "nao_permitida" | "incompleta" | "formato" | "provedor_invalido" | "plataforma" | "propria";
+const SEM_ALTERACAO = "Nada foi alterado.";
+const ONDE_CHAVE = "Empresas → Inteligência Artificial";
+/** Mensagem ao usuário para cada causa de falha: diz o que resolver, sem detalhes do provedor. */
+export function mensagemFalhaIa(
+  motivo: MotivoFalhaIa,
+  d: { codigo?: string | undefined; status?: number | undefined } = {},
+): string {
+  if (motivo === "nao_permitida")
+    return `O uso de IA não está liberado para esta empresa. Confira em ${ONDE_CHAVE}. ${SEM_ALTERACAO}`;
+  if (motivo === "incompleta") return `A IA não concluiu uma sugestão válida. ${SEM_ALTERACAO}`;
+  if (motivo === "formato")
+    return `A IA respondeu em um formato que não pôde ser lido. ${SEM_ALTERACAO} Gere novamente quando quiser.`;
+  if (motivo === "provedor_invalido")
+    return `O provedor de IA configurado para a empresa é inválido. Confira em ${ONDE_CHAVE}. ${SEM_ALTERACAO}`;
+  if (d.status === 402 || d.codigo === "payment_required")
+    return `Créditos de IA insuficientes. ${SEM_ALTERACAO}`;
+  if (d.status === 429 || d.codigo === "rate_limited")
+    return "Limite de solicitações atingido. Aguarde antes de gerar novamente.";
+  if (motivo === "propria") {
+    if (d.status === 401 || d.status === 403)
+      return `A chave de IA da empresa foi recusada pelo provedor. Confira em ${ONDE_CHAVE}. ${SEM_ALTERACAO}`;
+    return `O provedor de IA da empresa não respondeu${d.status ? ` (erro ${d.status})` : ""}. ${SEM_ALTERACAO} Não repetimos o envio automaticamente.`;
+  }
+  if (d.codigo === "configuration_error")
+    return `A IA da plataforma não está configurada neste servidor. Cadastre a chave de IA da empresa em ${ONDE_CHAVE} e gere novamente. ${SEM_ALTERACAO}`;
+  if (d.codigo === "authentication_error" || d.codigo === "permission_denied")
+    return `A IA da plataforma recusou o acesso deste servidor. Use a chave de IA da empresa em ${ONDE_CHAVE}. ${SEM_ALTERACAO}`;
+  return `Não foi possível concluir a sugestão${d.codigo ? ` (motivo: ${d.codigo})` : ""}. ${SEM_ALTERACAO} Não repetimos o envio automaticamente.`;
+}

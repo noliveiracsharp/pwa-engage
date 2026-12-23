@@ -8,3 +8,4 @@
 - Flow HTTP block: executarHttp (fluxos-externo.ts, tested) owns retry/time budget/single-output rules for webhook, test function and simulator; request templates are copies stored per company via fn_fluxo(s)_http_modelo* INVOKER RPCs (conectcon-fluxos-http-modelos.sql), so RLS decides access and edits never reach saved flows.
 
 - Fiscal suggestions use the Gateway SDK behind authenticated functions; reviewed bulk writes use a row-locked INVOKER RPC so preservation is enforced at save time.
+- Fiscal AI suggestions pick the engine like the other AI screens (ia_autorizar: company key first, platform Gateway otherwise) and map every failure through mensagemFalhaIa, since self-hosted servers may lack the platform key.

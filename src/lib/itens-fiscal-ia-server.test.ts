@@ -1,5 +1,18 @@
 import { describe, expect, it, vi, beforeEach } from "vitest";
-const mocks = vi.hoisted(() => ({ rpc: vi.fn(), stream: vi.fn(), fetch: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  rpc: vi.fn(),
+  stream: vi.fn(),
+  fetch: vi.fn(),
+  streamText: vi.fn(),
+  openai: vi.fn(),
+}));
+vi.mock("ai", () => ({ streamText: mocks.streamText }));
+vi.mock("@ai-sdk/openai", () => ({
+  createOpenAI: (o: unknown) => {
+    mocks.openai(o);
+    return { responses: (m: string) => m };
+  },
+}));
 vi.mock("@tanstack/react-start/server", () => ({ getRequestHeader: () => "Bearer teste" }));
 vi.mock("@supabase/supabase-js", () => ({ createClient: () => ({ rpc: mocks.rpc }) }));
 vi.mock("@/integrations/supabase/client", () => ({
@@ -8,8 +21,19 @@ vi.mock("@/integrations/supabase/client", () => ({
 }));
 vi.mock("@lovable.dev/ai-gateway", () => ({
   streamResponse: mocks.stream,
-  GatewayError: class extends Error {},
+  GatewayError: class extends Error {
+    code = "unknown";
+    httpStatus?: number;
+    constructor(code?: string, httpStatus?: number) {
+      super("falha");
+      if (code) this.code = code;
+      if (httpStatus) this.httpStatus = httpStatus;
+    }
+  },
 }));
+import { GatewayError } from "@lovable.dev/ai-gateway";
+const erroGateway = (code: string, status?: number) =>
+  new (GatewayError as unknown as new (c: string, s?: number) => Error)(code, status);
 import { sugerirFiscal } from "./itens-fiscal-ia.server";
 const input = {
   empresaId: "00000000-0000-0000-0000-000000000001",
@@ -45,7 +69,12 @@ function events(completo = true, recusa = false) {
 beforeEach(() => {
   vi.clearAllMocks();
   vi.stubGlobal("fetch", mocks.fetch);
-  mocks.rpc.mockResolvedValue({ data: true, error: null });
+  // Autorização fiscal liberada; ia_autorizar ausente (bancos antigos) cai na IA da plataforma.
+  mocks.rpc.mockImplementation(async (fn: string) =>
+    fn === "fn_item_fiscal_ia_autorizar"
+      ? { data: true, error: null }
+      : { data: null, error: { message: "sem função" } },
+  );
   mocks.stream.mockResolvedValue(events());
   mocks.fetch.mockResolvedValue({
     ok: true,
@@ -79,6 +108,82 @@ describe("sugestão fiscal no servidor", () => {
     mocks.stream.mockResolvedValueOnce(events(false)).mockResolvedValueOnce(events(true, true));
     expect(await sugerirFiscal(input)).toHaveProperty("erro");
     expect(await sugerirFiscal(input)).toHaveProperty("erro");
+  });
+  it("explica quando a IA da plataforma não está configurada no servidor", async () => {
+    mocks.stream.mockRejectedValue(erroGateway("configuration_error"));
+    const r = await sugerirFiscal(input);
+    expect(r.erro).toContain("não está configurada neste servidor");
+    expect(r.erro).toContain("Empresas → Inteligência Artificial");
+    expect(mocks.stream).toHaveBeenCalledTimes(1);
+  });
+  it("diferencia falta de créditos, limite e falha desconhecida", async () => {
+    mocks.stream.mockRejectedValueOnce(erroGateway("payment_required", 402));
+    expect((await sugerirFiscal(input)).erro).toContain("Créditos de IA insuficientes");
+    mocks.stream.mockRejectedValueOnce(erroGateway("rate_limited", 429));
+    expect((await sugerirFiscal(input)).erro).toContain("Limite de solicitações");
+    mocks.stream.mockRejectedValueOnce(erroGateway("network_error"));
+    expect((await sugerirFiscal(input)).erro).toContain("motivo: network_error");
+  });
+  describe("com chave de IA da empresa", () => {
+    const propria = (extra: Record<string, unknown> = {}) =>
+      mocks.rpc.mockImplementation(async (fn: string) =>
+        fn === "fn_item_fiscal_ia_autorizar"
+          ? { data: true, error: null }
+          : {
+              data: {
+                permitido: true,
+                origem: "propria",
+                provedor: "openai",
+                chave: "k",
+                ...extra,
+              },
+              error: null,
+            },
+      );
+    it("usa a chave da empresa e não chama a IA da plataforma", async () => {
+      propria();
+      mocks.streamText.mockReturnValue({
+        text: Promise.resolve("```json\n" + JSON.stringify(s) + "\n```"),
+      });
+      const r = await sugerirFiscal(input);
+      expect(r.sugestao?.campos).toEqual({
+        ncm: "85176259",
+        cest: "2106400",
+        cfop_padrao: "5102",
+        csosn_cst: "102",
+      });
+      expect(mocks.openai).toHaveBeenCalledWith({ apiKey: "k" });
+      expect(mocks.stream).not.toHaveBeenCalled();
+      expect(mocks.streamText.mock.calls[0]?.[0]).toMatchObject({ maxRetries: 0 });
+    });
+    it("avisa quando a chave da empresa é recusada, sem repetir", async () => {
+      propria();
+      mocks.streamText.mockImplementation(() => {
+        throw Object.assign(new Error("401"), { statusCode: 401 });
+      });
+      const r = await sugerirFiscal(input);
+      expect(r.erro).toContain("chave de IA da empresa foi recusada");
+      expect(mocks.streamText).toHaveBeenCalledTimes(1);
+    });
+    it("não aplica nada quando a resposta não é JSON válido", async () => {
+      propria();
+      mocks.streamText.mockReturnValue({ text: Promise.resolve("Não sei classificar.") });
+      const r = await sugerirFiscal(input);
+      expect(r.sugestao).toBeUndefined();
+      expect(r.erro).toContain("formato");
+    });
+    it("recusa provedor desconhecido e empresa sem IA liberada", async () => {
+      propria({ provedor: "outro" });
+      expect((await sugerirFiscal(input)).erro).toContain("provedor de IA configurado");
+      mocks.rpc.mockImplementation(async (fn: string) =>
+        fn === "fn_item_fiscal_ia_autorizar"
+          ? { data: true, error: null }
+          : { data: { permitido: false, motivo: "sem_empresa" }, error: null },
+      );
+      expect((await sugerirFiscal(input)).erro).toContain("não está liberado");
+      expect(mocks.streamText).not.toHaveBeenCalled();
+      expect(mocks.stream).not.toHaveBeenCalled();
+    });
   });
   it("não repete automaticamente uma chamada com falha", async () => {
     mocks.stream.mockRejectedValue(new Error("rede"));
