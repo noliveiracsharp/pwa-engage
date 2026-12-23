@@ -1,3 +1,8 @@
+## Notas fiscais canceladas em Contas a Receber
+- [x] Refletir o cancelamento nas parcelas e preservar o histórico da nota, sem mudar dívidas, pagamentos, boletos e travas de emissão.
+- [x] Testar cancelamento direto e por Oferta, substituição, reaplicação e escopo de empresa; grade e ficha conferidas em 1280/390 px com respostas simuladas.
+- [ ] Executar conectcon-notas-canceladas-parcelas.sql no banco próprio e publicar — depende do usuário.
+
 ## Contas a Receber — parcelas da Oferta
 - [x] Link "Oferta #número" sem o # duplicado.
 - [x] Aviso quando as parcelas de implantação não somam o total da Oferta (só aviso, sem correção automática).

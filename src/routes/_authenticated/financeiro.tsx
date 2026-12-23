@@ -140,7 +140,7 @@ import { Bar, CartesianGrid, ComposedChart, Line, XAxis, YAxis } from "recharts"
 import { ChartContainer, ChartLegend, ChartLegendContent, ChartTooltip, ChartTooltipContent, type ChartConfig } from "@/components/ui/chart";
 import { confirmar, perguntar } from "@/components/layout/DialogoGlobal";
 import { OfertaConsultaSheet, VincularOfertaDialog, ofertaDoTitulo } from "@/components/financeiro/OfertaVinculo";
-import { camposFiscais, rotulosFiscais, elegiveisNota, semNotaFiscal, temNotaRegistrada, fiscalDaParcelaVenda, notasVendaAutorizadas } from "@/lib/titulo-fiscal";
+import { camposFiscais, rotulosFiscais, rotulosFiscaisAtuais, notasDoTitulo, elegiveisNota, semNotaFiscal, temNotaRegistrada, fiscalDaParcelaVenda, notasVendaAutorizadas } from "@/lib/titulo-fiscal";
 import { fiscalRpc } from "@/lib/fiscal-api";
 import { RateioTitulo, type RateioApi } from "@/components/financeiro/RateioTitulo";
 import { ParcelasOferta } from "@/components/financeiro/ParcelasOferta";
@@ -788,9 +788,9 @@ function Titulos({ tipo, perms }: { tipo: TipoTitulo; perms: Perms }) {
           </button>
         ) : null}
         {!t["__fatura"] && semNotaFiscal(t) && !rotulosFiscais(t).length ? <span className="bg-muted text-muted-foreground w-fit rounded px-1.5 py-0.5 text-[10px] font-semibold">Sem NF</span> : null}
-        {!t["__fatura"] && (t["nfe_numero"] || t["nfse_numero"] || t["nfse_rps"]) ? (
+        {!t["__fatura"] && (t["nfe_numero"] || t["nfse_numero"] || t["nfse_rps"] || notasDoTitulo(notasTitulos.data ?? [], t).length) ? (
           <div className="flex flex-wrap gap-1">
-            {rotulosFiscais(t).map((r) => <span key={r} className="bg-muted text-muted-foreground rounded px-1.5 py-0.5 text-[10px] font-semibold">{r}</span>)}
+            {rotulosFiscaisAtuais(t, notasDoTitulo(notasTitulos.data ?? [], t)).map((r) => <span key={r} className="bg-muted text-muted-foreground rounded px-1.5 py-0.5 text-[10px] font-semibold">{r}</span>)}
           </div>
         ) : null}
         <p className="text-muted-foreground text-xs">{t["__fatura"] ? `Cartão de crédito • ${(t["__itens"] as Row[]).length} item(ns) — clique para ver` : <>{ORIGEM_LABEL[text(t["origem_tipo"])] ?? "Manual"}{t["categoria"] ? ` • ${text(t["categoria"])}` : ""}</>}</p>
@@ -813,7 +813,7 @@ function Titulos({ tipo, perms }: { tipo: TipoTitulo; perms: Perms }) {
           {s === "parcial" && <p className="text-muted-foreground mt-1 text-xs">Pago {formatBRL(t["valor_pago"])} • saldo {formatBRL(round2(num(t["valor"]) - num(t["valor_pago"])))}</p>}
           {s === "agendado" && <p className="text-muted-foreground mt-1 text-xs">para {formatDate(t["agendado_para"])}</p>}
           {t["reajustado_em"] ? <p className="text-muted-foreground mt-1 text-xs">Reajustado em {formatDate(t["reajustado_em"])}</p> : null}
-          {tipo === "receber" && permsFiscal.canRead && <NotaFiscalSelo titulo={t} notas={(notasTitulos.data ?? []).filter(n => n["titulo_id"] === rowId(t))} erro={!!notasTitulos.error} carregando={notasTitulos.isFetching} />}
+          {tipo === "receber" && permsFiscal.canRead && <NotaFiscalSelo titulo={t} notas={notasDoTitulo(notasTitulos.data ?? [], t)} erro={!!notasTitulos.error} carregando={notasTitulos.isFetching} />}
           {tipo === "pagar" && (() => {
             const e = pixDoTitulo(t);
             if (!e || !(pixEnvioVivo(e.status) || (e.status === "falhou" && s !== "pago"))) return null;
@@ -875,7 +875,7 @@ function Titulos({ tipo, perms }: { tipo: TipoTitulo; perms: Perms }) {
           <DropdownMenuItem onClick={() => setVincOferta(t)}><FileText className="h-4 w-4" /> {ofertaDoTitulo(t) ? "Trocar Oferta de referência" : "Gerar / vincular Oferta"}</DropdownMenuItem>
         )}
         {tipo === "receber" && permsFiscal.canCreate && !semNotaFiscal(t) && !temNotaRegistrada(t) && <DropdownMenuItem onClick={() => setNotasGerar([t])}><FileText className="h-4 w-4" />Emitir nota fiscal</DropdownMenuItem>}
-        {tipo === 'receber' && permsFiscal.canRead && (notasTitulos.data ?? []).filter(n => n['titulo_id'] === rowId(t)).map(n => <DocumentosNotaFiscal key={String(n['id'])} nota={n} menu />)}
+        {tipo === 'receber' && permsFiscal.canRead && notasDoTitulo(notasTitulos.data ?? [], t).map(n => <DocumentosNotaFiscal key={String(n['id'])} nota={n} menu />)}
         {tipo === 'receber' && permsFiscal.canRead && perms.canUpdate && (notasTitulos.data ?? []).filter(n => n['titulo_id'] === rowId(t) && n['status'] === 'autorizada').slice(0, 1).map(n => <DropdownMenuItem key={`reenv-${String(n['id'])}`} onClick={() => setReenviarNota(n)}><Send className="h-4 w-4" /> Reenviar nota ao cliente</DropdownMenuItem>)}
         <DropdownMenuItem onClick={() => setRecibo(t)}><Receipt className="h-4 w-4" /> Emitir recibo</DropdownMenuItem>
         {t["comprovante"] ? (
@@ -1389,6 +1389,10 @@ function TituloSheet({ tipo, registro, modelo, presetCartao, parceiros, cartoes,
       || registro["categoria"] === "Mensalidade de contrato") return;
     let vivo = true;
     void fiscalRpc<Row[]>("fn_fiscal_notas", { p_empresa_id: text(registro["empresa_id"]), p_titulo_ids: null }).then((rows) => {
+      const canceladas = notasDoTitulo(rows ?? [], registro).filter((n) => n["status"] === "cancelada");
+      if (vivo) setV((s) => ({ ...s,
+        ...(canceladas.some((n) => n["tipo"] === "nfe" && String(n["numero"]) === s.nfe_numero) ? { nfe_numero: "", nfe_serie: "" } : {}),
+        ...(canceladas.some((n) => n["tipo"] === "nfse" && String(n["numero"]) === s.nfse_numero) ? { nfse_numero: "", nfse_rps: "" } : {}) }));
       const f = fiscalDaParcelaVenda(text(rowId(registro)), irmasOferta, notasVendaAutorizadas(rows ?? [], text(registro["origem_id"])));
       if (!vivo || !f) return;
       setVendaIntegral(true);

@@ -25,6 +25,21 @@ export function rotulosFiscais(t: Row): string[] {
   return out;
 }
 
+/** The fiscal RPC includes Offer notes with the exact title IDs they represent. */
+export function notasDoTitulo(notas: Row[], titulo: Row): Row[] {
+  return notas.filter((n) => n["titulo_id"] === titulo["id"] ||
+    (Array.isArray(n["titulo_ids"]) && n["titulo_ids"].includes(titulo["id"])));
+}
+
+/** Known lifecycle data takes precedence over numbers copied into a receivable. */
+export function rotulosFiscaisAtuais(titulo: Row, notas: Row[]): string[] {
+  const conhecidas = new Set(notas.map((n) => n["tipo"]));
+  const legado = { ...titulo };
+  if (conhecidas.has("nfe")) legado["nfe_numero"] = null;
+  if (conhecidas.has("nfse")) { legado["nfse_numero"] = null; legado["nfse_rps"] = null; }
+  return [...notas.map((n) => `${n["tipo"] === "nfe" ? "NF-e" : "NFS-e"}: ${String(n["numero"] ?? "—")}${n["status"] === "cancelada" ? " • Cancelada" : ""}`), ...rotulosFiscais(legado)];
+}
+
 /** Título que o usuário marcou como "Não emitir nota fiscal". */
 export const semNotaFiscal = (t: Row): boolean => t["nao_emitir_nf"] === true;
 
