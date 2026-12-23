@@ -9,7 +9,7 @@ import { chaveEmpresaPadrao, empresaAoSair } from "@/lib/empresa-padrao";
 
 const CTX_KEY = "atendeai.empresaContexto";
 /** Mude este valor a cada atualização publicada: força novo login de todos. */
-const APP_RELEASE = "2026-12-23-receber-oferta-46";
+const APP_RELEASE = "2026-12-23-parcelas-oferta-47";
 const RELEASE_KEY = "atendeai.release";
 
 type AuthContextValue = {

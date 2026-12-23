@@ -197,7 +197,7 @@ export function OfertaConsultaSheet({ ofertaId, titulo, onClose }: { ofertaId: s
                   <span>As {divImpl.parcelas} parcelas de implantação somam {formatBRL(divImpl.lancado)}, mas a Oferta soma {formatBRL(divImpl.esperado)}.</span></p>
                 <p>Contas a Receber está <strong>{formatBRL(Math.abs(divImpl.diferenca))} {divImpl.diferenca > 0 ? "abaixo" : "acima"}</strong> da Oferta
                   {divImpl.emAberto > 0 ? ` — ${divImpl.emAberto} parcela(s) ainda em aberto.` : " — todas as parcelas já foram recebidas."}</p>
-                <p className="text-muted-foreground text-xs">O valor não é corrigido sozinho, porque pode haver parcela recebida e nota fiscal emitida. Ajuste as parcelas em aberto ou lance a diferença em um título complementar.</p>
+                <p className="text-muted-foreground text-xs">O valor não é corrigido sozinho, porque pode haver parcela recebida e nota fiscal emitida. Abra uma das parcelas em Contas a Receber e use "Ajustar pela Oferta": só as parcelas em aberto mudam e a diferença das recebidas vira uma conta complementar.</p>
               </div>
             )}
             {o["descricao"] ? <p className="text-sm">{text(o["descricao"])}</p> : null}

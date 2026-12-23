@@ -4,6 +4,7 @@ import { supabase } from "@/integrations/supabase/client";
 import { lerTabela } from "@/lib/procedures-lista";
 import type { NovoTitulo, OrigemTitulo } from "@/lib/financeiro";
 import type { Row } from "@/lib/row";
+import type { ParcelaEsperada, PlanoAjusteOferta } from "@/lib/oferta-titulo-sync";
 import { linhasDoTitulo, valoresFiscaisDoTitulo, type FonteRateio } from "@/lib/rateio";
 
 /** Quantos títulos uma origem já gerou (evita duplicar). */
@@ -117,3 +118,71 @@ export const erroFinanceiro = (e: unknown) => {
   const m = e instanceof Error ? e.message : String((e as { message?: string })?.message ?? "");
   return m.includes("financeiro_titulos") ? "Rode o script atendeai-financeiro.sql no banco." : m || "Falha no financeiro.";
 };
+
+/**
+ * Aplica o plano de ajuste das parcelas pela Oferta (planoAjusteOferta):
+ * muda o valor só de parcelas ainda em aberto, refaz os itens delas pelo rateio da Oferta
+ * (mantendo centro de custo e conta já escolhidos por item) e lança o complemento das recebidas.
+ * Pode ser repetido: o plano seguinte já desconta o que foi feito.
+ */
+export async function aplicarAjusteOferta(a: {
+  empresaId: string; ofertaId: string; numero: string; clienteId: string | null; itens: Row[];
+  plano: PlanoAjusteOferta; complemento: { lancar: boolean; vencimento: string };
+}) {
+  const fontes = await fontesDaOferta(a.itens);
+  const ids = a.plano.ajustes.map((x) => x.id);
+  // Classificação que o usuário já deu a cada item da parcela (por item da Oferta).
+  const classe = new Map<string, { centro: string | null; conta: string | null }>();
+  let temItens = true;
+  if (ids.length) {
+    const { data, error } = await lerTabela("financeiro_titulos_itens", (q) => q.in("titulo_id", ids));
+    if (error) temItens = false; // script do rateio ainda não rodado: só os valores mudam
+    for (const r of (data ?? []) as Row[]) if (r["origem_id"]) classe.set(`${String(r["titulo_id"])}|${String(r["origem_id"])}`,
+      { centro: (r["centro_custo_id"] as string) || null, conta: (r["plano_contas_id"] as string) || null });
+  }
+  const titulo = (e: ParcelaEsperada, valor: number, vencimento: string): NovoTitulo => ({ tipo: "receber", descricao: e.descricao, categoria: e.categoria,
+    vencimento, valor, parceiro_id: e.parceiro_id, origem_tipo: "oferta", origem_id: a.ofertaId, parcela_n: e.parcela_n,
+    ...(e.cliente_atendido_id ? { cliente_atendido_id: e.cliente_atendido_id } : {}) });
+  const gravarItens = async (tituloId: string, t: NovoTitulo, substituir: boolean) => {
+    if (!temItens) return;
+    const linhas = linhasDoTitulo(t, fontes, a.clienteId).map((l) => {
+      const c = classe.get(`${tituloId}|${String(l.origem_id)}`);
+      return { ...l, centro_custo_id: c?.centro ?? l.centro_custo_id, plano_contas_id: c?.conta ?? l.plano_contas_id, empresa_id: a.empresaId, titulo_id: tituloId };
+    });
+    if (!linhas.length) return;
+    if (substituir) {
+      const del = await supabase.from("financeiro_titulos_itens" as never).delete().eq("titulo_id", tituloId);
+      if (del.error) throw del.error;
+    }
+    const { error } = await supabase.from("financeiro_titulos_itens" as never).insert(linhas as never);
+    if (error && !/financeiro_titulos_itens|schema cache|does not exist/i.test(error.message)) throw error;
+  };
+  let ajustadas = 0;
+  for (const x of a.plano.ajustes) {
+    // Só muda parcela que continua em aberto: se foi baixada nesse meio-tempo, fica como está.
+    const { data, error } = await supabase.from("financeiro_titulos").update({ valor: x.para } as never)
+      .eq("id", x.id).eq("status", "aberto").select("id");
+    if (error) throw error;
+    if (!data?.length) continue;
+    await gravarItens(x.id, titulo(x.esperada, x.para, x.vencimento), true);
+    ajustadas++;
+  }
+  let complementos = 0;
+  if (a.complemento.lancar) for (const c of a.plano.complementos) {
+    const t: NovoTitulo = { tipo: "receber", descricao: `Oferta ${a.numero} — Complemento das parcelas já recebidas`, categoria: "Implantação / Venda",
+      vencimento: a.complemento.vencimento, valor: c.valor, parceiro_id: c.parceiro_id, origem_tipo: "oferta", origem_id: a.ofertaId, parcela_n: 0,
+      ...(c.cliente_atendido_id ? { cliente_atendido_id: c.cliente_atendido_id } : {}) };
+    // A nota da venda é integral e sai na 1ª parcela: o complemento nunca emite outra.
+    const linha = { ...t, empresa_id: a.empresaId, status: "aberto", nao_emitir_nf: true };
+    let { data, error } = await supabase.from("financeiro_titulos").insert(linha as never).select("id");
+    if (error && /nao_emitir_nf|cliente_atendido_id/.test(error.message)) {
+      const { nao_emitir_nf: _n, cliente_atendido_id: _c, ...resto } = linha as Record<string, unknown>;
+      ({ data, error } = await supabase.from("financeiro_titulos").insert(resto as never).select("id"));
+    }
+    if (error) throw error;
+    const novo = (data as { id: string }[] | null)?.[0]?.id;
+    if (novo) await gravarItens(novo, t, false);
+    complementos++;
+  }
+  return { ajustadas, complementos };
+}

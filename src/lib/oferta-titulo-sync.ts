@@ -54,3 +54,71 @@ export function divergenciaImplantacao(titulos: Row[], oferta: Row): Divergencia
   if (Math.abs(diferenca) <= Math.max(0.01, meus.length * 0.01) + 1e-9) return null;
   return { esperado, lancado, diferenca, parcelas: meus.length, emAberto: meus.filter((t) => String(t["status"] ?? "aberto") === "aberto").length };
 }
+
+/** Parcela esperada pela Oferta (saída de titulosDaOferta). */
+export type ParcelaEsperada = { descricao: string; categoria: string; valor: number; parceiro_id: string | null; parcela_n: number; cliente_atendido_id?: string | null };
+
+export interface AjusteParcela { id: string; descricao: string; vencimento: string; de: number; para: number; cobrancaEnviada: boolean; esperada: ParcelaEsperada }
+export interface ComplementoOferta { parceiro_id: string | null; cliente_atendido_id: string | null; valor: number }
+export interface PlanoAjusteOferta {
+  /** Parcelas em aberto que passam a ter o valor da Oferta. */
+  ajustes: AjusteParcela[];
+  /** Diferença das parcelas já recebidas, por pagador (vira um título complementar em aberto). */
+  complementos: ComplementoOferta[];
+  /** Parcelas já recebidas acima do valor da Oferta: só informado, nada é lançado. */
+  recebidoAMais: number;
+  /** Parcelas lançadas que não existem mais no parcelamento da Oferta: ficam como estão. */
+  semPar: number;
+}
+
+const COMPLEMENTO = /complemento/i;
+/** Título complementar criado pelo ajuste (diferença de parcelas já recebidas). */
+export const ehComplementoOferta = (t: Row): boolean => t["origem_tipo"] === "oferta" && COMPLEMENTO.test(String(t["descricao"] ?? ""));
+
+const chaveDescricao = (d: unknown, parceiro: unknown) => `${String(d ?? "").replace(/#/g, "").replace(/\s+/g, " ").trim().toLowerCase()}|${String(parceiro ?? "")}`;
+
+/**
+ * Plano para igualar as parcelas de implantação/venda ao que a Oferta prevê.
+ * - Parcela em aberto: recebe o valor previsto para ela na Oferta.
+ * - Parcela já recebida: não é tocada; o que faltou vira complemento por pagador
+ *   (descontado o complemento que já existir, para o ajuste poder ser repetido sem duplicar).
+ * - Mensalidades e canceladas ficam fora.
+ */
+export function planoAjusteOferta(titulos: Row[], esperadas: ParcelaEsperada[], ofertaId: string): PlanoAjusteOferta {
+  const meus = titulos.filter((t) => ehParcelaImplantacao(t) && String(t["origem_id"] ?? "") === ofertaId
+    && String(t["tipo"] ?? "receber") === "receber" && String(t["status"] ?? "aberto") !== "cancelado");
+  const impl = esperadas.filter((e) => e.categoria !== "Mensalidade de contrato");
+  const porDescricao = new Map(impl.map((e) => [chaveDescricao(e.descricao, e.parceiro_id), e]));
+  const ajustes: AjusteParcela[] = [];
+  const falta = new Map<string, ComplementoOferta>();
+  let semPar = 0;
+  const somar = (parceiro: string | null, atendido: string | null, v: number) => {
+    const k = String(parceiro ?? "");
+    const a = falta.get(k) ?? { parceiro_id: parceiro, cliente_atendido_id: atendido, valor: 0 };
+    a.valor = round2(a.valor + v);
+    falta.set(k, a);
+  };
+  for (const t of meus) {
+    const parceiro = (t["parceiro_id"] as string | null) ?? null;
+    const atendido = (t["cliente_atendido_id"] as string | null) ?? null;
+    const valor = round2(num(t["valor"]));
+    if (ehComplementoOferta(t)) { somar(parceiro, atendido, -valor); continue; }
+    const e = porDescricao.get(chaveDescricao(t["descricao"], parceiro));
+    if (!e) { semPar++; continue; }
+    const para = round2(e.valor);
+    if (String(t["status"] ?? "aberto") === "aberto") {
+      if (Math.abs(para - valor) >= 0.01) ajustes.push({ id: String(t["id"] ?? ""), descricao: String(t["descricao"] ?? ""),
+        vencimento: String(t["vencimento"] ?? "").slice(0, 10), de: valor, para, cobrancaEnviada: !!t["cobranca_enviada_em"], esperada: e });
+    } else somar(parceiro, atendido, round2(para - valor));
+  }
+  const saldos = [...falta.values()];
+  return {
+    ajustes,
+    complementos: saldos.filter((c) => c.valor >= 0.01),
+    recebidoAMais: round2(saldos.filter((c) => c.valor <= -0.01).reduce((s, c) => s - c.valor, 0)),
+    semPar,
+  };
+}
+
+/** O plano muda alguma coisa no Financeiro? */
+export const planoTemAjuste = (p: PlanoAjusteOferta): boolean => p.ajustes.length > 0 || p.complementos.length > 0;

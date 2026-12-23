@@ -143,6 +143,7 @@ import { OfertaConsultaSheet, VincularOfertaDialog, ofertaDoTitulo } from "@/com
 import { camposFiscais, rotulosFiscais, elegiveisNota, semNotaFiscal, temNotaRegistrada, fiscalDaParcelaVenda, notasVendaAutorizadas } from "@/lib/titulo-fiscal";
 import { fiscalRpc } from "@/lib/fiscal-api";
 import { RateioTitulo, type RateioApi } from "@/components/financeiro/RateioTitulo";
+import { ParcelasOferta } from "@/components/financeiro/ParcelasOferta";
 import { ItensChip, ItensTituloDialog, useItensPorTitulo } from "@/components/financeiro/ItensTituloResumo";
 import { ApoioCrud } from "@/components/itens/ApoioCrud";
 import { centroCustoConfig, planoContasConfig } from "@/components/itens/apoio-config";
@@ -1901,6 +1902,9 @@ function TituloSheet({ tipo, registro, modelo, presetCartao, parceiros, cartoes,
                 );
               })()}
             </div>
+          )}
+          {registro && serieOferta && (
+            <ParcelasOferta registro={registro} irmas={irmasOferta} tipo={tipo} readOnly={readOnly} onAjustado={() => { onSaved(); onClose(); }} />
           )}
           <div className="space-y-1 sm:col-span-2"><Label>Descrição</Label>
             <Input value={v.descricao} disabled={readOnly} onChange={(e) => setV({ ...v, descricao: e.target.value })} /></div>

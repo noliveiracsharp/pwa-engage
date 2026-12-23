@@ -535,3 +535,9 @@
 - [x] Botão Atualizar em toda grade principal: recarrega os dados da tela sem recarregar a página nem perder filtros.
 - [x] Contas a Pagar: Atualizar confere no banco os Pix e boletos em andamento e mostra o que foi confirmado; 21 testes e tela conferida em 1280 e 390 px com o banco simulado.
 - [ ] Conferir com pagamento real aprovado no aplicativo do Inter — depende do usuário.
+
+## Contas de Oferta — quadro de parcelas e ajuste pela Oferta
+- [x] Quadro de parcelas (valor, vencimento, situação, total e quitado) nas contas vindas de Oferta.
+- [x] "Ajustar pela Oferta": parcelas em aberto recebem o valor e os itens da Oferta; a diferença das recebidas vira conta complementar sem nota.
+- [x] 10 testes e tela conferida em 1280 e 390 px com os números da #2026-0007 simulados.
+- [ ] Publicar e usar o ajuste na Oferta #2026-0007 real — depende do usuário.
