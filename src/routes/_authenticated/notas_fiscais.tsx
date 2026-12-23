@@ -6,7 +6,7 @@ import { AlertCircle, Ban, Forward, RefreshCw, Send } from "lucide-react";
 import { DataTable, type Column } from "@/components/data-table/DataTable";
 import { FilterInput, FilterSelect } from "@/components/data-table/FilterField";
 import { DropdownMenuItem } from "@/components/ui/dropdown-menu";
-import { avisar, confirmar, perguntar } from "@/components/layout/DialogoGlobal";
+import { confirmar, perguntar } from "@/components/layout/DialogoGlobal";
 import { usePagePermissions } from "@/hooks/usePagePermissions";
 import { useAudit } from "@/lib/audit";
 import { rowId, useDeleteRecord } from "@/lib/crud";
@@ -27,6 +27,7 @@ import { enviarCobrancaDireta, type CanalCobranca } from '@/lib/cobranca-envio';
 import { Mail, MessageCircle } from 'lucide-react';
 import { useAmbienteFiscal } from '@/hooks/useAmbienteFiscal';
 import { AmbienteFiscalAviso } from '@/components/financeiro/AmbienteFiscalAviso';
+import { ErroNotaFiscalDialog } from "@/components/financeiro/ErroNotaFiscalDialog";
 import { rotuloAmbienteFiscal } from '@/lib/fiscal-ambiente';
 
 export const Route = createFileRoute("/_authenticated/notas_fiscais")({
@@ -55,6 +56,7 @@ function NotasFiscaisPage() {
   const [gerar, setGerar] = useState(false);
   const [ocupado, setOcupado] = useState<string | null>(null);
   const [auditoria, setAuditoria] = useState<Row | null>(null);
+  const [erroFiscal, setErroFiscal] = useState<Row | null>(null);
   const [reenviar, setReenviar] = useState<Row | null>(null);
   const [sel, setSel] = useState<Set<string>>(new Set());
   const motivoLote = useRef("");
@@ -126,7 +128,7 @@ function NotasFiscaisPage() {
   };
   const rotuloNota = (n: Row) => `${n["tipo"] === "nfe" ? "NF-e" : "NFS-e"} ${String(n["numero"] ?? "s/nº")} · ${String(n["cliente"] ?? "")} · ${formatBRL(n["valor"])}`;
 
-  const verErro = (r: Row) => void avisar({ title: "Motivo do erro na nota", description: String(r["erro"] ?? "").trim() || "O serviço fiscal não devolveu detalhes. Clique em Emitir novamente para ver a mensagem atualizada." });
+  const verErro = (r: Row) => setErroFiscal(r);
 
   const columns: Column[] = [
     { key: "tipo", header: "Tipo", fields: ["tipo"], render: (r) => <span className="font-semibold">{r["tipo"] === "nfe" ? "NF-e (produto)" : "NFS-e (serviço)"}</span> },
@@ -201,6 +203,7 @@ function NotasFiscaisPage() {
           </>
         }
       />
+      {erroFiscal && <ErroNotaFiscalDialog key={String(rowId(erroFiscal))} erro={String(erroFiscal["erro"] ?? "")} onClose={() => setErroFiscal(null)} />}
       {auditoria && empresaId && <AuditoriaTituloDialog empresaId={String(empresaId)} tituloId={String(auditoria["titulo_id"])} descricao={rotuloNota(auditoria)} verNotas={perms.canRead} onClose={() => setAuditoria(null)} />}
       {reenviar && empresaId && <ReenviarNotaDialog nota={reenviar} empresaId={String(empresaId)} onClose={() => setReenviar(null)} />}
       {gerar && empresaId && <GerarNotasDialog empresaId={String(empresaId)} onClose={() => setGerar(false)} onSaved={() => void recarregar()} />}

@@ -12,6 +12,7 @@ import { fiscalRpc } from '@/lib/fiscal-api';
 import { DocumentosNotaFiscal } from './DocumentosNotaFiscal';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { consultarAmbienteFiscal } from '@/hooks/useAmbienteFiscal';
+import { ErroNotaFiscalDialog } from './ErroNotaFiscalDialog';
 import { rotuloAmbienteFiscal } from '@/lib/fiscal-ambiente';
 
 const rotulos: Record<EstadoFiscal, string> = { fila: 'Na fila', enviando: 'Enviando', processando: 'Aguardando autorização', autorizada: 'Autorizada', erro: 'Rejeitada', aguardando: 'Verificar status', cancelada: 'Retirada da fila' };
@@ -19,6 +20,7 @@ const rotulos: Record<EstadoFiscal, string> = { fila: 'Na fila', enviando: 'Envi
 export function FilaNotasFiscais() {
   const qc = useQueryClient();
   const itens = useFilaFiscal();
+  const [erroFiscal, setErroFiscal] = useState<ItemFiscal | null>(null);
   const [minimizada, setMinimizada] = useState(false);
   const estavaAtiva = useRef(false);
   const ativa = filaFiscal.ativa();
@@ -58,7 +60,7 @@ export function FilaNotasFiscais() {
       if (await confirmar({ title: 'Tentar emitir esta nota novamente?', description: `Ambiente: ${rotuloAmbienteFiscal(ambiente)}. A situação salva será conferida antes do envio. Notas autorizadas não serão reemitidas; notas em processamento serão apenas consultadas.` })) await filaFiscal.tentarNovamente(n);
     } catch (e) { toast.error((e as Error).message); }
   };
-  return <aside aria-label="Fila de notas fiscais" className="fixed bottom-4 right-4 z-[80] w-[calc(100%-2rem)] max-w-sm rounded-lg border bg-popover text-popover-foreground shadow-lg">
+  return <><aside aria-label="Fila de notas fiscais" className="fixed bottom-4 right-4 z-[80] w-[calc(100%-2rem)] max-w-sm rounded-lg border bg-popover text-popover-foreground shadow-lg">
     <div className="flex items-center gap-2 border-b p-3">
       <ListOrdered className="h-4 w-4 shrink-0" />
       <span className="min-w-0 flex-1 text-sm font-semibold">Notas fiscais · {filaFiscal.pausada() ? 'Pausada' : ativa ? 'Em andamento' : 'Concluída'}</span>
@@ -79,7 +81,7 @@ export function FilaNotasFiscais() {
               {nota && <DocumentosNotaFiscal nota={nota} />}
               {n.estado === 'aguardando' && <Button variant="ghost" size="icon" aria-label="Encerrar acompanhamento da nota" onClick={() => void dispensar(n)}><X /></Button>}
             </div>
-            {n.erro && <p className="break-words text-destructive">{n.erro}</p>}
+            {n.erro && <><p className="break-words text-destructive">{n.erro}</p><Button variant="outline" size="sm" onClick={() => setErroFiscal(n)}>Interpretar erro</Button></>}
           </li>;
         })}
       </ol>
@@ -89,5 +91,5 @@ export function FilaNotasFiscais() {
         <Button variant="ghost" size="icon" aria-label="Limpar resultados concluídos" onClick={() => filaFiscal.limparConcluidas()}><Trash2 /></Button>
       </div>
     </>}
-  </aside>;
+  </aside>{erroFiscal && <ErroNotaFiscalDialog key={`${erroFiscal.empresaId}:${erroFiscal.id}`} erro={erroFiscal.erro ?? ""} onClose={() => setErroFiscal(null)} />}</>;
 }

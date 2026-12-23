@@ -1,3 +1,9 @@
+## Emissão fiscal — consumidor final e interpretação
+- [x] Restaurar consumidor final para destinatário sem IE, preservando o código do produto.
+- [x] Botão Interpretar erro na grade e na fila, com orientações locais e sem reenvio automático.
+- [x] 16 testes passaram; interpretação na grade conferida em 1280/390 px, teclado e reabertura sem transmissões. Revisão independente sem críticos/altos; fila não exercitada no navegador.
+- [ ] Atualizar o emissor no banco próprio, publicar e conferir emissão real — depende do usuário.
+
 ## Ambiente de emissão fiscal
 - [x] Identificação de Homologação/Produção na tela e na geração/prévia; confirmar novamente a configuração antes de exibir a confirmação de emissão, sem trocar o ambiente.
 - [x] 23 testes passaram; ambos os ambientes, confirmações individual/lote, mudança durante a prévia, falha e recuperação de consulta conferidos em 1280/390 px com respostas simuladas, sem emissão ou gravação real. Compilação OK.
