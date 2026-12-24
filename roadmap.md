@@ -579,3 +579,9 @@
 - [x] "Ajustar pela Oferta": parcelas em aberto recebem o valor e os itens da Oferta; a diferença das recebidas vira conta complementar sem nota.
 - [x] 10 testes e tela conferida em 1280 e 390 px com os números da #2026-0007 simulados.
 - [ ] Publicar e usar o ajuste na Oferta #2026-0007 real — depende do usuário.
+
+## Precificação de serviços
+- [x] Janela "Precificar serviço" no cadastro: hora técnica, estrutura rateada, despesas do serviço, imposto, comissão, taxa bancária, inadimplência e margem; mostra preço mínimo, preço ideal e a margem num preço de mercado.
+- [x] Média das despesas fixas pagas nos últimos 3 meses fechados vinda do Financeiro (sem a folha) — não conferida no navegador.
+- [x] Perfis de custo por cargo/equipe guardados por empresa, só para gestores e Master; 34 testes e tela conferida em 1280, 390 e 320 px com dados simulados.
+- [ ] Rodar conectcon-precificacao-perfis.sql e publicar — depende do usuário no banco próprio.

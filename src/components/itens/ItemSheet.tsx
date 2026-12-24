@@ -23,7 +23,7 @@ import { HistoricoCompras } from "@/components/itens/HistoricoCompras";
 import { FiscalIaDialog } from "@/components/itens/FiscalIaDialog";
 import { mudancasFiscais } from "@/lib/itens-fiscal-ia";
 import { NcmBusca } from "@/components/itens/NcmBusca";
-import { HoraTecnicaDialog } from "@/components/itens/HoraTecnicaDialog";
+import { PrecificacaoServicoDialog } from "@/components/itens/PrecificacaoServicoDialog";
 import { RichEditor } from "@/components/orcamentos/RichEditor";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -599,7 +599,7 @@ export function ItemSheet({ open, onOpenChange, record, saving, readOnly, duplic
                 </Label>
                 {v.tipo !== "Produto" && !readOnly && !calcularCusto && (
                   <button type="button" className="text-primary text-xs underline" onClick={() => setHoraOpen(true)}>
-                    Calcular por hora técnica
+                    Precificar serviço
                   </button>
                 )}
               </div>
@@ -612,7 +612,10 @@ export function ItemSheet({ open, onOpenChange, record, saving, readOnly, duplic
                 onChange={(val) => setPricing({ preco_custo: val })}
               />
               {calcularCusto && <p id="custo-calculado" className="text-muted-foreground text-xs">Custo calculado automaticamente. Será gravado somente ao salvar.</p>}
-      <HoraTecnicaDialog open={horaOpen} onOpenChange={setHoraOpen} onAplicar={(c) => setPricing({ preco_custo: String(c) })} />
+      <PrecificacaoServicoDialog open={horaOpen} onOpenChange={setHoraOpen} inicial={{ imposto: v.imposto, margem: v.margem_lucro }}
+        onAplicar={(p) => p.venda === undefined
+          ? setPricing({ preco_custo: String(p.custo) })
+          : setV((atual) => ({ ...atual, preco_custo: String(p.custo), margem_lucro: String(p.margem ?? ""), imposto: String(p.imposto ?? ""), preco_venda: String(p.venda) }))} />
             </div>
 
             <div className="min-w-0 space-y-1.5">
