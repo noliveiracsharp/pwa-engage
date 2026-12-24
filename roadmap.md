@@ -1,3 +1,8 @@
+## Produtos e Serviços — cálculo inverso
+- [x] Chave opcional para calcular custo a partir de venda, margem e imposto; padrão atual preservado, quatro casas e validação sem alterar registros até salvar.
+- [x] 34 testes passaram; cadastro real isolado conferido em 1280/390/320 px com dados simulados: custo, percentuais preservados, bloqueio de valores inválidos, salvamento simulado e retorno ao modo original. Compilação OK; nenhuma gravação real.
+- [ ] Publicar e conferir no servidor próprio — depende do usuário.
+
 ## Emissão fiscal — consumidor final e interpretação
 - [x] Restaurar consumidor final para destinatário sem IE, preservando o código do produto.
 - [x] Botão Interpretar erro na grade e na fila, com orientações locais e sem reenvio automático.

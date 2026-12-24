@@ -4,7 +4,7 @@ import { Sheet, SheetContent, SheetHeader, SheetTitle } from "@/components/ui/sh
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { InputMoeda } from "@/components/ui/input-moeda";
-import { vendaDoItem } from "@/lib/itens-precos";
+import { custoDoItem, vendaDoItem } from "@/lib/itens-precos";
 import { Textarea } from "@/components/ui/textarea";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
@@ -141,6 +141,8 @@ type Props = {
 
 export function ItemSheet({ open, onOpenChange, record, saving, readOnly, duplicando, canCreateApoio, onSave }: Props) {
   const [v, setV] = useState<Values>(EMPTY);
+  const [calcularCusto, setCalcularCusto] = useState(false);
+  useEffect(() => { setCalcularCusto(false); }, [open, record]);
   const [quick, setQuick] = useState<null | "unidade" | "centro" | "marca">(null);
   const [horaOpen, setHoraOpen] = useState(false);
   const [fiscalIaOpen, setFiscalIaOpen] = useState(false);
@@ -308,6 +310,12 @@ export function ItemSheet({ open, onOpenChange, record, saving, readOnly, duplic
   const setPricing = (patch: Partial<Values>) => {
     setV((current) => {
       const next = { ...current, ...patch };
+      if (calcularCusto) {
+        const custo = next.preco_venda !== "" && next.margem_lucro !== "" && next.imposto !== ""
+          ? custoDoItem(num(next.preco_venda), num(next.margem_lucro), num(next.imposto)) : null;
+        next.preco_custo = custo === null ? "" : String(custo);
+        return next;
+      }
       const venda = vendaDoItem(num(next.preco_custo), num(next.margem_lucro), num(next.imposto));
       if (venda !== null) next.preco_venda = String(venda);
       return next;
@@ -316,6 +324,7 @@ export function ItemSheet({ open, onOpenChange, record, saving, readOnly, duplic
 
   /** Cálculo reverso: o usuário digitou o preço de venda final. */
   const setVenda = (value: string) => {
+    if (calcularCusto) { setPricing({ preco_venda: value }); return; }
     setV((current) => {
       const next = { ...current, preco_venda: value };
       const margem = calcMargem(num(next.preco_custo), num(value), num(next.imposto));
@@ -325,6 +334,10 @@ export function ItemSheet({ open, onOpenChange, record, saving, readOnly, duplic
   };
 
   const submit = async () => {
+    if (calcularCusto && (v.preco_venda === "" || v.margem_lucro === "" || v.imposto === "" || custoDoItem(num(v.preco_venda), num(v.margem_lucro), num(v.imposto)) === null)) {
+      toast.error("Informe venda maior que zero, margem e imposto não negativos, com soma menor que 100%.");
+      return;
+    }
     // O pacote é gravado antes do item: se falhar, nada é salvo pela metade.
     if (ehPlano && itemSalvoId && planoQuery.isSuccess && !mesmaSelecao(funcSel, funcoesSalvas)) {
       setSalvandoPlano(true);
@@ -558,12 +571,33 @@ export function ItemSheet({ open, onOpenChange, record, saving, readOnly, duplic
                 searchPlaceholder="Pesquisar…" onChange={(x) => setV((s) => ({ ...s, plano_contas_id: x }))} />
             </div>
 
+            {!readOnly && (
+              <div className="min-w-0 space-y-2 rounded-md border p-3 sm:col-span-2">
+                <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3">
+                  <Label htmlFor="calcular-custo" className="cursor-pointer">Calcular custo pelo preço de venda</Label>
+                  <Switch id="calcular-custo" checked={calcularCusto} onCheckedChange={(ativo) => {
+                    setCalcularCusto(ativo);
+                    if (ativo) setV((current) => {
+                      const custo = current.preco_venda !== "" && current.margem_lucro !== "" && current.imposto !== ""
+                        ? custoDoItem(num(current.preco_venda), num(current.margem_lucro), num(current.imposto)) : null;
+                      return { ...current, preco_custo: custo === null ? "" : String(custo) };
+                    });
+                  }} />
+                </div>
+                <p className="text-muted-foreground text-xs">{calcularCusto
+                  ? "Informe margem, imposto e venda. O custo será calculado sem alterar os percentuais. Use 0 quando não houver margem ou imposto."
+                  : "Informe custo, margem e imposto para calcular a venda. Ao editar a venda, a margem é recalculada."}</p>
+                {calcularCusto && v.preco_venda !== "" && v.margem_lucro !== "" && v.imposto !== "" && custoDoItem(num(v.preco_venda), num(v.margem_lucro), num(v.imposto)) === null && (
+                  <p role="alert" className="text-destructive text-sm">Venda deve ser maior que zero. Margem e imposto devem ser não negativos e somar menos de 100%.</p>
+                )}
+              </div>
+            )}
             <div className="min-w-0 space-y-1.5">
               <div className="flex items-center justify-between gap-2">
                 <Label htmlFor="preco_custo" className="block text-sm font-medium">
                   Preço de Custo (R$)
                 </Label>
-                {v.tipo !== "Produto" && !readOnly && (
+                {v.tipo !== "Produto" && !readOnly && !calcularCusto && (
                   <button type="button" className="text-primary text-xs underline" onClick={() => setHoraOpen(true)}>
                     Calcular por hora técnica
                   </button>
@@ -573,8 +607,11 @@ export function ItemSheet({ open, onOpenChange, record, saving, readOnly, duplic
                 id="preco_custo"
                 casasDecimais={4}
                 value={v.preco_custo}
+                readOnly={calcularCusto || readOnly}
+                aria-describedby={calcularCusto ? "custo-calculado" : undefined}
                 onChange={(val) => setPricing({ preco_custo: val })}
               />
+              {calcularCusto && <p id="custo-calculado" className="text-muted-foreground text-xs">Custo calculado automaticamente. Será gravado somente ao salvar.</p>}
       <HoraTecnicaDialog open={horaOpen} onOpenChange={setHoraOpen} onAplicar={(c) => setPricing({ preco_custo: String(c) })} />
             </div>
 
