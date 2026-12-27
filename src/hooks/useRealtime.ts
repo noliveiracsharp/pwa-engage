@@ -31,6 +31,7 @@ export function useRealtimeRefresh() {
   const queryClient = useQueryClient();
 
   useEffect(() => {
+    let atualizarAtendimentos: ReturnType<typeof setTimeout> | undefined;
     const channel = supabase
       .channel("atendeai-realtime")
       .on(
@@ -38,7 +39,12 @@ export function useRealtimeRefresh() {
         { event: "*", schema: "public" },
         (payload) => {
           const table = (payload as { table?: string }).table;
-          if (table) {
+          if (table === "atendimentos") {
+            clearTimeout(atualizarAtendimentos);
+            atualizarAtendimentos = setTimeout(() => {
+              void queryClient.invalidateQueries({ queryKey: ["table", "atendimentos"] });
+            }, 400);
+          } else if (table) {
             queryClient.invalidateQueries({ queryKey: ["table", table] });
           } else {
             queryClient.invalidateQueries({ queryKey: ["table"] });
@@ -48,6 +54,7 @@ export function useRealtimeRefresh() {
       .subscribe();
 
     return () => {
+      clearTimeout(atualizarAtendimentos);
       supabase.removeChannel(channel);
     };
   }, [queryClient]);

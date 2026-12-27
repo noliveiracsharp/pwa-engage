@@ -1,3 +1,6 @@
+import { nomeParaEquipe } from "@/lib/nome-atendimento";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
 import { projecaoColunas } from "@/lib/consulta-rpc";
 import { avisoParticipacaoRecusada } from "@/lib/atendimentos-escopo";
 import { useChecklistGate } from "@/components/kanban/ChecklistGate";
@@ -37,13 +40,19 @@ type Props = {
   etapas: Row[];
   kanbansDestino: Row[];
   instancia?: Row | undefined;
+  transferenciaAberta: boolean;
+  onTransferenciaChange: (aberta: boolean) => void;
+  somenteTransferencia: boolean;
   onFechar: () => void;
 };
 
 const nomeUsuario = (u: Row | undefined) => pick<string>(u, ["nome", "nome_completo", "email"], "Usuário") ?? "";
 
-export function ContatoPainel({ atendimento, pessoa, usuarios, participantes, etiquetas, vinculosEtiqueta, kanbans, kanbansDestino, etapas, instancia, onFechar }: Props) {
+export function ContatoPainel({ atendimento, pessoa, usuarios, participantes, etiquetas, vinculosEtiqueta, kanbans, kanbansDestino, etapas, instancia, transferenciaAberta, onTransferenciaChange, somenteTransferencia, onFechar }: Props) {
   const qc = useQueryClient();
+  const [buscaTransferencia, setBuscaTransferencia] = useState("");
+  const [transferindo, setTransferindo] = useState(false);
+  useEffect(() => setBuscaTransferencia(""), [transferenciaAberta]);
   const { data: colsAt } = useCols("atendimentos");
   const atId = text(rowId(atendimento));
   const pessoaId = pessoa ? rowId(pessoa) : undefined;
@@ -156,8 +165,9 @@ export function ContatoPainel({ atendimento, pessoa, usuarios, participantes, et
     await notaInterna(`🔀 Atendimento transferido${responsavel ? ` de ${de}` : ""} para ${para}.`);
     void qc.invalidateQueries({ queryKey: ["table", "atendimentos"] });
     toast.success(`Transferido para ${para}.`);
+    onTransferenciaChange(false);
   }
-  const { data: parceiros = [] } = useTableRows("parceiros");
+  const { data: parceiros = [] } = useTableRows("parceiros", !somenteTransferencia);
   const { stamp } = useAudit();
   const clienteVinculado = clientePorTelefone(parceiros, telefonePessoa(pessoa));
   /** Lead para o comercial: garante o cadastro em Clientes (por telefone) e move o chamado ao funil. */
@@ -185,6 +195,7 @@ export function ContatoPainel({ atendimento, pessoa, usuarios, participantes, et
     await notaInterna(`🔀 Atendimento transferido de ${kanban ? text(pick(kanban, ["nome", "descricao"])) : "sem departamento"} para ${nomeKb}.`);
     void qc.invalidateQueries({ queryKey: ["table", "atendimentos"] });
     toast.success(`Enviado para ${nomeKb}.`);
+    onTransferenciaChange(false);
   }
 
   async function preservarParticipacao() {
@@ -202,8 +213,39 @@ export function ContatoPainel({ atendimento, pessoa, usuarios, participantes, et
     return true;
   }
 
+  async function executarTransferencia(acao: () => Promise<void>) {
+    if (transferindo) return;
+    setTransferindo(true);
+    try { await acao(); } finally { setTransferindo(false); }
+  }
+  const dialogTransferencia = (
+    <Dialog open={transferenciaAberta} onOpenChange={(v) => !transferindo && onTransferenciaChange(v)}>
+      <DialogContent className="max-h-[85dvh] overflow-y-auto">
+        <DialogHeader><DialogTitle>Transferir atendimento</DialogTitle><DialogDescription>Escolha o departamento ou atendente de destino.</DialogDescription></DialogHeader>
+        <Input aria-label="Buscar departamento ou atendente" placeholder="Buscar departamento ou atendente" value={buscaTransferencia} onChange={(e) => setBuscaTransferencia(e.target.value)} />
+        <div className="space-y-1 [&_button]:min-h-11">
+                <p className="px-2 pb-1 pt-1.5 text-[11px] font-medium uppercase text-muted-foreground">Departamento</p>
+                {kanbansDestino.filter((k) => text(pick(k, ["nome", "descricao"])).toLocaleLowerCase("pt-BR").includes(buscaTransferencia.toLocaleLowerCase("pt-BR"))).filter((k) => text(rowId(k)) !== text(pick(atendimento, A.kanban)))
+                  .sort((a, b) => text(pick(a, ["nome", "descricao"])).localeCompare(text(pick(b, ["nome", "descricao"])), "pt-BR")).map((k) => (
+                  <button key={`kb-${text(rowId(k))}`} type="button" className="block w-full rounded px-2 py-1.5 text-left text-sm hover:bg-accent" disabled={transferindo} onClick={() => void executarTransferencia(() => transferirKanban(text(rowId(k))))}>
+                    {text(pick(k, ["nome", "descricao"]))}
+                  </button>
+                ))}
+                <p className="mt-1 border-t border-border px-2 pb-1 pt-2 text-[11px] font-medium uppercase text-muted-foreground">Atendente</p>
+                {usuarios.filter((u) => nomeParaEquipe(u, nomeUsuario(u)).toLocaleLowerCase("pt-BR").includes(buscaTransferencia.toLocaleLowerCase("pt-BR"))).filter((u) => text(rowId(u)) !== responsavel && u["status"] !== false)
+                  .sort((a, b) => nomeUsuario(a).localeCompare(nomeUsuario(b), "pt-BR")).map((u) => (
+                  <button key={text(rowId(u))} type="button" className="block w-full rounded px-2 py-1.5 text-left text-sm hover:bg-accent" disabled={transferindo} onClick={() => void executarTransferencia(() => transferirAtendente(text(rowId(u))))}>
+                    {nomeParaEquipe(u, nomeUsuario(u))}
+                  </button>
+                ))}
+        </div>
+      </DialogContent>
+    </Dialog>
+  );
+  if (somenteTransferencia) return dialogTransferencia;
+
   return (
-    <aside className="flex w-full flex-col overflow-y-auto border-l border-border bg-card md:w-80 lg:w-96">
+    <><aside className="flex w-full flex-col overflow-y-auto border-l border-border bg-card md:w-80 lg:w-96">
       <div className="flex items-center justify-between border-b border-border px-4 py-3">
         <h2 className="font-semibold text-foreground">Dados do contato</h2>
         <Button variant="ghost" size="icon" onClick={onFechar} aria-label="Fechar painel"><X className="h-4 w-4" /></Button>
@@ -274,27 +316,7 @@ export function ContatoPainel({ atendimento, pessoa, usuarios, participantes, et
           <div className="flex items-center justify-between">
             <p className="text-xs font-medium uppercase text-muted-foreground">Atendentes</p>
             <div className="flex">
-            <Popover>
-              <PopoverTrigger asChild>
-                <Button variant="ghost" size="sm"><ArrowRightLeft className="mr-1 h-3.5 w-3.5" /> Transferir</Button>
-              </PopoverTrigger>
-              <PopoverContent className="max-h-80 w-64 overflow-y-auto p-1" align="end">
-                <p className="px-2 pb-1 pt-1.5 text-[11px] font-medium uppercase text-muted-foreground">Departamento</p>
-                {kanbansDestino.filter((k) => text(rowId(k)) !== text(pick(atendimento, A.kanban)))
-                  .sort((a, b) => text(pick(a, ["nome", "descricao"])).localeCompare(text(pick(b, ["nome", "descricao"])), "pt-BR")).map((k) => (
-                  <button key={`kb-${text(rowId(k))}`} type="button" className="block w-full rounded px-2 py-1.5 text-left text-sm hover:bg-accent" onClick={() => void transferirKanban(text(rowId(k)))}>
-                    {text(pick(k, ["nome", "descricao"]))}
-                  </button>
-                ))}
-                <p className="mt-1 border-t border-border px-2 pb-1 pt-2 text-[11px] font-medium uppercase text-muted-foreground">Atendente</p>
-                {usuarios.filter((u) => text(rowId(u)) !== responsavel && u["status"] !== false)
-                  .sort((a, b) => nomeUsuario(a).localeCompare(nomeUsuario(b), "pt-BR")).map((u) => (
-                  <button key={text(rowId(u))} type="button" className="block w-full rounded px-2 py-1.5 text-left text-sm hover:bg-accent" onClick={() => void transferirAtendente(text(rowId(u)))}>
-                    {nomeUsuario(u)}
-                  </button>
-                ))}
-              </PopoverContent>
-            </Popover>
+            <Button variant="ghost" size="sm" onClick={() => onTransferenciaChange(true)}><ArrowRightLeft className="mr-1 h-3.5 w-3.5" /> Transferir</Button>
             <Popover>
               <PopoverTrigger asChild>
                 <Button variant="ghost" size="sm"><Plus className="mr-1 h-3.5 w-3.5" /> Convidar</Button>
@@ -316,7 +338,7 @@ export function ContatoPainel({ atendimento, pessoa, usuarios, participantes, et
               return (
                 <span key={uid} className="group inline-flex items-center gap-1.5 rounded-full bg-muted py-0.5 pl-0.5 pr-2 text-xs">
                   <Avatar className="h-6 w-6"><AvatarFallback className="text-[10px]">{iniciais(n)}</AvatarFallback></Avatar>
-                  {n}{uid === responsavel && <span className="text-primary">(resp.)</span>}
+                  {nomeParaEquipe(u, n)}{uid === responsavel && <span className="text-primary">(resp.)</span>}
                   {uid !== responsavel && (
                     <button type="button" aria-label="Remover" className="opacity-0 group-hover:opacity-100" onClick={() => removerPart(uid)}><X className="h-3 w-3" /></button>
                   )}
@@ -364,6 +386,6 @@ export function ContatoPainel({ atendimento, pessoa, usuarios, participantes, et
           </TabsContent>
         </Tabs>
       </div>
-    </aside>
+    </aside>{dialogTransferencia}</>
   );
 }

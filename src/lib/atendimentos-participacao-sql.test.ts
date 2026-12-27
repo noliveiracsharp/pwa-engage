@@ -72,7 +72,7 @@ describe("Conferência dos scripts instalados", () => {
       expect(sql).not.toMatch(/\b(insert|update|delete|alter|create|drop|grant)\b/i);
       const linhas = (await banco.query<{ script: string; situacao: string }>(sql)).rows;
       const de = (s: string) => linhas.find((l) => l.script === s)?.situacao;
-      expect(linhas).toHaveLength(18);
+      expect(linhas).toHaveLength(22);
       expect(de("conectcon-perfil-gestor.sql")).toBe("instalado");
       expect(de("conectcon-widget-fluxos.sql")).toBe("FALTA RODAR");
       expect(de("conectcon-atendimentos-participacao.sql")).toBe("FALTA RODAR");

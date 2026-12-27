@@ -1,4 +1,4 @@
-import { nomeParaCliente } from "@/lib/nome-atendimento";
+import { nomeParaCliente, nomeParaEquipe } from "@/lib/nome-atendimento";
 import { projecaoColunas } from "@/lib/consulta-rpc";
 import { comprimirImagem } from "@/lib/image-compress";
 import { dispararPush } from "@/lib/push";
@@ -14,12 +14,12 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { toast } from "sonner";
 import {
-  ArrowLeft, Ban, Bell, Bot, Clock, CornerUpLeft, Link2, Check, CheckCheck, EyeOff, FileText, Hand, Lock, MoreVertical, MoveRight, Paperclip, PanelRightClose, PanelRightOpen, Send, ShieldCheck, Smile, CheckCircle2, Loader2, Trash2, Users, Video, Phone, Wrench,
+  ArrowLeft, Ban, Bell, Bot, Clock, CornerUpLeft, Link2, Check, CheckCheck, EyeOff, FileText, Hand, Lock, MoreVertical, ArrowRightLeft, MoveRight, Paperclip, Send, ShieldCheck, Smile, CheckCircle2, Loader2, Trash2, Users, Video, Phone, Wrench,
 } from "lucide-react";
 import { CitacaoNoBalao, FaixaResposta, lerCitacao, type Citacao } from "@/components/chat/Citacao";
 import { ChamadaFlutuante, duracao, linkConvite, novaSala, type Chamada } from "./ChamadaFlutuante";
 import {
-  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger,
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { supabase } from "@/integrations/supabase/client";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
@@ -32,7 +32,7 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { cn } from "@/lib/utils";
-import { rowId, text, useTableRows } from "@/lib/crud";
+import { rowId, text } from "@/lib/crud";
 import { pick, type Row } from "@/lib/row";
 import { filterPayload, useCols } from "@/lib/projetos";
 import { useAudit } from "@/lib/audit";
@@ -74,6 +74,8 @@ type Props = {
   kanbans: Row[];
   etapas: Row[];
   notas: Row[];
+  usuarios: Row[];
+  onTransferir: () => void;
   painelAberto: boolean;
   onTogglePainel: () => void;
   onVoltar: () => void;
@@ -84,7 +86,7 @@ const RASCUNHOS = new Map<string, string>();
 const APAGADAS = new Set<string>();
 const EDITADAS = new Map<string, string>();
 
-export function ChatPainel({ atendimento, pessoa, instancia, kanbans, etapas, notas, painelAberto, onTogglePainel, onVoltar }: Props) {
+export function ChatPainel({ atendimento, pessoa, instancia, kanbans, etapas, notas, usuarios, onTransferir, painelAberto, onTogglePainel, onVoltar }: Props) {
   const qc = useQueryClient();
   const { usuarioId, empresaId } = useAudit();
   const bloqueioDe = useBloqueados(empresaId);
@@ -167,7 +169,7 @@ export function ChatPainel({ atendimento, pessoa, instancia, kanbans, etapas, no
   const checklist = useChecklistGate();
   const fimRef = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
-  const { data: usuarios = [] } = useTableRows("usuarios");
+
   const autores = useMemo(
     () => new Map(usuarios.map((u) => [text(rowId(u)), text(pick(u, ["primeiro_nome", "nome", "nome_completo", "email"]))])),
     [usuarios],
@@ -177,6 +179,11 @@ export function ChatPainel({ atendimento, pessoa, instancia, kanbans, etapas, no
     () => new Map(usuarios.map((u) => { const k = text(rowId(u)); return [k, nomeParaCliente(u, autores.get(k) ?? "")] as const; })),
     [usuarios, autores],
   );
+
+  const nomesEquipe = useMemo(() => new Map(usuarios.map((u) => {
+    const k = text(rowId(u));
+    return [k, nomeParaEquipe(u, autores.get(k) ?? "")];
+  })), [usuarios, autores]);
 
   // Outros chamados abertos do mesmo contato (cadastro duplicado, abertura manual ou mensagens simultâneas).
   const { data: duplicados = [] } = useQuery({
@@ -189,7 +196,7 @@ export function ChatPainel({ atendimento, pessoa, instancia, kanbans, etapas, no
       return (Array.isArray(data) ? data : []) as { id: string; protocolo?: string; departamento?: string; modo?: string }[];
     },
   });
-  const { data: mensagens = [], isLoading } = useQuery({
+  const { data: mensagens = [], isLoading, isError: erroMensagens } = useQuery({
     queryKey: ["table", "atendimentos_mensagem", "at", id],
     // Realtime entrega na hora; o polling lento fica só como rede de segurança.
     refetchInterval: 20000,
@@ -308,13 +315,27 @@ export function ChatPainel({ atendimento, pessoa, instancia, kanbans, etapas, no
     if (presenca) fimRef.current?.scrollIntoView({ block: "end" });
   }, [presenca]);
 
-  // Zera não lidas ao abrir a conversa.
+  // Só confirma leitura com mensagens carregadas e a página em foco.
+  const leituraEmCurso = useRef(false);
   useEffect(() => {
-    const col = A.naoLidas.find((k) => k in atendimento);
-    if (col && Number(atendimento[col]) > 0) {
-      void supabase.from("atendimentos").update({ [col]: 0 }).eq("id", id);
-    }
-  }, [id, atendimento]);
+    const marcar = async () => {
+      const col = A.naoLidas.find((k) => k in atendimento);
+      if (isLoading || erroMensagens || document.hidden || !document.hasFocus() || !col || Number(atendimento[col]) <= 0 || leituraEmCurso.current) return;
+      leituraEmCurso.current = true;
+      try {
+        const { error } = await supabase.from("atendimentos").update({ [col]: 0 }).eq("id", id);
+        if (error) { toast.error("Não foi possível confirmar a leitura das mensagens. Atualize a conversa."); return; }
+        qc.setQueriesData<Row[]>({ queryKey: ["table", "atendimentos", "painel"] }, (rows) =>
+          Array.isArray(rows) ? rows.map((r) => text(rowId(r)) === id ? { ...r, [col]: 0 } : r) : rows);
+        void qc.invalidateQueries({ queryKey: ["table", "atendimentos", "selo"] });
+        void qc.invalidateQueries({ queryKey: ["atendimento-autorizado"] });
+      } finally { leituraEmCurso.current = false; }
+    };
+    void marcar();
+    window.addEventListener("focus", marcar);
+    document.addEventListener("visibilitychange", marcar);
+    return () => { window.removeEventListener("focus", marcar); document.removeEventListener("visibilitychange", marcar); };
+  }, [id, atendimento, isLoading, erroMensagens, mensagens, qc]);
 
   const nome = nomePessoa(pessoa);
   const kanban = kanbans.find((k) => text(rowId(k)) === text(pick(atendimento, A.kanban)));
@@ -712,19 +733,7 @@ export function ChatPainel({ atendimento, pessoa, instancia, kanbans, etapas, no
         </div>
         <div className="col-start-3 row-start-1 flex min-w-0 items-center justify-end gap-1 md:shrink-0 md:justify-start">
         <div className="flex shrink-0 items-center gap-0 md:gap-1 [&_button]:max-md:h-11 [&_button]:max-md:w-11">
-        <div className="hidden md:block"><SinoBotao {...sinoProps} /></div>
         <SinoBotao {...sinoProps} open={sinoAberto} onOpenChange={setSinoAberto} />
-        {!encerrado && !chamada && (
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button variant="ghost" size="icon" className="hidden md:inline-flex" aria-label="Iniciar chamada" title="Iniciar chamada"><Video className="h-5 w-5" /></Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              <DropdownMenuItem onSelect={() => iniciarChamada(true)}><Video className="mr-2 h-4 w-4" /> Vídeo e áudio</DropdownMenuItem>
-              <DropdownMenuItem onSelect={() => iniciarChamada(false)}><Phone className="mr-2 h-4 w-4" /> Apenas áudio</DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        )}
         {chamada && (
           <ChamadaFlutuante
             chamada={chamada}
@@ -735,29 +744,30 @@ export function ChatPainel({ atendimento, pessoa, instancia, kanbans, etapas, no
             onGravacao={(a) => void transcreverGravacao(a)}
           />
         )}
-        {!encerrado && (
-          <Button variant="outline" size="sm" onClick={encerrar} className="hidden xl:inline-flex">
-            <CheckCircle2 className="mr-1 h-4 w-4" /> Encerrar
-          </Button>
-        )}
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
             <Button variant="ghost" size="icon" aria-label="Mais ações" title="Mais ações"><MoreVertical className="h-5 w-5" /></Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-56 max-md:[&_[role=menuitem]]:min-h-11">
-            {!encerrado && <DropdownMenuItem className="md:hidden" onSelect={() => setSinoAberto(true)}><Bell className="mr-2 h-4 w-4" /> Sino de espera</DropdownMenuItem>}
+            <DropdownMenuLabel>Atendimento</DropdownMenuLabel>
+            <DropdownMenuItem onSelect={onTransferir}><ArrowRightLeft className="mr-2 h-4 w-4" /> Transferir atendimento</DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => setMoverAberto(true)}><MoveRight className="mr-2 h-4 w-4" /> Mover etapa</DropdownMenuItem>
+            {!encerrado && <DropdownMenuItem onSelect={() => setSinoAberto(true)}><Bell className="mr-2 h-4 w-4" /> Sino de espera</DropdownMenuItem>}
+            {!encerrado && !ia && <DropdownMenuItem onSelect={() => void devolverRobo()}><Bot className="mr-2 h-4 w-4" /> Devolver para o Robô</DropdownMenuItem>}
             {!encerrado && !chamada && <>
-              <DropdownMenuItem className="md:hidden" onSelect={() => iniciarChamada(true)}><Video className="mr-2 h-4 w-4" /> Chamada de vídeo e áudio</DropdownMenuItem>
-              <DropdownMenuItem className="md:hidden" onSelect={() => iniciarChamada(false)}><Phone className="mr-2 h-4 w-4" /> Chamada apenas de áudio</DropdownMenuItem>
+              <DropdownMenuSeparator />
+              <DropdownMenuLabel>Comunicação</DropdownMenuLabel>
+              <DropdownMenuItem onSelect={() => iniciarChamada(true)}><Video className="mr-2 h-4 w-4" /> Chamada de vídeo e áudio</DropdownMenuItem>
+              <DropdownMenuItem onSelect={() => iniciarChamada(false)}><Phone className="mr-2 h-4 w-4" /> Chamada apenas de áudio</DropdownMenuItem>
             </>}
-            {instancia && <DropdownMenuLabel className="whitespace-normal text-xs font-normal text-muted-foreground md:hidden">Linha de WhatsApp: {text(pick(instancia, ["nome", "descricao"]))}</DropdownMenuLabel>}
+            <DropdownMenuSeparator />
+            <DropdownMenuLabel>Cliente e registros</DropdownMenuLabel>
+            <DropdownMenuItem onSelect={onTogglePainel}><Users className="mr-2 h-4 w-4" /> {painelAberto ? "Fechar dados do contato" : "Dados do contato"}</DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => setOsAberta(true)}><Wrench className="mr-2 h-4 w-4" /> Abrir ordem de manutenção</DropdownMenuItem>
             <DropdownMenuItem onSelect={() => void enviarPortal()} disabled={!telefonePessoa(pessoa)}><Send className="mr-2 h-4 w-4" /> Enviar link do Portal</DropdownMenuItem>
             <DropdownMenuItem onSelect={() => void copiarPortal()} disabled={!telefonePessoa(pessoa)}><Link2 className="mr-2 h-4 w-4" /> Copiar link do Portal</DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => setMoverAberto(true)}><MoveRight className="mr-2 h-4 w-4" /> Mover etapa</DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => setOsAberta(true)}><Wrench className="mr-2 h-4 w-4" /> Abrir ordem de manutenção</DropdownMenuItem>
-            {!encerrado && !ia && (
-              <DropdownMenuItem onSelect={() => void devolverRobo()}><Bot className="mr-2 h-4 w-4" /> Devolver para o Robô</DropdownMenuItem>
-            )}
+            <DropdownMenuSeparator />
+            <DropdownMenuLabel>Encerramento e restrições</DropdownMenuLabel>
             {!encerrado && (
               <DropdownMenuItem onSelect={() => void encerrar()}><CheckCircle2 className="mr-2 h-4 w-4" /> Encerrar atendimento</DropdownMenuItem>
             )}
@@ -802,9 +812,7 @@ export function ChatPainel({ atendimento, pessoa, instancia, kanbans, etapas, no
             </AlertDialogFooter>
           </AlertDialogContent>
         </AlertDialog>
-        <Button variant="ghost" size="icon" onClick={onTogglePainel} aria-label="Painel do contato">
-          {painelAberto ? <PanelRightClose className="h-5 w-5" /> : <PanelRightOpen className="h-5 w-5" />}
-        </Button>
+
         </div>
         </div>
       </header>
@@ -832,7 +840,7 @@ export function ChatPainel({ atendimento, pessoa, instancia, kanbans, etapas, no
               {g.fim ? ` · encerrado em ${new Date(g.fim).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" })}` : ""}
               <span className="h-px flex-1 bg-border" />
             </p>
-            {g.msgs.map((m) => <Balao key={`ant-${text(rowId(m))}`} m={m} autores={autores} colsMsg={colsMsg} usuarioId={usuarioId} original={originalDe.get(text(rowId(m)))} onResponder={(c) => setRespondendo(c)} />)}
+            {g.msgs.map((m) => <Balao key={`ant-${text(rowId(m))}`} m={m} autores={autores} nomesEquipe={nomesEquipe} colsMsg={colsMsg} usuarioId={usuarioId} original={originalDe.get(text(rowId(m)))} onResponder={(c) => setRespondendo(c)} />)}
           </div>
         ))}
         {verAnteriores && blocosAnteriores.length > 0 && (
@@ -843,7 +851,7 @@ export function ChatPainel({ atendimento, pessoa, instancia, kanbans, etapas, no
         {linhaTempo.map((it) =>
           it.tipo === "ck"
             ? <ChecklistEventoCard key={`ck-${text(rowId(it.row))}`} c={it.row} />
-            : <Balao key={text(rowId(it.row))} m={it.row} autores={autores} colsMsg={colsMsg} usuarioId={usuarioId} original={originalDe.get(text(rowId(it.row)))} onResponder={(c) => setRespondendo(c)}
+            : <Balao key={text(rowId(it.row))} m={it.row} autores={autores} nomesEquipe={nomesEquipe} colsMsg={colsMsg} usuarioId={usuarioId} original={originalDe.get(text(rowId(it.row)))} onResponder={(c) => setRespondendo(c)}
                 onEditarWhats={(zid, t) => editarMensagemZapi(instancia, telefonePessoa(pessoa), zid, comAssinatura(t))}
                 onApagarWhats={(zid, owner) => apagarMensagemZapi(instancia, telefonePessoa(pessoa), zid, owner)}
                 onReagirWhats={(zid, e) => reagirMensagemZapi(instancia, telefonePessoa(pessoa), zid, e)} />,
@@ -1108,8 +1116,8 @@ function VistoLeitura({ status }: { status: string }) {
   return null;
 }
 
-function Balao({ m, autores, colsMsg, usuarioId, original, onResponder, onEditarWhats, onApagarWhats, onReagirWhats }: {
-  m: Row; autores: Map<string, string>; colsMsg: string[] | undefined; usuarioId: string | number | null | undefined; original?: string | undefined; onResponder: (c: Citacao) => void;
+function Balao({ m, autores, nomesEquipe, colsMsg, usuarioId, original, onResponder, onEditarWhats, onApagarWhats, onReagirWhats }: {
+  m: Row; autores: Map<string, string>; nomesEquipe: Map<string, string>; colsMsg: string[] | undefined; usuarioId: string | number | null | undefined; original?: string | undefined; onResponder: (c: Citacao) => void;
   onEditarWhats?: (zid: string, t: string) => Promise<unknown>;
   onApagarWhats?: (zid: string, owner: boolean) => Promise<unknown>;
   onReagirWhats?: (zid: string, emoji: string) => Promise<unknown>;
@@ -1125,7 +1133,7 @@ function Balao({ m, autores, colsMsg, usuarioId, original, onResponder, onEditar
   const hora = dataDe(m, M.data)?.toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit" });
   const uid = text(pick(m, M.usuario));
   const robo = /ia|bot|robo/.test(text(m["remetente_tipo"]).toLowerCase());
-  const autor = cliente ? "" : (uid && autores.get(uid)) || (interna ? "" : robo ? "🤖 Robô" : "Sistema");
+  const autor = cliente ? "" : (uid && (interna ? autores : nomesEquipe).get(uid)) || (interna ? "" : robo ? "🤖 Robô" : "Sistema");
   const qc = useQueryClient();
   const [menu, setMenu] = useState(false);
   const [mostraOriginal, setMostraOriginal] = useState(false);

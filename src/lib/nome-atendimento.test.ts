@@ -1,7 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { apelidoAtendimento, nomeParaCliente, normalizarNomeAtendimento, temNomeAtendimento } from "./nome-atendimento";
+import { apelidoAtendimento, nomeParaEquipe, nomeParaCliente, normalizarNomeAtendimento, temNomeAtendimento } from "./nome-atendimento";
 
 describe("nome no atendimento", () => {
+  it("equipe vê nome real e apelido diferentes", () => {
+    expect(nomeParaEquipe({ nome_atendimento: "José Linhares" }, "Nilton Carlos de Oliveira")).toBe("Nilton Carlos de Oliveira (José Linhares)");
+  });
+  it("equipe não repete apelidos iguais e mantém real sem apelido", () => {
+    expect(nomeParaEquipe({ nome_atendimento: "nilton" }, "Nilton")).toBe("Nilton");
+    expect(nomeParaEquipe({}, "Nilton")).toBe("Nilton");
+  });
   it("usa o nome de atendimento quando preenchido", () => {
     expect(nomeParaCliente({ nome: "Nilton Souza", nome_atendimento: "Suporte" }, "Nilton")).toBe("Suporte");
   });

@@ -1,4 +1,4 @@
-import { consultaPorProcedure } from "@/lib/consulta-rpc";
+import { nomeParaEquipe } from "@/lib/nome-atendimento";
 import { usePagePermissions } from "@/hooks/usePagePermissions";
 import { useKanbansPermitidos } from "@/hooks/useKanbansPermitidos";
 import { ProtocoloBadge } from "@/components/atendimentos/ProtocoloBadge";
@@ -118,6 +118,7 @@ function AtendimentosChat({ comAbas = false }: { comAbas?: boolean }) {
   const { data: painelRpc = [], isLoading, error: erroPainel } = useQuery({
     queryKey: ["table", "atendimentos", "painel", empresaId || "todas"],
     staleTime: 30_000,
+    refetchInterval: 60_000,
     queryFn: async (): Promise<Row[]> => {
       const { data, error } = await supabase.rpc("fn_atendimentos_painel_v2" as never, { p_empresa_id: empresaId || null } as never);
       if (error) throw error;
@@ -143,6 +144,12 @@ function AtendimentosChat({ comAbas = false }: { comAbas?: boolean }) {
   const { data: pessoasTodas = [] } = useTableRows("pessoas", novoAberto);
   const pessoasRpc = useMemo(() => atendimentos.map((a) => a["_pessoa"] as Row | null).filter((p): p is Row => !!p), [atendimentos]);
   const pessoas = novoAberto && pessoasTodas.length ? pessoasTodas : pessoasRpc;
+  useEffect(() => {
+    const canal = supabase.channel(`at-apoio-${empresaId}`)
+      .on("postgres_changes", { event: "*", schema: "public", table: "usuarios" }, () => void qcLista.invalidateQueries({ queryKey: ["atendimentos-apoio", empresaId || "todas"] }))
+      .subscribe();
+    return () => { void supabase.removeChannel(canal); };
+  }, [empresaId]);
   const instancias = useMemo(() => apoio?.["instancias"] ?? [], [apoio]);
   const allKanbans = useMemo(() => apoio?.["kanbans"] ?? [], [apoio]);
   const etapas = useMemo(() => apoio?.["etapas"] ?? [], [apoio]);
@@ -156,7 +163,6 @@ function AtendimentosChat({ comAbas = false }: { comAbas?: boolean }) {
   const qcLista = useQueryClient();
   // Lista ao vivo: novos chamados e transferências aparecem sem recarregar.
   useEffect(() => {
-    let t: ReturnType<typeof setTimeout> | undefined;
     const ch = supabase.channel("at-lista").on("postgres_changes", { event: "*", schema: "public", table: "atendimentos" }, (payload) => {
       // Aplica a mudança na hora (assumir/transferir) sem esperar nova consulta.
       const novo = payload.new as Row | undefined;
@@ -165,23 +171,12 @@ function AtendimentosChat({ comAbas = false }: { comAbas?: boolean }) {
         qcLista.setQueriesData<Row[] | null>({ queryKey: ["table", "atendimentos", "painel"] }, (old) =>
           Array.isArray(old) ? old.map((a) => (text(rowId(a)) === nid ? { ...a, ...novo } : a)) : old);
       }
-      clearTimeout(t);
       void qcLista.invalidateQueries({ queryKey: ["atendimento-autorizado"] });
-      t = setTimeout(() => { void qcLista.invalidateQueries({ queryKey: ["table", "atendimentos", "painel"] }); }, 1500);
+      // A assinatura global invalida lista e selo juntos, sem outra recarga em cascata.
     }).subscribe();
-    return () => { clearTimeout(t); void supabase.removeChannel(ch); };
+    return () => { void supabase.removeChannel(ch); };
   }, [qcLista]);
   
-
-  const { data: meusKanbans = [] } = useQuery({
-    queryKey: ["table", "usuario_kanban", usuarioId],
-    enabled: false && !!usuarioId && !isMaster,
-    queryFn: async (): Promise<string[]> => {
-      const { data, error } = await consultaPorProcedure(supabase, "usuario_kanban", () => supabase.from("usuario_kanban")).select("kanban_nome_id").eq("usuario_id", usuarioId);
-      if (error) throw error;
-      return ((data ?? []) as Row[]).map((r) => text(r["kanban_nome_id"]));
-    },
-  });
 
   const ultimas = useMemo(() => {
     const map = new Map<string, Row>();
@@ -190,7 +185,7 @@ function AtendimentosChat({ comAbas = false }: { comAbas?: boolean }) {
   }, [atendimentos]);
   const acessoKb = useKanbansPermitidos();
   const gerencial = gestor;
-  void meusKanbans;
+
   const kanbans = useMemo(() => {
     if (isMaster || gerencial) return allKanbans;
     return allKanbans.filter((k) => acessoKb.pode(rowId(k)));
@@ -221,6 +216,8 @@ function AtendimentosChat({ comAbas = false }: { comAbas?: boolean }) {
   const [busca, setBusca] = useState("");
   const [buscaModo, setBuscaModo] = useState<"encerrados" | "todos" | "historico" | null>(null);
   const [painel, setPainel] = useState(true);
+  const [transferenciaAberta, setTransferenciaAberta] = useState(false);
+  useEffect(() => setTransferenciaAberta(false), [id, empresaId]);
   const [listaAberta, setLista] = useState(true);
   const [bloqAberto, setBloqAberto] = useState(false);
   const empresaBloq = empresaId;
@@ -242,7 +239,7 @@ function AtendimentosChat({ comAbas = false }: { comAbas?: boolean }) {
   const etMap = useMemo(() => byId(etiquetas), [etiquetas]);
   const kbMap = useMemo(() => byId(allKanbans), [allKanbans]);
   const autores = useMemo(
-    () => new Map(usuarios.map((u) => [text(rowId(u)), text(pick(u, ["nome", "name", "email"])).split(" ")[0] ?? ""])),
+    () => new Map(usuarios.map((u) => [text(rowId(u)), nomeParaEquipe(u, text(pick(u, ["nome", "name", "email"])))])),
     [usuarios],
   );
 
@@ -277,7 +274,7 @@ function AtendimentosChat({ comAbas = false }: { comAbas?: boolean }) {
     }
     return m;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [visiveis, etapas, usuarioId, meuParticipa]);
+  }, [visiveis, etapas, usuarioId, meuParticipa, RAPIDOS]);
 
   const lista = useMemo(() => {
     const termo = busca.trim().toLowerCase();
@@ -434,8 +431,8 @@ function AtendimentosChat({ comAbas = false }: { comAbas?: boolean }) {
               if (isCliente(ult)) autorUlt = nome.split(" ")[0] ?? "";
               else {
                 const uid = text(pick(ult, M.usuario));
-                if (uid && uid === usuarioId) autorUlt = "Você";
-                else if (uid) autorUlt = autores.get(uid) || "Equipe";
+                if (uid && uid === usuarioId) autorUlt = interna ? "Você" : `Você — ${autores.get(uid) || "Atendente"}`;
+                else if (uid) autorUlt = interna ? text(pick(usuarios.find((u) => text(rowId(u)) === uid), ["nome", "name", "email"])) || "Equipe" : autores.get(uid) || "Equipe";
                 else autorUlt = /ia|bot/i.test(text(pick(ult, ["remetente_tipo"]))) ? "IA" : "Sistema";
               }
             }
@@ -506,6 +503,8 @@ function AtendimentosChat({ comAbas = false }: { comAbas?: boolean }) {
           kanbans={kanbansDestino}
           etapas={etapas}
           notas={notas}
+          usuarios={usuarios}
+          onTransferir={() => setTransferenciaAberta(true)}
           painelAberto={painel}
           onTogglePainel={() => setPainel((v) => !v)}
           onVoltar={() => abrir(undefined)}
@@ -518,8 +517,8 @@ function AtendimentosChat({ comAbas = false }: { comAbas?: boolean }) {
       )}
 
       {/* Coluna 3 */}
-      {ativo && painel && (
-        <div className="fixed inset-0 z-40 flex bg-card md:static md:z-auto">
+      {ativo && (painel || transferenciaAberta) && (
+        <div className={painel ? "fixed inset-0 z-40 flex bg-card md:static md:z-auto" : "contents"}>
           <ContatoPainel
             atendimento={ativo}
             pessoa={(ativo["_pessoa"] as Row | undefined) ?? pessoasMap.get(text(pick(ativo, A.pessoa)))}
@@ -531,6 +530,9 @@ function AtendimentosChat({ comAbas = false }: { comAbas?: boolean }) {
             etapas={etapas}
             kanbansDestino={kanbansDestino}
             instancia={instMap.get(text(pick(ativo, A.instancia)))}
+            transferenciaAberta={transferenciaAberta}
+            onTransferenciaChange={setTransferenciaAberta}
+            somenteTransferencia={!painel}
             onFechar={() => setPainel(false)}
           />
         </div>

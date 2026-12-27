@@ -1,3 +1,9 @@
+## Atendimentos — menu, identificação e avisos
+- [x] Menu organizado em todos os dispositivos; transferência reutiliza as regras da lateral, com busca e proteção contra cliques repetidos.
+- [x] Nome real + apelido nos balões públicos, lista e participantes; notas internas seguem somente com o real.
+- [x] Leitura só após carregar mensagens e com página em foco, atualização da lista/selo, avisos ao voltar à fila, vínculos carregados previamente, contador Equipe refeito e menos canais/recargas redundantes. Chat reutiliza usuários do apoio. 53 testes passaram; 1280/390/320 px com dados simulados: menu, busca, transferência, leitura, sino e painel. Revisão independente sem críticos/altos.
+- [ ] Conferir gatilhos, contagem total e recebimento real no banco próprio — depende do acesso do usuário.
+
 ## Produtos e Serviços — cálculo inverso
 - [x] Chave opcional para calcular custo a partir de venda, margem e imposto; padrão atual preservado, quatro casas e validação sem alterar registros até salvar.
 - [x] 34 testes passaram; cadastro real isolado conferido em 1280/390/320 px com dados simulados: custo, percentuais preservados, bloqueio de valores inválidos, salvamento simulado e retorno ao modo original. Compilação OK; nenhuma gravação real.

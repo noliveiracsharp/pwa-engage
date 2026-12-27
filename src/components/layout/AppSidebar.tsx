@@ -15,7 +15,7 @@ import { rotuloMenu } from "@/lib/i18n-menu";
 import { A } from "@/lib/atendimentos";
 import { estaAguardando } from "@/lib/atendimentos-alerta";
 import { supabase } from "@/integrations/supabase/client";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
 import { useAuth } from "@/hooks/useAuth";
 import { rowId, useTableRows } from "@/lib/crud";
 import { procedureAusente } from "@/lib/procedures-lista";
@@ -31,23 +31,15 @@ function useNovasConversas(ativo: boolean) {
     queryKey: ["table", "atendimentos", "selo", empresaId || "todas"],
     enabled: ativo && !semProcedure,
     staleTime: 30_000,
+    refetchInterval: 60_000,
     queryFn: async (): Promise<number> => {
       const { data, error } = await supabase.rpc(SELO_FN as never, { p_empresa_id: empresaId || null } as never);
-      if (error) { if (procedureAusente(SELO_FN, error)) setSemProcedure(true); return 0; }
+      if (error) { if (procedureAusente(SELO_FN, error)) setSemProcedure(true); throw error; }
       return Number(data ?? 0);
     },
   });
   const { data = [] } = useTableRows("atendimentos", ativo && semProcedure);
-  const qc = useQueryClient();
-  useEffect(() => {
-    if (!ativo) return;
-    let t: ReturnType<typeof setTimeout> | undefined;
-    const ch = supabase.channel("selo-atendimentos").on("postgres_changes", { event: "*", schema: "public", table: "atendimentos" }, () => {
-      clearTimeout(t);
-      t = setTimeout(() => { void qc.invalidateQueries({ queryKey: ["table", "atendimentos"], exact: false }); }, 800);
-    }).subscribe();
-    return () => { clearTimeout(t); void supabase.removeChannel(ch); };
-  }, [ativo, qc]);
+  // A assinatura global já atualiza esta chave; não abrir outro canal para o mesmo contador.
   if (!ativo) return 0;
   if (!semProcedure) return qtdRpc;
   return data.filter((a) => {

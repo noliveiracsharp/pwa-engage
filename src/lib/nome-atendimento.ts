@@ -35,3 +35,10 @@ export function nomeParaCliente(usuario: Linha, nomeReal: string): string {
 export function temNomeAtendimento(usuario: Linha): boolean {
   return !!usuario && COLUNA_NOME_ATENDIMENTO in usuario;
 }
+
+/** Identificação interna, sem substituir o nome real nem repetir nomes iguais. */
+export function nomeParaEquipe(usuario: Linha, nomeReal: string): string {
+  const apelido = apelidoAtendimento(usuario);
+  return apelido && apelido.localeCompare(nomeReal.trim(), "pt-BR", { sensitivity: "base" }) !== 0
+    ? `${nomeReal} (${apelido})` : nomeReal;
+}
