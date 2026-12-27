@@ -1,3 +1,5 @@
+import { CampoInfo } from "@/components/ui/campo-info";
+import { AJUDA_NOME_ATENDIMENTO, COLUNA_NOME_ATENDIMENTO, TAMANHO_NOME_ATENDIMENTO, apelidoAtendimento, normalizarNomeAtendimento, temNomeAtendimento } from "@/lib/nome-atendimento";
 import { useEffect, useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
@@ -35,7 +37,7 @@ export function MeusDadosSheet({ open, onOpenChange }: { open: boolean; onOpenCh
     },
   });
 
-  const [form, setForm] = useState({ foto: "", nome: "", email: "", cpf: "", cargo: "", telefone: "", departamento_id: "", perfil_id: "", empresa_id: "" });
+  const [form, setForm] = useState({ foto: "", nome: "", email: "", cpf: "", cargo: "", apelido: "", telefone: "", departamento_id: "", perfil_id: "", empresa_id: "" });
   const [pw, setPw] = useState({ senha: "", confirma: "" });
   const [saving, setSaving] = useState(false);
 
@@ -47,6 +49,7 @@ export function MeusDadosSheet({ open, onOpenChange }: { open: boolean; onOpenCh
       email: text(pick(usuario, ["email"], user?.email)),
       cpf: text(pick(usuario, ["cpf"])),
       cargo: text(pick(usuario, ["cargo"])),
+      apelido: apelidoAtendimento(usuario),
       telefone: text(pick(usuario, ["telefone", "celular"])),
       departamento_id: text(pick(usuario, ["departamento_id"])),
       perfil_id: text(pick(usuario, ["perfil_id"])),
@@ -70,6 +73,7 @@ export function MeusDadosSheet({ open, onOpenChange }: { open: boolean; onOpenCh
   );
   const empresasAtivas = empresas.filter((e) => e["status"] !== false && e["ativo"] !== false);
 
+  const temApelido = temNomeAtendimento(usuario);
   const set = (k: keyof typeof form, v: string) => setForm((f) => ({ ...f, [k]: v }));
 
   const salvar = async (): Promise<unknown> => {
@@ -96,6 +100,8 @@ export function MeusDadosSheet({ open, onOpenChange }: { open: boolean; onOpenCh
         cargo: form.cargo || null,
       };
       if ("telefone" in (usuario ?? {})) values["telefone"] = form.telefone || null;
+      const apelido = normalizarNomeAtendimento(form.apelido);
+      if (temApelido) values[COLUNA_NOME_ATENDIMENTO] = apelido || null;
       if (podeEditarPerfil && "departamento_id" in (usuario ?? {})) values["departamento_id"] = form.departamento_id || null;
       if (podeEditarPerfil && form.perfil_id) values["perfil_id"] = form.perfil_id;
       if (isMaster && form.empresa_id) values["empresa_id"] = form.empresa_id;
@@ -103,7 +109,7 @@ export function MeusDadosSheet({ open, onOpenChange }: { open: boolean; onOpenCh
       if (error) throw error;
       if (!alterados?.length) {
         // Sem acesso direto à tabela (ex.: morador): salva só os próprios dados pessoais.
-        const { error: e2 } = await (supabase as any).rpc("meu_usuario_salvar", { p_dados: { nome: values["nome"], foto: values["foto"] ?? "", cpf: values["cpf"] ?? "", cargo: values["cargo"] ?? "", telefone: form.telefone || "" } });
+        const { error: e2 } = await (supabase as any).rpc("meu_usuario_salvar", { p_dados: { nome: values["nome"], foto: values["foto"] ?? "", cpf: values["cpf"] ?? "", cargo: values["cargo"] ?? "", telefone: form.telefone || "", ...(temApelido ? { [COLUNA_NOME_ATENDIMENTO]: apelido } : {}) } });
         if (e2) throw e2;
       }
       if (pw.senha) {
@@ -168,6 +174,16 @@ export function MeusDadosSheet({ open, onOpenChange }: { open: boolean; onOpenCh
               <Label>Cargo</Label>
               <Input value={form.cargo} onChange={(e) => set("cargo", e.target.value)} />
             </div>
+            {temApelido && (
+              <div className="space-y-1.5 sm:col-span-2">
+                <div className="flex min-h-6 items-center gap-1">
+                  <Label htmlFor="meu-nome-atendimento">Nome no atendimento</Label>
+                  <CampoInfo rotulo="Nome no atendimento">{AJUDA_NOME_ATENDIMENTO}</CampoInfo>
+                </div>
+                <Input id="meu-nome-atendimento" value={form.apelido} maxLength={TAMANHO_NOME_ATENDIMENTO} placeholder="Em branco, usa o seu nome"
+                  onChange={(e) => set("apelido", e.target.value)} />
+              </div>
+            )}
             <div className="space-y-1.5">
               <Label>Departamento</Label>
               <Select value={form.departamento_id} onValueChange={(v) => set("departamento_id", v)} disabled={!podeEditarPerfil}>

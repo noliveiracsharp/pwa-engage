@@ -1,3 +1,5 @@
+import { nomeParaCliente } from "@/lib/nome-atendimento";
+import { useAuth } from "@/hooks/useAuth";
 import { abrirArquivo } from "@/components/layout/VisualizadorArquivo";
 import { dispararPush } from "@/lib/push";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -207,6 +209,7 @@ export function NovoAtendimentoSheet({ ctx, base, onClose }: { ctx: CtxAtend; ba
 
 export function AtendimentoSheet({ ctx, atendimento: a, onClose }: { ctx: CtxAtend; atendimento: Row; onClose: () => void }) {
   const { gestao, me, assuntos, condominioId, nomePessoa, atendimentos, mencionaveis, moradores } = ctx;
+  const { usuario } = useAuth();
   const qc = useQueryClient();
   const id = s(a["id"]);
   const { data: msgs = [] } = useQuery({
@@ -243,7 +246,9 @@ export function AtendimentoSheet({ ctx, atendimento: a, onClose }: { ctx: CtxAte
     try {
       const anexos = await enviarAnexos(condominioId, files);
       const { data: u } = await supabase.auth.getUser();
-      const nomeMeu = s((u.user?.user_metadata as Row | undefined)?.["nome"]) || s(u.user?.email).split("@")[0];
+      const nomeReal = s((u.user?.user_metadata as Row | undefined)?.["nome"]) || s(u.user?.email).split("@")[0] || "";
+      // Nota interna é só da equipe: fica com o nome real. O morador vê o nome de atendimento.
+      const nomeMeu = gestao && interna ? nomeReal : nomeParaCliente(usuario, nomeReal);
       const { error } = await db.from("cond_atend_mensagens").insert({ atendimento_id: id, autor_id: me, autor_nome: gestao ? nomeMeu : null, autor_gestao: gestao, interna: gestao && interna, texto: htmlSeguro(texto), anexos });
       if (!error) dispararPush();
       if (error) throw error;

@@ -50,6 +50,13 @@ begin
       using nullif(p_dados ->> 'telefone', ''), v_id;
   end if;
 
+  -- Nome no atendimento (conectcon-usuarios-nome-atendimento.sql): em branco volta a valer o nome.
+  if p_dados ? 'nome_atendimento' and exists (select 1 from information_schema.columns
+      where table_schema = 'public' and table_name = 'usuarios' and column_name = 'nome_atendimento') then
+    execute 'update public.usuarios set nome_atendimento = $1 where id::text = $2'
+      using nullif(left(btrim(regexp_replace(regexp_replace(coalesce(p_dados ->> 'nome_atendimento', ''), '[*_~`]', '', 'g'), '\s+', ' ', 'g')), 40), ''), v_id;
+  end if;
+
   return public.meu_usuario();
 end;
 $$;

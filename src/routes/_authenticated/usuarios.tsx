@@ -1,3 +1,4 @@
+import { AJUDA_NOME_ATENDIMENTO, COLUNA_NOME_ATENDIMENTO, TAMANHO_NOME_ATENDIMENTO, normalizarNomeAtendimento, temNomeAtendimento } from "@/lib/nome-atendimento";
 import { consultaPorProcedure } from "@/lib/consulta-rpc";
 import { useMemo, useState } from "react";
 import { useAudit } from "@/lib/audit";
@@ -64,6 +65,7 @@ function UsuariosPage() {
   const { data: kanbans = [] } = useTableRows("kanban_nome");
   const { data: vinculos = [] } = useTableRows("usuario_kanban");
   const save = useSaveRecord("usuarios");
+  const temApelido = useMemo(() => rows.some((r) => temNomeAtendimento(r)), [rows]);
   const perms = usePagePermissions("/usuarios");
   const permsPerfil = usePagePermissions("/perfil");
   const abaPerfil = useSubmenuAbas("/usuarios").find((a) => a.path === "/perfil");
@@ -219,6 +221,9 @@ function UsuariosPage() {
       for (const k of ["perfil_id", "id_perfil"]) if (k in record) values[k] = record[k]; else delete values[k];
     }
     if (typeof values["nome"] === "string") values["nome"] = nomeProprio(values["nome"]);
+    // Nome no atendimento: só existe depois do script do banco; em branco volta a valer o nome.
+    if (temApelido) values[COLUNA_NOME_ATENDIMENTO] = normalizarNomeAtendimento(values[COLUNA_NOME_ATENDIMENTO]) || null;
+    else delete values[COLUNA_NOME_ATENDIMENTO];
     // Trava: usuário comum só grava empresas da sua matriz/filiais.
     if (!isMaster) {
       const ids = new Set(empresasPermitidas.map((e) => text(rowId(e))));
@@ -361,6 +366,9 @@ function UsuariosPage() {
       { fields: ["cpf"], label: "CPF", type: "document" },
       { fields: ["telefone"], label: "Telefone / WhatsApp", type: "tel" },
       { fields: ["cargo"], label: "Cargo" },
+      ...(temApelido
+        ? [{ fields: [COLUNA_NOME_ATENDIMENTO], label: "Nome no atendimento", placeholder: "Em branco, usa o nome", info: AJUDA_NOME_ATENDIMENTO, maxLength: TAMANHO_NOME_ATENDIMENTO }]
+        : []),
       {
         fields: ["departamento_id"],
         label: "Departamento",
@@ -393,7 +401,7 @@ function UsuariosPage() {
           ]
         : []),
     ],
-    [perfilOptions, empresasPermitidas, isMaster, record, departamentos, permsPerfil.canUpdate],
+    [perfilOptions, empresasPermitidas, isMaster, record, departamentos, permsPerfil.canUpdate, temApelido],
   );
 
   const filtered = useMemo(

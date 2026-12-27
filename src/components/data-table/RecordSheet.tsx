@@ -1,3 +1,4 @@
+import { CampoInfo } from "@/components/ui/campo-info";
 import { termo, termoNo } from "@/lib/i18n-termos";
 import { useIdioma, tr } from "@/lib/i18n";
 import { HistoricoButton } from "@/components/auditoria/HistoricoButton";
@@ -30,6 +31,10 @@ export type Field = {
   type?: "text" | "email" | "tel" | "document" | "number" | "password" | "textarea" | "select" | "rating" | "boolean" | "icon" | "photo";
   options?: Array<{ value: string; label: string }>;
   placeholder?: string;
+  /** Explicação aberta pelo ícone (i) ao lado do nome do campo. */
+  info?: string;
+  /** Limite de caracteres (campos de texto). */
+  maxLength?: number;
   full?: boolean;
   /** Valor vazio é gravado como null (ex.: chaves estrangeiras opcionais). */
   nullable?: boolean;
@@ -156,9 +161,12 @@ export function RecordSheet({
             key={key}
             className={`min-w-0 space-y-1.5 ${field.full || field.type === "tel" ? "sm:col-span-2" : ""}`}
           >
-            <Label htmlFor={key} className="block text-sm font-medium">
-              {termo(idioma, field.label)}
-            </Label>
+            <div className="flex min-h-6 items-center gap-1">
+              <Label htmlFor={key} className="block text-sm font-medium">
+                {termo(idioma, field.label)}
+              </Label>
+              {field.info && <CampoInfo rotulo={termo(idioma, field.label)}>{field.info}</CampoInfo>}
+            </div>
             {field.type === "icon" ? (
               <IconPicker
                 id={key}
@@ -223,6 +231,7 @@ export function RecordSheet({
                 type={field.type === "number" ? "number" : (field.type ?? "text")}
                 value={value}
                 placeholder={field.placeholder}
+                {...(field.maxLength ? { maxLength: field.maxLength } : {})}
                 onChange={(e) => setValues((v) => ({ ...v, [key]: e.target.value }))}
               />
             )}

@@ -585,3 +585,8 @@
 - [x] Média das despesas fixas pagas nos últimos 3 meses fechados vinda do Financeiro (sem a folha) — não conferida no navegador.
 - [x] Perfis de custo por cargo/equipe guardados por empresa, só para gestores e Master; 34 testes e tela conferida em 1280, 390 e 320 px com dados simulados.
 - [ ] Rodar conectcon-precificacao-perfis.sql e publicar — depende do usuário no banco próprio.
+
+## Atendimento — nome no atendimento
+- [x] Campo opcional "Nome no atendimento" com (i) em Colaboradores e Meus Dados; em branco usa o nome.
+- [x] Cliente vê esse nome nas mensagens de WhatsApp, aviso de espera, chamadas e respostas dos chamados do condomínio; notas internas e relatórios mantêm o nome real.
+- [ ] Rodar conectcon-usuarios-nome-atendimento.sql e publicar — depende do usuário no banco próprio (o campo só aparece depois do script).

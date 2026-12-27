@@ -1,3 +1,4 @@
+import { nomeParaCliente } from "@/lib/nome-atendimento";
 import { projecaoColunas } from "@/lib/consulta-rpc";
 import { comprimirImagem } from "@/lib/image-compress";
 import { dispararPush } from "@/lib/push";
@@ -170,6 +171,11 @@ export function ChatPainel({ atendimento, pessoa, instancia, kanbans, etapas, no
   const autores = useMemo(
     () => new Map(usuarios.map((u) => [text(rowId(u)), text(pick(u, ["primeiro_nome", "nome", "nome_completo", "email"]))])),
     [usuarios],
+  );
+  // Nome que o cliente vê (Nome no atendimento do cadastro; em branco, o nome). Notas internas usam `autores`.
+  const nomesCliente = useMemo(
+    () => new Map(usuarios.map((u) => { const k = text(rowId(u)); return [k, nomeParaCliente(u, autores.get(k) ?? "")] as const; })),
+    [usuarios, autores],
   );
 
   // Outros chamados abertos do mesmo contato (cadastro duplicado, abertura manual ou mensagens simultâneas).
@@ -457,7 +463,7 @@ export function ChatPainel({ atendimento, pessoa, instancia, kanbans, etapas, no
 
   /** Nome do atendente em negrito no início da mensagem do WhatsApp. */
   function comAssinatura(c: string) {
-    const quem = autores.get(text(usuarioId));
+    const quem = nomesCliente.get(text(usuarioId));
     return quem && c.trim() ? `*${quem}:*\n${c}` : c;
   }
 
@@ -472,10 +478,11 @@ export function ChatPainel({ atendimento, pessoa, instancia, kanbans, etapas, no
   async function iniciarChamada(video: boolean) {
     if (!colsMsg?.length) { toast.error("Aguarde o carregamento dos campos da mensagem."); return; }
     const sala = novaSala();
-    const quem = autores.get(text(usuarioId)) || "O atendente";
+    const quem = nomesCliente.get(text(usuarioId)) || "O atendente";
     const link = linkConvite(sala, video);
     participantesRef.current = new Set();
-    setChamada({ sala, video, inicio: Date.now(), iniciador: quem });
+    // A ata da chamada é interna: guarda o nome real de quem iniciou.
+    setChamada({ sala, video, inicio: Date.now(), iniciador: autores.get(text(usuarioId)) || quem });
     const prev = interna;
     if (prev) setInterna(false);
     await enviarConvite(`${video ? "📹" : "📞"} ${quem} iniciou uma chamada ${video ? "de vídeo" : "de áudio"}. Toque no link para entrar:\n${link}`);
@@ -507,7 +514,7 @@ export function ChatPainel({ atendimento, pessoa, instancia, kanbans, etapas, no
     // Sino sai em nome do atendente responsável pela conversa (não de quem está com a tela aberta).
     enviar: (c: string) => {
       const resp = text(pick(atendimento, A.responsavel)) || text(usuarioId);
-      const quem = autores.get(resp);
+      const quem = nomesCliente.get(resp);
       return enviarConvite(quem ? `*${quem}:*\n${c}` : c, "Aviso de espera enviado ao cliente", resp || usuarioId);
     },
     notas, empresaId,
@@ -721,7 +728,7 @@ export function ChatPainel({ atendimento, pessoa, instancia, kanbans, etapas, no
         {chamada && (
           <ChamadaFlutuante
             chamada={chamada}
-            nome={autores.get(text(usuarioId)) || "Atendente"}
+            nome={nomesCliente.get(text(usuarioId)) || "Atendente"}
             titulo={`Chamada com ${nome}`}
             onEncerrar={encerrarChamada}
             onParticipante={(n) => participantesRef.current.add(n)}
