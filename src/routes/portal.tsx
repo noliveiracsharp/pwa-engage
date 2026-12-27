@@ -1,8 +1,8 @@
 import { abrirArquivo } from "@/components/layout/VisualizadorArquivo";
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { FileText, Loader2, LogOut, MessageSquare } from "lucide-react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { FileText, Loader2, LogOut, MessageSquare, Star } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -11,6 +11,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
+import { avaliacoesPendentes, CSAT_OPCOES, type AvaliacaoPortal } from "@/lib/csat";
 
 export const Route = createFileRoute("/portal")({
   staticData: { sitemap: true },
@@ -117,12 +118,33 @@ function Painel({ cliente }: { cliente: Cliente }) {
       return (r.data ?? []) as Chamado[];
     },
   });
+  // Avaliações: sem o script no banco a consulta falha e a área simplesmente não aparece.
+  const { data: avaliacoes } = useQuery({
+    queryKey: ["portal-avaliacoes", cliente.id],
+    queryFn: async () => {
+      const r = await rpc("portal_avaliacoes", { p_telefone: cliente.telefone });
+      return r.error ? [] : ((r.data ?? []) as AvaliacaoPortal[]);
+    },
+  });
+  const pendentes = avaliacoesPendentes(avaliacoes ?? [], new Date());
+  const notas = new Map((avaliacoes ?? []).map((a) => [a.id, a]));
   return (
     <div className="space-y-4">
       <div>
         <h1 className="text-2xl font-semibold text-foreground">Meus Chamados</h1>
         {cliente.nome && <p className="text-sm text-muted-foreground">Olá, {cliente.nome}</p>}
       </div>
+      {pendentes.length > 0 && (
+        <section aria-labelledby="portal-avaliar" className="space-y-3">
+          <div>
+            <h2 id="portal-avaliar" className="text-lg font-semibold text-foreground">Avalie seu atendimento</h2>
+            <p className="text-sm text-muted-foreground">Sua opinião ajuda a melhorar o nosso atendimento. Leva poucos segundos.</p>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            {pendentes.map((a) => <AvaliarCartao key={a.id} avaliacao={a} cliente={cliente} />)}
+          </div>
+        </section>
+      )}
       {isLoading && <Loader2 className="h-5 w-5 animate-spin text-primary" />}
       {error && <p className="text-sm text-destructive">Não foi possível carregar seus chamados.</p>}
       {data && data.length === 0 && <p className="text-muted-foreground">Você ainda não tem chamados.</p>}
@@ -136,6 +158,8 @@ function Painel({ cliente }: { cliente: Cliente }) {
                   <MessageSquare className="h-4 w-4 text-muted-foreground" />
                 </div>
                 <p className="font-medium text-foreground">{c.etapa || "Etapa não definida"}</p>
+                {notas.get(c.id)?.protocolo && <p className="text-xs text-muted-foreground">Protocolo {notas.get(c.id)?.protocolo}</p>}
+                {notas.has(c.id) && <NotaLinha nota={notas.get(c.id)?.nota ?? null} />}
                 <p className="text-xs text-muted-foreground">Último contato: {dataHora(c.dt_ultimo_whatsapp)}</p>
               </CardContent>
             </Card>
@@ -144,6 +168,62 @@ function Painel({ cliente }: { cliente: Cliente }) {
       </div>
       <Historico chamado={aberto} telefone={cliente.telefone} onClose={() => setAberto(null)} />
     </div>
+  );
+}
+
+/** Nota já dada (estrelas) ou aviso de que o protocolo encerrado ainda aguarda avaliação. */
+function NotaLinha({ nota }: { nota: number | null }) {
+  if (nota === null) return <p className="text-xs text-muted-foreground">Aguardando sua avaliação</p>;
+  return (
+    <p className="flex items-center gap-0.5" role="img" aria-label={`Sua avaliação: ${nota} de 5`}>
+      {[1, 2, 3, 4, 5].map((i) => <Star key={i} aria-hidden className={cn("h-3.5 w-3.5", i <= nota ? "fill-warning text-warning" : "text-muted-foreground/40")} />)}
+    </p>
+  );
+}
+
+function AvaliarCartao({ avaliacao, cliente }: { avaliacao: AvaliacaoPortal; cliente: Cliente }) {
+  const qc = useQueryClient();
+  const [nota, setNota] = useState(0);
+  const [enviando, setEnviando] = useState(false);
+  const [aviso, setAviso] = useState<{ erro: boolean; texto: string } | null>(null);
+  const rotulo = (n: number) => (CSAT_OPCOES[n - 1] ?? "").replace(/^[\d\s⭐]+/, "");
+  async function enviar() {
+    if (!nota || enviando) return;
+    setEnviando(true);
+    setAviso(null);
+    const r = await rpc("portal_avaliar", { p_telefone: cliente.telefone, p_atendimento: avaliacao.id, p_nota: nota });
+    setEnviando(false);
+    if (r.error) { setAviso({ erro: true, texto: "Não foi possível registrar sua avaliação agora. Tente novamente." }); return; }
+    const ok = (r.data as { ok?: boolean } | null)?.ok === true;
+    setAviso({ erro: false, texto: ok ? "Obrigado! Sua avaliação foi registrada." : "Este atendimento já foi avaliado. Obrigado!" });
+    await Promise.all([
+      qc.invalidateQueries({ queryKey: ["portal-avaliacoes", cliente.id] }),
+      qc.invalidateQueries({ queryKey: ["portal-msgs", avaliacao.id] }),
+    ]);
+  }
+  return (
+    <Card>
+      <CardContent className="space-y-3 p-4">
+        <div className="min-w-0">
+          <p className="truncate font-medium text-foreground">{avaliacao.protocolo ? `Protocolo ${avaliacao.protocolo}` : "Atendimento encerrado"}</p>
+          <p className="text-xs text-muted-foreground">Encerrado em {dataHora(avaliacao.encerrado_em)}</p>
+        </div>
+        <div role="group" aria-label="Escolha uma nota de 1 a 5" className="flex items-center gap-1">
+          {[1, 2, 3, 4, 5].map((n) => (
+            <button key={n} type="button" aria-pressed={nota === n} aria-label={`Nota ${n} — ${rotulo(n)}`} disabled={enviando}
+              onClick={() => setNota(n)}
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-md outline-hidden transition-colors hover:bg-muted focus-visible:ring-3 focus-visible:ring-ring disabled:opacity-50">
+              <Star aria-hidden className={cn("h-7 w-7", n <= nota ? "fill-warning text-warning" : "text-muted-foreground/50")} />
+            </button>
+          ))}
+        </div>
+        <p className="min-h-5 text-sm text-muted-foreground" aria-live="polite">{nota ? `${nota} de 5 — ${rotulo(nota)}` : "Toque em uma estrela"}</p>
+        {aviso && <p role="status" className={cn("text-sm", aviso.erro ? "text-destructive" : "text-foreground")}>{aviso.texto}</p>}
+        <Button type="button" className="w-full" disabled={!nota || enviando} onClick={() => void enviar()}>
+          {enviando && <Loader2 className="mr-2 h-4 w-4 animate-spin" />} Enviar avaliação
+        </Button>
+      </CardContent>
+    </Card>
   );
 }
 

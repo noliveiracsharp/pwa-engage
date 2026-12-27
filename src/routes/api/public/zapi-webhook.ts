@@ -3,7 +3,7 @@ import { z } from "zod";
 import { SUPABASE_PUBLISHABLE_KEY, SUPABASE_URL } from "@/integrations/supabase/client";
 import { dispararMensagem } from "@/lib/atendimentos-envio";
 import { enviarPushPendentes } from "@/lib/push-envio.server";
-import { detectarNota, ehCortesia, notaDaLinha } from "@/lib/csat";
+import { detectarNota, ehCortesia, ehRespostaDaPesquisa, notaDaLinha } from "@/lib/csat";
 import { interpretarAgente, transcreverAgente, type IaAgente } from "@/lib/crm-agente.server";
 import { lerComprovanteUrl } from "@/lib/comprovante-ocr.server";
 import { escolhaConvite, textoConviteAgente, type CanalConvite } from "@/lib/crm-agente";
@@ -247,12 +247,20 @@ export const Route = createFileRoute("/api/public/zapi-webhook")({
         // Resposta à pesquisa de satisfação: grava a nota no atendimento encerrado, agradece e NÃO abre novo atendimento.
         const notaCsat = tipo === "texto" ? (lr?.selectedRowId && /^[0-5]$/.test(texto) && /⭐/.test(String(lr.title ?? "")) ? notaDaLinha(texto) : detectarNota(texto)) : null;
         if (notaCsat !== null) {
-          const { data: av, error: eAv } = await db.rpc("csat_webhook_avaliar_suporte" as never, {
-            p_token: k, p_telefone: body.phone, p_nota: notaCsat, p_texto: lr?.title || texto, p_externo: body.messageId ?? null,
-          } as never);
-          if (eAv && !/function|schema cache/i.test(eAv.message)) console.error("zapi-webhook csat", eAv.message);
-          const a = av as { avaliado?: boolean; duplicada?: boolean; atendimento_id?: string; telefone?: string; mensagem?: string; mensagem_id?: string; instancia?: Record<string, unknown> } | null;
-          if (a?.avaliado) {
+          // Estrelas (toque em "Avaliar" ou texto com ⭐) só podem ser da pesquisa; número solto pode ser opção de menu.
+          const explicita = ehRespostaDaPesquisa(texto, lr?.title);
+          // Mensagem citada na resposta: quando é a da pesquisa, aponta o protocolo exato.
+          const ref = raw0["referenceMessageId"];
+          const referencia = typeof ref === "string" && ref && ref.length <= 200 ? ref : null;
+          const base = { p_token: k, p_telefone: body.phone, p_nota: notaCsat, p_texto: lr?.title || texto, p_externo: body.messageId ?? null };
+          const faltando = (e: { message: string } | null) => !!e && /function|schema cache/i.test(e.message);
+          let { data: av, error: eAv } = await db.rpc("csat_webhook_avaliar_v2" as never, { ...base, p_referencia: referencia, p_explicita: explicita } as never);
+          // Banco sem o script novo: usa a regra anterior; sem ela, a mais antiga só para respostas com estrelas.
+          if (faltando(eAv)) ({ data: av, error: eAv } = await db.rpc("csat_webhook_avaliar_suporte" as never, base as never));
+          if (faltando(eAv) && explicita) ({ data: av, error: eAv } = await db.rpc("csat_webhook_avaliar" as never, base as never));
+          if (eAv) console.error("zapi-webhook csat", eAv.message);
+          const a = av as { avaliado?: boolean; duplicada?: boolean; sem_atendimento?: boolean; atendimento_id?: string; telefone?: string; mensagem?: string; mensagem_id?: string; instancia?: Record<string, unknown> } | null;
+          if (a?.avaliado && !a.sem_atendimento) {
             if (!a.duplicada && a.mensagem && a.instancia) {
               try {
                 await dispararMensagem({ instancia: a.instancia, mensagemId: a.mensagem_id, atendimentoId: a.atendimento_id, telefone: a.telefone ?? body.phone, texto: a.mensagem });
@@ -261,7 +269,8 @@ export const Route = createFileRoute("/api/public/zapi-webhook")({
             return ok({ avaliacao: notaCsat });
           }
           // Resposta da pesquisa (lista de estrelas ou texto com ⭐): nunca reinicia o robô nem reabre atendimento.
-          if (/⭐/.test(String(lr?.title ?? "")) || /⭐/.test(texto)) {
+          if (explicita) {
+            console.error("zapi-webhook csat: avaliação com estrelas sem protocolo encerrado para gravar");
             // Mesmo sem achar o chamado, agradece para o cliente não ficar sem resposta.
             if (a?.mensagem && a.instancia) {
               try { await dispararMensagem({ instancia: a.instancia, telefone: a.telefone ?? body.phone, texto: a.mensagem, mensagemId: null, atendimentoId: null }); }

@@ -118,8 +118,9 @@ export function usePesquisaSatisfacao() {
     }
     const mid = (salva as Row | null)?.["id"];
     try {
-      await dispararMensagem({ instancia, mensagemId: mid, atendimentoId: atId, telefone: telefonePessoa(pessoa), texto: TEXTO, lista: { titulo: "Avalie nosso atendimento", botao: "Avaliar", opcoes: CSAT_OPCOES } });
-      await marcarEnvio(mid, "enviado");
+      const zid = await dispararMensagem({ instancia, mensagemId: mid, atendimentoId: atId, telefone: telefonePessoa(pessoa), texto: TEXTO, lista: { titulo: "Avalie nosso atendimento", botao: "Avaliar", opcoes: CSAT_OPCOES } });
+      // Guarda a identificação da mensagem no WhatsApp: a resposta do cliente cita esta mensagem e aponta o protocolo certo.
+      await marcarEnvio(mid, "enviado", zid);
       toast.success("Pesquisa de satisfação enviada.");
     } catch (e) {
       await marcarEnvio(mid, "falha");

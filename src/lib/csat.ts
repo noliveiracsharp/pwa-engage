@@ -14,6 +14,13 @@ export const notaDaLinha = (id: string): number | null => {
   return Number.isInteger(i) && i >= 0 && i <= CSAT_OPCOES.length ? i : null;
 };
 
+/**
+ * Resposta que só pode ser da pesquisa: traz estrelas (toque na lista "Avaliar" ou texto com ⭐).
+ * Número solto ("1") não entra aqui, pois pode ser a opção de um menu do robô.
+ */
+export const ehRespostaDaPesquisa = (texto: string, tituloLista?: string | null): boolean =>
+  /⭐|★/.test(`${texto ?? ""} ${tituloLista ?? ""}`);
+
 export const CSAT_AGRADECIMENTO_PADRAO =
   "Muito obrigado pela sua avaliação! Registramos sua nota com sucesso. Se precisar de um novo atendimento, estamos à sua disposição. 👋";
 
@@ -48,4 +55,15 @@ export function ehCortesia(texto: string): boolean {
   if (!t || t.length > 60) return false;
   const ok = /^(e )?(muito )?(obrigad[oa]s?|obg|brigad[oa]|vlw|valeu|igualmente|tchau|ate (mais|logo|breve)|bom dia|boa tarde|boa noite|ok|okay|blz|beleza|show|top|otimo|perfeito|certo|combinado|de nada|disponha|abracos?|abs|amem|tmj|tamo junto|vc tambem|voce tambem|pra voce tambem|para voce tambem|(e )?igualmente|sim|ta bom|ta|ok obrigad[oa])( (e|pra|para|voce|vc|tambem|igualmente|muito|obrigad[oa]|tchau|bom dia|boa tarde|boa noite|ate mais|valeu|abracos?|ok|ta bom|um|uma|otimo|dia|tarde|noite|semana|bom|boa|ate|mais))*$/;
   return ok.test(t) || t === "";
+}
+
+export type AvaliacaoPortal = { id: string; protocolo: string | null; nota: number | null; encerrado_em: string | null };
+
+/** Protocolos que o Portal convida a avaliar: encerrados sem nota nos últimos `dias` (mais recentes primeiro). */
+export function avaliacoesPendentes(lista: AvaliacaoPortal[], agora: Date, dias = 30): AvaliacaoPortal[] {
+  const limite = agora.getTime() - dias * 86_400_000;
+  const quando = (a: AvaliacaoPortal) => (a.encerrado_em ? new Date(a.encerrado_em).getTime() : NaN);
+  return lista
+    .filter((a) => a.nota === null && quando(a) >= limite)
+    .sort((a, b) => quando(b) - quando(a));
 }
