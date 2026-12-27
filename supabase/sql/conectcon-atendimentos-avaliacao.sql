@@ -12,6 +12,10 @@ BEGIN
   END IF;
 END $req$;
 
+-- Instalações antigas podem não ter executado atendeai-avaliacao-interativa.sql.
+-- Cria a mensagem opcional antes de a função WhatsApp consultá-la, sem alterar valores existentes.
+ALTER TABLE public.empresas ADD COLUMN IF NOT EXISTS csat_msg_agradecimento text;
+
 ALTER TABLE public.atendimentos_mensagem ADD COLUMN IF NOT EXISTS message_id_zapi text;
 CREATE INDEX IF NOT EXISTS idx_atend_msg_zapi ON public.atendimentos_mensagem (message_id_zapi) WHERE message_id_zapi IS NOT NULL;
 

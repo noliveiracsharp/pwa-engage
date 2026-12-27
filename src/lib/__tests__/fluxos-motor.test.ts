@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { executarFluxo, type NoFluxo, type ConexaoFluxo } from "../fluxos-motor";
+import { executarFluxo, interpolar, type NoFluxo, type ConexaoFluxo } from "../fluxos-motor";
 
 const nos: NoFluxo[] = [
   { id: "g", data: { tipo: "gatilho" } },
@@ -14,6 +14,12 @@ const conexoes: ConexaoFluxo[] = [
 ];
 
 describe("motor de fluxos", () => {
+  it("protocolo não repete # quando o modelo e o valor já o incluem", () => {
+    expect(interpolar("Seu protocolo: *#{{ protocolo }}*", { protocolo: "#20261227-0006" })).toBe("Seu protocolo: *#20261227-0006*");
+    expect(interpolar("Seu protocolo: *#{{protocolo}}*", { protocolo: "20261227-0006" })).toBe("Seu protocolo: *#20261227-0006*");
+    expect(interpolar("Seu protocolo: *{{protocolo}}*", { protocolo: "#20261227-0006" })).toBe("Seu protocolo: *#20261227-0006*");
+    expect(interpolar("#{{nome}} / {{protocolo}}", { nome: "#Equipe", protocolo: "20261227-0006" })).toBe("##Equipe / 20261227-0006");
+  });
   it("primeira mensagem move no Kanban e envia o menu aguardando resposta", () => {
     const r = executarFluxo({ nos, conexoes, estado: null, texto: "oi" });
     expect(r.acoes[0]).toEqual({ tipo: "etapa", etapa_id: "e1", prioridade: "alta" });

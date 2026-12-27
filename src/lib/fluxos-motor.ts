@@ -65,7 +65,11 @@ export function agruparCampos(acoes: Acao[]): (Acao | { tipo: "campos"; campos: 
 
 export function interpolar(texto: string, vars: Record<string, string>) {
   // "\\n" literal (vindo de JSON/JavaScript) vira quebra de linha real no WhatsApp.
-  return texto.replace(/\{\{\s*([\w.]+)\s*\}\}/g, (_, k: string) => paraTexto(lerCaminho(vars, k))).replace(/\\r\\n|\\n/g, "\n");
+  return texto.replace(/\{\{\s*([\w.]+)\s*\}\}/g, (_, k: string, pos: number) => {
+    const valor = paraTexto(lerCaminho(vars, k));
+    // O protocolo pode já vir com # do banco; o modelo também pode trazer # antes da variável.
+    return k === "protocolo" && texto[pos - 1] === "#" ? valor.replace(/^#+/, "") : valor;
+  }).replace(/\\r\\n|\\n/g, "\n");
 }
 
 /** Próximo bloco ligado à saída `handle` de `de`. */

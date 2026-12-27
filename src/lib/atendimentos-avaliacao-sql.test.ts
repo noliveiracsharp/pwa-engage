@@ -15,7 +15,7 @@ it("avaliação: resposta citada vale com outro chamado aberto, número de menu 
   const db = new PGlite();
   await db.exec(`
     CREATE ROLE anon; CREATE ROLE authenticated; CREATE ROLE service_role;
-    CREATE TABLE empresas(id uuid PRIMARY KEY,csat_msg_agradecimento text);
+    CREATE TABLE empresas(id uuid PRIMARY KEY);
     CREATE TABLE pessoas(id uuid PRIMARY KEY,empresa_id uuid,nome text,telefone text);
     CREATE TABLE empresas_instancias(id uuid PRIMARY KEY,empresa_id uuid,webhook_token text,tipo text,instance_id text,token text,nome text);
     CREATE TABLE kanban_etapas(id uuid PRIMARY KEY,kanban_nome_id uuid,is_default_encerrado boolean,descricao text,ordem integer);
@@ -25,7 +25,7 @@ it("avaliação: resposta citada vale com outro chamado aberto, número de menu 
       empresa_id uuid,instancia_id uuid,externo_id text,url_midia text,nome_arquivo text,msg_interna boolean,created_at timestamptz DEFAULT now());
     CREATE FUNCTION public.atendimento_esta_encerrado(a jsonb, e jsonb) RETURNS boolean LANGUAGE sql IMMUTABLE AS $$
       SELECT nullif(a->>'encerrado_em','') IS NOT NULL OR coalesce((e->>'is_default_encerrado')::boolean,false) $$;
-    INSERT INTO empresas VALUES('${EMP}',NULL);
+    INSERT INTO empresas VALUES('${EMP}');
     INSERT INTO pessoas VALUES('${PES}','${EMP}','Cliente','${FONE}');
     INSERT INTO empresas_instancias(id,empresa_id,webhook_token) VALUES('${INST}','${EMP}','${TOKEN}');
     INSERT INTO atendimentos(id,empresa_id,pessoas_id,instancia_id,protocolo,encerrado_em) VALUES
@@ -36,7 +36,9 @@ it("avaliação: resposta citada vale com outro chamado aberto, número de menu 
   await db.exec(readFileSync("supabase/sql/atendeai-portal-cliente.sql", "utf8"));
   const sql = readFileSync("supabase/sql/conectcon-atendimentos-avaliacao.sql", "utf8");
   await db.exec(sql);
+  await db.query("UPDATE empresas SET csat_msg_agradecimento=$1 WHERE id=$2", ["Obrigado pela avaliação!", EMP]);
   await db.exec(sql);
+  expect((await db.query<{ mensagem: string }>("SELECT csat_msg_agradecimento AS mensagem FROM empresas WHERE id=$1", [EMP])).rows[0]?.mensagem).toBe("Obrigado pela avaliação!");
   await db.query("INSERT INTO atendimentos_mensagem(atendimento_id,mensagem,remetente_tipo,empresa_id,message_id_zapi) VALUES($1,'O seu atendimento foi encerrado. Sua avaliação é muito importante.','atendente',$2,'ZAP-PESQUISA-ANTIGA')", [ANTIGO, EMP]);
 
   const avaliar = async (nota: number, texto: string, externo: string | null, ref: string | null, explicita: boolean) =>
@@ -50,7 +52,7 @@ it("avaliação: resposta citada vale com outro chamado aberto, número de menu 
 
   // Citando a mensagem da pesquisa: grava naquele protocolo, mesmo com outro aberto e fora das 48 h.
   const citada = await avaliar(4, "4 ⭐⭐⭐⭐ Muito bom", "ext-1", "ZAP-PESQUISA-ANTIGA", true);
-  expect(citada).toMatchObject({ avaliado: true, atendimento_id: ANTIGO });
+  expect(citada).toMatchObject({ avaliado: true, atendimento_id: ANTIGO, mensagem: "Obrigado pela avaliação!" });
   expect(await nota(ANTIGO)).toBe(4);
   expect(await nota(ENCERRADO)).toBeNull();
 
@@ -58,8 +60,9 @@ it("avaliação: resposta citada vale com outro chamado aberto, número de menu 
   expect((await avaliar(4, "4 ⭐⭐⭐⭐ Muito bom", "ext-1", "ZAP-PESQUISA-ANTIGA", true)).duplicada).toBe(true);
 
   // Estrelas sem citação: vai para o último encerrado, mesmo com chamado aberto; a resposta fica no histórico com o agradecimento.
+  await db.query("UPDATE empresas SET csat_msg_agradecimento=NULL WHERE id=$1", [EMP]);
   const estrelas = await avaliar(5, "5 ⭐⭐⭐⭐⭐ Excelente", "ext-2", null, true);
-  expect(estrelas).toMatchObject({ avaliado: true, atendimento_id: ENCERRADO });
+  expect(estrelas).toMatchObject({ avaliado: true, atendimento_id: ENCERRADO, mensagem: expect.stringContaining("Registramos sua nota com sucesso") });
   expect(await nota(ENCERRADO)).toBe(5);
   const msgs = await db.query<{ remetente_tipo: string }>("SELECT remetente_tipo FROM atendimentos_mensagem WHERE atendimento_id=$1 ORDER BY created_at, remetente_tipo", [ENCERRADO]);
   expect(msgs.rows.map((m) => m.remetente_tipo).sort()).toEqual(["cliente", "robo"]);

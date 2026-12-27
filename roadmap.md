@@ -1,7 +1,9 @@
 ## Atendimentos — avaliação do cliente
+- [x] Script cria a mensagem opcional de agradecimento ausente em instalações antigas e preserva a personalizada ao reaplicar; protocolo interpolado não repete # quando já vem com o símbolo. 36 testes passaram; Portal conferido em 1280/390/320 px com respostas simuladas; revisão sem críticos/altos.
 - [x] Pesquisa vinculada à mensagem do WhatsApp; resposta com estrelas grava no protocolo certo mesmo com outro chamado aberto; número de menu preservado; reserva para banco sem o script.
 - [x] Portal do cliente: área para avaliar protocolos encerrados sem nota e estrelas nos já avaliados. 17 testes passaram; Portal conferido em 1280/390/320 px com respostas simuladas.
-- [ ] Executar conectcon-atendimentos-avaliacao.sql no banco próprio, publicar e conferir uma avaliação real pelo WhatsApp e pelo Portal — depende do usuário.
+- [x] Usuário confirmou função v2 instalada e executou o ALTER TABLE da mensagem de agradecimento; Portal já computava notas. Nenhuma mensagem WhatsApp real verificada após o ALTER.
+- [ ] Publicar a correção do protocolo e conferir uma avaliação real pelo WhatsApp refletida no Portal e Dashboard — depende do usuário; versão v2 do script entregue para futuras instalações.
 
 ## Atendimentos — menu, identificação e avisos
 - [x] Menu organizado em todos os dispositivos; transferência reutiliza as regras da lateral, com busca e proteção contra cliques repetidos.
