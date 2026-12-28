@@ -9,7 +9,7 @@ import { chaveEmpresaPadrao, empresaAoSair } from "@/lib/empresa-padrao";
 
 const CTX_KEY = "atendeai.empresaContexto";
 /** Mude este valor a cada atualização publicada: força novo login de todos. */
-const APP_RELEASE = "2026-12-28-agentes-telas-63";
+const APP_RELEASE = "2026-12-28-agentes-aba-64";
 const RELEASE_KEY = "atendeai.release";
 
 type AuthContextValue = {
@@ -181,7 +181,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       return;
     }
     let cancelled = false;
-    setCtxEmpresa(null);
+    // Ao trocar de empresa limpa na hora; ao só recarregar a mesma (cadastro salvo), mantém até chegar o novo.
+    setCtxEmpresa((prev) => (prev && String(prev["id"] ?? "") === ctxId ? prev : null));
     void (async () => {
       const { data, error } = await (supabase as any).rpc("fn_master_empresa_contexto", { p_empresa: ctxId });
       if (!cancelled) setCtxEmpresa(error ? null : (data as Row) ?? null);
@@ -189,7 +190,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, [isMaster, ctxId]);
+  }, [isMaster, ctxId, version]);
 
   const setEmpresaContexto = useCallback((id: string | null) => {
     setCtxId(id);

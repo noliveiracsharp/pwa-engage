@@ -12,7 +12,7 @@ import { abasDoTopoEmpresas, ehTelaDaEmpresa } from "@/lib/empresa-equipe";
 const PAGINA = "__pagina__";
 
 /** Telas que já têm abas próprias recebem as abas filhas na mesma barra (sem duas fileiras). */
-const ABAS_EMBUTIDAS = new Set(["/financeiro"]);
+const ABAS_EMBUTIDAS = new Set(["/financeiro", "/atendimentos"]);
 type AbaFilha = { id: string; path: string; label: string };
 const AbasFilhasCtx = createContext<AbaFilha[]>([]);
 export const useAbasFilhas = () => useContext(AbasFilhasCtx);

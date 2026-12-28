@@ -58,6 +58,9 @@ it("agentes: campos protegidos, chave única, 3 minutos, link público com trava
   const menus = (await db.query<{ can_read: boolean; can_update: boolean }>(
     "SELECT m.can_read, m.can_update FROM menu m JOIN funcoes f ON f.id = m.funcoes_id WHERE f.path = '/agentes'")).rows;
   expect(menus).toEqual([{ can_read: true, can_update: true }]);
+  // Agentes fica dentro de Atendimentos (aba), nunca como item solto do menu.
+  const pai = (await db.query<{ funcoes_pai_id: string | null }>("SELECT funcoes_pai_id FROM funcoes WHERE path = '/agentes'")).rows;
+  expect(pai).toEqual([{ funcoes_pai_id: F_ATEND }]);
 
   // Chave por empresa: desligada por padrão, e sem ela nem o Master opera agentes dessa empresa.
   const novo = (await db.query<{ id: string }>(

@@ -4,7 +4,8 @@
 - [x] Fase 4: página do cliente /diagnostico/$token, "Diagnóstico do servidor" no menu ⋮ do atendimento (gerar, enviar ou copiar o link, acompanhar resultados) e "Abrir OS" para equipamento sem comunicação.
 - [x] Tela liberada a quem acessa Atendimentos e chave por empresa "Usa Agentes de Diagnóstico" (desligada por padrão; some o menu e a ação no atendimento, e o banco recusa o painel).
 - [x] 30 testes passaram (regras, banco e servidor); tela Agentes e página do cliente conferidas em 1280/390/320 px com sessão e banco simulados, sem gravações reais; revisão independente sem críticos/altos. Janela do atendimento não foi aberta no navegador.
-- [ ] Reaplicar conectcon-agentes-watchdog.sql (cria a chave por empresa e o item de menu), ligar a chave em Empresas e publicar — depende do usuário.
+- [x] Script reaplicado e chave ligada pelo usuário; Agentes virou aba dentro de Atendimentos (barra única), o menu atualiza ao salvar a empresa e Funções identifica o modelo do sistema.
+- [ ] Publicar a versão com a aba Agentes dentro de Atendimentos e testar a simulação no sistema real — depende do usuário.
 - [ ] Depois: limite da auto-cura automática (parar após tentativas seguidas) e aviso à equipe quando um servidor ficar offline.
 - [ ] Serviço externo dos agentes (Hub) e variáveis AGENTE_HUB_URL / AGENTE_HUB_SEGREDO no servidor — depende do usuário; até lá só a simulação funciona.
 

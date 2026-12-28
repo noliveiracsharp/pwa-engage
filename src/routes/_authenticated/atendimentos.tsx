@@ -29,6 +29,8 @@ import { AvaliacaoSelo } from "@/components/atendimentos/Pesquisa";
 import { BuscaAtendimentosDialog } from "@/components/atendimentos/BuscaAtendimentosDialog";
 import { useGestaoAtendimentos } from "@/hooks/useGestaoAtendimentos";
 import { atendimentoNoEscopo } from "@/lib/atendimentos-escopo";
+import { ConteudoAbaFilha, useAbasFilhas } from "@/components/layout/SubmenuTabs";
+import { empresaUsaAgentes } from "@/lib/agentes";
 
 export const Route = createFileRoute("/_authenticated/atendimentos")({
   staticData: { sitemap: false },
@@ -67,28 +69,44 @@ const byId = (rows: Row[]) => new Map(rows.map((r) => [text(rowId(r)), r]));
 
 const DashboardAba = lazy(() => import("@/routes/_authenticated/atendimentos_.dashboard").then((m) => ({ default: m.Route.options.component as ComponentType })));
 
-/** Gestores veem as abas Atendimentos | Dashboard; o Dashboard só carrega ao abrir a aba. */
+type AbaAtendimentos = "chat" | "dash" | "agentes";
+
+/**
+ * Uma única barra de abas: Atendimentos, Dashboard (gestores) e Agentes (função filha de Atendimentos,
+ * só na empresa que ligou o recurso). Dashboard e Agentes só carregam ao abrir a aba.
+ */
 function AtendimentosPage() {
-  const { isMaster } = useAuth();
+  const { isMaster, empresa } = useAuth();
   const perm = usePagePermissions("/atendimentos/gerencial");
+  const permChat = usePagePermissions("/atendimentos");
   const { gestor } = useGestaoAtendimentos();
   const gerencial = isMaster || (gestor && perm.canRead);
-  const [aba, setAba] = useState<"chat" | "dash">("chat");
-  if (!gerencial) return <AtendimentosChat />;
-  const btn = (k: "chat" | "dash", label: string) => (
-    <button type="button" onClick={() => setAba(k)} aria-pressed={aba === k}
-      className={cn("rounded-md px-3 py-1 text-sm transition-colors", aba === k ? "bg-background font-medium text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground")}>
-      {label}
-    </button>
-  );
+  const comAgentes = useAbasFilhas().some((a) => a.path === "/agentes") && empresaUsaAgentes(empresa);
+  // Perfil liberado só em Agentes (sem leitura em Atendimentos) não recebe a tela de conversas.
+  const comChat = isMaster || permChat.loading || permChat.canRead || !comAgentes;
+  const [aba, setAba] = useState<AbaAtendimentos>("chat");
+  const abas: { k: AbaAtendimentos; label: string }[] = [
+    ...(comChat ? [{ k: "chat" as const, label: "Atendimentos" }] : []),
+    ...(gerencial ? [{ k: "dash" as const, label: "Dashboard" }] : []),
+    ...(comAgentes ? [{ k: "agentes" as const, label: "Agentes" }] : []),
+  ];
+  const ativa = abas.some((a) => a.k === aba) ? aba : abas[0]?.k ?? "chat";
+  if (abas.length <= 1 && ativa === "chat") return <AtendimentosChat />;
   return (
     <div className="flex flex-col">
-      <div className="-mx-4 -mt-4 mb-4 flex border-b border-border bg-card px-3 py-1.5 sm:-mx-6 sm:-mt-6">
-        <div className="inline-flex gap-1 rounded-lg bg-muted p-1">{btn("chat", "Atendimentos")}{btn("dash", "Dashboard")}</div>
+      <div className="-mx-4 -mt-4 mb-4 flex min-w-0 overflow-x-auto border-b border-border bg-card px-3 py-1.5 sm:-mx-6 sm:-mt-6">
+        <div role="group" aria-label="Seções de Atendimentos" className="inline-flex shrink-0 gap-1 rounded-lg bg-muted p-1">
+          {abas.map(({ k, label }) => (
+            <button key={k} type="button" onClick={() => setAba(k)} aria-pressed={ativa === k}
+              className={cn("whitespace-nowrap rounded-md px-2 py-1 text-sm transition-colors sm:px-3", ativa === k ? "bg-background font-medium text-foreground shadow-sm" : "text-muted-foreground hover:text-foreground")}>
+              {label}
+            </button>
+          ))}
+        </div>
       </div>
-      {aba === "chat" ? <AtendimentosChat comAbas /> : (
+      {ativa === "chat" ? <AtendimentosChat comAbas /> : ativa === "dash" ? (
         <Suspense fallback={<p className="text-sm text-muted-foreground">Carregando…</p>}><DashboardAba /></Suspense>
-      )}
+      ) : <ConteudoAbaFilha path="/agentes" />}
     </div>
   );
 }

@@ -44,7 +44,7 @@ const STATUS_OPTIONS = [
 ];
 
 function EmpresasPage() {
-  const { isMaster } = useAuth();
+  const { isMaster, refreshUsuario } = useAuth();
   const { data: operadoras = [], isLoading: carregandoOp } = useTableRows("empresas");
   // Master enxerga também parceiros/condomínios (is_tenant = false) para poder promovê-los a operadora.
   const todas = useQuery({
@@ -216,7 +216,10 @@ function EmpresasPage() {
         sections={sections}
         abasEquipe={abasEquipe}
         readOnly={record ? !perms.canUpdate : !perms.canCreate}
-        onSave={(values) => save.mutate({ values, original: record }, { onSuccess: () => setOpen(false) })}
+        onSave={(values) => save.mutate({ values, original: record }, {
+          // Recarrega a empresa em uso: menu e recursos ligados no cadastro (ex.: Agentes) valem sem recarregar a página.
+          onSuccess: () => { setOpen(false); refreshUsuario(); },
+        })}
       />
       <ExpurgoEmpresaDialog alvo={expurgo} onClose={() => setExpurgo(null)} />
     </>

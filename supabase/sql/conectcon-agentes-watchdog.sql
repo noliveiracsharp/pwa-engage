@@ -722,18 +722,22 @@ DO $$ BEGIN
 EXCEPTION WHEN others THEN NULL; END $$;
 
 -- ------------------------------------------------------------
--- 12) Item de menu "Agentes": os perfis herdam o que já têm em Atendimentos.
+-- 12) Função "Agentes", aba dentro de Atendimentos: os perfis herdam o que já têm em Atendimentos.
 --     Não duplica o item nem mexe em permissões já ajustadas em Perfil de Acesso.
 --     Reiniciar serviço e gerar a chave do agente exigem "Alterar" na tela Agentes.
 -- ------------------------------------------------------------
 DO $$
-DECLARE v_col text; v_id text;
+DECLARE v_col text; v_id text; v_pai uuid;
 BEGIN
+  SELECT id INTO v_pai FROM public.funcoes WHERE path = '/atendimentos' AND funcoes_pai_id IS NULL LIMIT 1;
   IF NOT EXISTS (SELECT 1 FROM public.funcoes WHERE path = '/agentes') THEN
     INSERT INTO public.funcoes (descricao, path, icone, menu_ativo, ordem, status, funcoes_pai_id)
     VALUES ('Agentes', '/agentes', 'server-cog', true,
-            coalesce((SELECT ordem + 1 FROM public.funcoes WHERE path = '/atendimentos' LIMIT 1), 60), true, NULL);
+            coalesce((SELECT ordem + 1 FROM public.funcoes WHERE path = '/atendimentos' LIMIT 1), 60), true, v_pai);
   END IF;
+  -- Instalação anterior deixou Agentes solto no menu lateral: passa para dentro de Atendimentos.
+  UPDATE public.funcoes SET funcoes_pai_id = v_pai
+   WHERE path = '/agentes' AND funcoes_pai_id IS NULL AND v_pai IS NOT NULL;
   SELECT id::text INTO v_id FROM public.funcoes WHERE path = '/agentes' LIMIT 1;
   SELECT CASE WHEN EXISTS (SELECT 1 FROM information_schema.columns
                             WHERE table_schema = 'public' AND table_name = 'menu' AND column_name = 'funcoes_id')

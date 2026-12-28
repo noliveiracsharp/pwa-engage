@@ -55,6 +55,11 @@ export function FuncaoPerfis({ funcaoId, vertical = "geral" }: Props) {
     const p = perfis.find((x) => String(rowId(x)) === String(id));
     return Boolean(p) && podeAlterarPerfil(p as Row, todosPerfis, empresaId, isMaster);
   };
+  /** Modelo do sistema (sem empresa): aparece junto do perfil da empresa com o mesmo nome, então precisa ser identificado. */
+  const ehModelo = (id: unknown) => {
+    const p = perfis.find((x) => String(rowId(x)) === String(id));
+    return Boolean(p) && ehModeloPerfil(p as Row);
+  };
   const SO_MASTER = "Somente o perfil Master altera os modelos do sistema.";
   const idsPerfisEmpresa = useMemo(() => new Set(perfis.map((p) => String(rowId(p)))), [perfis]);
   const { data: menu = [] } = useTableRows("menu");
@@ -415,9 +420,13 @@ export function FuncaoPerfis({ funcaoId, vertical = "geral" }: Props) {
                   <TableRow key={vinculoId}>
                     <TableCell className="font-medium">
                       {perfilNome(pick(row, ["perfil_id"]))}
-                      {!podeAlterar(pick(row, ["perfil_id"])) && (
+                      {ehModelo(pick(row, ["perfil_id"])) ? (
                         <span className="block text-xs font-normal text-muted-foreground">Modelo do sistema</span>
-                      )}
+                      ) : !podeAlterar(pick(row, ["perfil_id"])) ? (
+                        <span className="block text-xs font-normal text-muted-foreground">Somente leitura</span>
+                      ) : isMaster ? (
+                        <span className="block text-xs font-normal text-muted-foreground">{condominio ? "Perfil deste condomínio" : "Perfil desta empresa"}</span>
+                      ) : null}
                     </TableCell>
                     {PERM_LABELS.map(({ key, label }) => (
                       <TableCell key={`${vinculoId}-${key}`} className="text-center">
