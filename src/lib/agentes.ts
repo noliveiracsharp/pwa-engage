@@ -245,3 +245,97 @@ export function mensagemMotivoPublico(motivo: string): string {
     default: return "Não foi possível concluir. Tente novamente ou fale com o suporte.";
   }
 }
+
+// ------------------------------------------------------------
+// Telas (painel, atendimento e página do cliente)
+// ------------------------------------------------------------
+export const ROTULO_SAUDE: Record<SaudeDiagnostico, string> = { saudavel: "Tudo funcionando", atencao: "Pede atenção", critico: "Problema crítico" };
+export const ROTULO_STATUS_AGENTE: Record<StatusAgente, string> = { pendente: "Aguardando instalação", online: "Online", offline: "Offline" };
+export const ROTULO_SISTEMA: Record<SistemaAgente, string> = { windows: "Windows", linux_amd64: "Linux (PC/servidor)", linux_arm64: "Linux ARM (Raspberry e similares)" };
+
+export type StatusDiagnostico = "aguardando" | "executando" | "concluido" | "erro" | "timeout";
+export const ROTULO_STATUS_DIAGNOSTICO: Record<StatusDiagnostico, string> = {
+  aguardando: "Aguardando o cliente", executando: "Em execução", concluido: "Concluído", erro: "Com erro", timeout: "Sem resposta",
+};
+
+/** Liga/desliga uma chave de auto-cura mantendo a regra: o que o cliente pode reiniciar a equipe também pode. */
+export function ajustarChaves(s: ServicoMonitorado, chave: "painel" | "publica", ligado: boolean): ServicoMonitorado {
+  if (chave === "publica") return { ...s, permitir_autocura_publica: ligado, permitir_autocura_painel: ligado ? true : s.permitir_autocura_painel };
+  return { ...s, permitir_autocura_painel: ligado, permitir_autocura_publica: ligado ? s.permitir_autocura_publica : false };
+}
+
+const IPV4 = /^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}$/;
+
+/** Confere o cadastro do agente antes de salvar; devolve a primeira pendência ou null. */
+export function validarAgente(a: { nome: string; condominio_id: string; servicos: ServicoMonitorado[]; equipamentos: EquipamentoEsperado[] }): string | null {
+  if (!a.nome.trim()) return "Informe o nome do agente.";
+  if (!a.condominio_id) return "Escolha o condomínio atendido por este agente.";
+  const nomes = a.servicos.map((s) => s.nome_tecnico.trim());
+  if (nomes.some((n) => !n)) return "Todo serviço precisa do nome técnico (como aparece no servidor).";
+  if (new Set(nomes).size !== nomes.length) return "Há serviços repetidos: cada nome técnico só pode aparecer uma vez.";
+  if (a.servicos.some((s) => s.permitir_autocura_publica && !s.permitir_autocura_painel)) return "Um serviço liberado para o cliente também precisa estar liberado para a equipe.";
+  const ips = a.equipamentos.map((e) => e.ip.trim());
+  if (ips.some((ip) => !IPV4.test(ip))) return "Todo equipamento precisa de um endereço IP válido (ex.: 192.168.1.50).";
+  if (new Set(ips).size !== ips.length) return "Há equipamentos repetidos: cada IP só pode aparecer uma vez.";
+  return null;
+}
+
+/** "80, 443" → [80, 443]; ignora o que não for porta. */
+export function lerPortas(texto: string): number[] {
+  const portas = texto.split(/[^0-9]+/).filter(Boolean).map(Number).filter((p) => Number.isInteger(p) && p >= 0 && p <= 65535);
+  return [...new Set(portas)];
+}
+
+/** O link do cliente vale enquanto não foi cancelado nem passou do prazo (24 horas). */
+export function linkDiagnosticoAtivo(d: { revogado_em: string | null; expira_em: string | null }, agora: Date = new Date()): boolean {
+  if (d.revogado_em) return false;
+  const fim = d.expira_em ? new Date(d.expira_em).getTime() : NaN;
+  return !Number.isNaN(fim) && fim > agora.getTime();
+}
+
+/** Texto enviado ao cliente pelo atendimento. A simulação vai sempre identificada. */
+export function mensagemLinkDiagnostico(primeiroNome: string, link: string, simulado: boolean): string {
+  const nome = primeiroNome.trim();
+  return [
+    `Olá${nome ? ` ${nome}` : ""}! Para verificarmos o servidor do condomínio, abra o link abaixo e toque em *Iniciar diagnóstico*. Leva menos de um minuto e o resultado chega direto para a nossa equipe.`,
+    simulado ? "⚠️ Este é um teste em modo simulação: nada é alterado no servidor." : "",
+    link,
+    "O link vale por 24 horas.",
+  ].filter(Boolean).join("\n");
+}
+
+export type EquipamentoLido = ResultadoDiagnostico["equipamentos"][number];
+export const nomeEquipamento = (e: EquipamentoLido): string => e.nome_esperado?.trim() || e.ip;
+
+/** Texto inicial da ordem de manutenção aberta a partir de um equipamento sem comunicação. */
+export function descricaoOsEquipamento(e: EquipamentoLido, agente: string, quando: string | null): string {
+  const data = quando ? new Date(quando).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "short" }) : "";
+  return [
+    `Equipamento sem comunicação: ${nomeEquipamento(e)} (IP ${e.ip}${e.mac ? `, MAC ${e.mac}` : ""}).`,
+    `Identificado pelo diagnóstico do agente "${agente}"${data ? ` em ${data}` : ""}.`,
+  ].join("\n");
+}
+
+/** Falha de envio explicada ao cliente, sem termos técnicos do servidor. */
+export const MENSAGEM_FALHA_PUBLICA = "Não conseguimos falar com o servidor do condomínio agora. Tente novamente em instantes ou fale com o suporte.";
+
+export type AcaoAutocura = { comando_id: string; servico: string; origem: string; status: string; solicitado_em: string | null; executado_em: string | null; mensagem: string | null };
+
+export function lerAcoesAutocura(valor: unknown): AcaoAutocura[] {
+  if (!Array.isArray(valor)) return [];
+  const t = (v: unknown) => (typeof v === "string" && v ? v : null);
+  return valor.flatMap((item) => {
+    const o = objeto(item);
+    const id = t(o?.["comando_id"]);
+    const servico = t(o?.["servico"]);
+    if (!o || !id || !servico) return [];
+    return [{ comando_id: id, servico, origem: t(o["origem"]) ?? "", status: t(o["status"]) ?? "", solicitado_em: t(o["solicitado_em"]), executado_em: t(o["executado_em"]), mensagem: t(o["mensagem"]) }];
+  });
+}
+
+/** Há reinício deste serviço ainda sem resposta. */
+export const reinicioEmAndamento = (acoes: AcaoAutocura[], servico: string): boolean =>
+  acoes.some((a) => a.servico === servico && (a.status === "pendente" || a.status === "enviado"));
+
+/** A empresa em uso ligou os Agentes (Empresas → Dados gerais). Sem a chave, o menu e a ação no atendimento não aparecem. */
+export const empresaUsaAgentes = (empresa: Record<string, unknown> | null | undefined): boolean => empresa?.["usa_agentes"] === true;

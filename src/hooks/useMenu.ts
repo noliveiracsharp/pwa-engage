@@ -5,6 +5,7 @@ import { useAuth } from "@/hooks/useAuth";
 import { useTableRows } from "@/lib/crud";
 import { SUBMENU_REGISTRY } from "@/lib/submenu-registry";
 import { tabelaLeitura } from "@/lib/procedures-lista";
+import { empresaUsaAgentes } from "@/lib/agentes";
 
 // Só caminhos que são telas de verdade podem substituir a rota de um módulo sem rota (evita 404).
 const ROTAS_TELA = new Set(Object.keys(SUBMENU_REGISTRY).filter((p) => !/^\/(orcamentos|cotacoes)\//.test(p)));
@@ -61,7 +62,7 @@ function normalize(row: Row, index: number): MenuItem & { parentId?: string } {
 }
 
 export function useMenu() {
-  const { usuario, user, isMaster } = useAuth();
+  const { usuario, user, isMaster, empresa } = useAuth();
   const perfilId = usuario ? pick<string | number>(usuario, ["perfil_id", "id_perfil"]) : undefined;
 
   const { data: funcoes, dataUpdatedAt: funcoesAt } = useTableRows("funcoes");
@@ -110,7 +111,9 @@ export function useMenu() {
       return unique.length > 0 ? unique : DASHBOARD_ONLY;
     },
   });
-  const data = query.data ? buildFlatMenu(query.data, funcoes ?? []) : query.data;
+  // Agentes só aparece para a empresa que ligou o recurso (Empresas → Dados gerais).
+  const usaAgentes = empresaUsaAgentes(empresa);
+  const data = query.data ? buildFlatMenu(query.data, funcoes ?? []).filter((i) => i.path !== "/agentes" || usaAgentes) : query.data;
   return { ...query, data };
 }
 

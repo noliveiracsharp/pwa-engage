@@ -33,8 +33,8 @@ it("agentes: campos protegidos, chave única, 3 minutos, link público com trava
     CREATE TABLE empresas(id uuid PRIMARY KEY, nome text, logo text);
     CREATE TABLE perfil(id uuid PRIMARY KEY);
     CREATE TABLE usuarios(id uuid PRIMARY KEY, email text, perfil_id uuid, empresa_id uuid);
-    CREATE TABLE funcoes(id uuid PRIMARY KEY, path text, status boolean DEFAULT true);
-    CREATE TABLE menu(perfil_id uuid, funcoes_id uuid, can_read boolean, can_update boolean, status boolean DEFAULT true);
+    CREATE TABLE funcoes(id uuid PRIMARY KEY DEFAULT gen_random_uuid(), path text, status boolean DEFAULT true, descricao text, icone text, menu_ativo boolean, ordem int, funcoes_pai_id uuid);
+    CREATE TABLE menu(perfil_id uuid, funcoes_id uuid, can_read boolean, can_update boolean, status boolean DEFAULT true, can_create boolean, can_delete boolean);
     CREATE TABLE atendimentos(id uuid PRIMARY KEY, empresa_id uuid);
     CREATE TABLE cond_interfone_segredo(id int PRIMARY KEY, valor text NOT NULL);
     GRANT SELECT ON empresas TO authenticated;
@@ -53,6 +53,18 @@ it("agentes: campos protegidos, chave única, 3 minutos, link público com trava
   const sql = readFileSync("supabase/sql/conectcon-agentes-watchdog.sql", "utf8");
   await db.exec(sql);
   await db.exec(sql); // reaplicável
+
+  // Menu Agentes: criado uma vez, herdando o que o perfil já tem em Atendimentos.
+  const menus = (await db.query<{ can_read: boolean; can_update: boolean }>(
+    "SELECT m.can_read, m.can_update FROM menu m JOIN funcoes f ON f.id = m.funcoes_id WHERE f.path = '/agentes'")).rows;
+  expect(menus).toEqual([{ can_read: true, can_update: true }]);
+
+  // Chave por empresa: desligada por padrão, e sem ela nem o Master opera agentes dessa empresa.
+  const novo = (await db.query<{ id: string }>(
+    "INSERT INTO agente_dispositivos(empresa_id, condominio_id, nome) VALUES ($1, $2, 'Antes da chave') RETURNING id", [EMP, COND])).rows[0]!.id;
+  await expect(db.query("SELECT agente_token_gerar($1)", [novo])).rejects.toThrow(/não estão ativados/);
+  await db.query("DELETE FROM agente_dispositivos WHERE id = $1", [novo]);
+  await db.query("UPDATE empresas SET usa_agentes = true WHERE id = $1", [EMP]);
 
   const um = async <T>(q: string, p: unknown[] = []) => (await db.query<{ r: T }>(q, p)).rows[0]!.r;
   const papel = (r: "authenticated" | "anon" | "postgres") => db.exec(r === "postgres" ? "RESET ROLE" : `SET ROLE ${r}`);
@@ -154,6 +166,10 @@ it("agentes: campos protegidos, chave única, 3 minutos, link público com trava
   expect(await um<J>("SELECT agente_servico_reiniciar($1, 'MSSQL$SQLEXPRESS') AS r", [id])).toMatchObject({ simulado: false });
   await expect(db.query("SELECT agente_servico_reiniciar($1, 'MSSQL$SQLEXPRESS')", [id])).rejects.toThrow(/em andamento/);
   await expect(db.query("SELECT agente_servico_reiniciar($1, 'Spooler')", [id])).rejects.toThrow(/não está liberado/);
+  // Perfil com "Alterar" retirado em Agentes (Perfil de Acesso): continua atendendo, mas não reinicia nem troca a chave.
+  await papel("postgres");
+  await db.exec("UPDATE menu SET can_update = false WHERE funcoes_id = (SELECT id FROM funcoes WHERE path = '/agentes')");
+  await papel("authenticated");
   await ajustar("teste.master", "nao");
   await expect(db.query("SELECT agente_servico_reiniciar($1, 'FacialSync')", [id])).rejects.toThrow(/permissão/);
   await expect(db.query("SELECT agente_token_gerar($1)", [id])).rejects.toThrow(/permissão/);

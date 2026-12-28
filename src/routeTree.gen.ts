@@ -21,6 +21,7 @@ import { Route as PrivacidadeRouteImport } from './routes/privacidade'
 import { Route as ResetPasswordRouteImport } from './routes/reset-password'
 import { Route as SitemapDotxmlRouteImport } from './routes/sitemap[.]xml'
 import { Route as TermosRouteImport } from './routes/termos'
+import { Route as AuthenticatedAgentesRouteImport } from './routes/_authenticated/agentes'
 import { Route as AuthenticatedAtendimentosRouteImport } from './routes/_authenticated/atendimentos'
 import { Route as AuthenticatedAuditoriaRouteImport } from './routes/_authenticated/auditoria'
 import { Route as AuthenticatedCentro_custosRouteImport } from './routes/_authenticated/centro_custos'
@@ -65,6 +66,7 @@ import { Route as ChamadaSalaRouteImport } from './routes/chamada.$sala'
 import { Route as CobrancaTokenRouteImport } from './routes/cobranca.$token'
 import { Route as CompartilhadoTokenRouteImport } from './routes/compartilhado.$token'
 import { Route as CotacaoTokenRouteImport } from './routes/cotacao.$token'
+import { Route as DiagnosticoTokenRouteImport } from './routes/diagnostico.$token'
 import { Route as DocTokenRouteImport } from './routes/doc.$token'
 import { Route as FiscalTokenRouteImport } from './routes/fiscal.$token'
 import { Route as InterfoneSlugRouteImport } from './routes/interfone.$slug'
@@ -154,6 +156,11 @@ const TermosRoute = TermosRouteImport.update({
   id: '/termos',
   path: '/termos',
   getParentRoute: () => rootRouteImport,
+} as any)
+const AuthenticatedAgentesRoute = AuthenticatedAgentesRouteImport.update({
+  id: '/agentes',
+  path: '/agentes',
+  getParentRoute: () => AuthenticatedRouteRoute,
 } as any)
 const AuthenticatedAtendimentosRoute =
   AuthenticatedAtendimentosRouteImport.update({
@@ -384,6 +391,11 @@ const CotacaoTokenRoute = CotacaoTokenRouteImport.update({
   path: '/cotacao/$token',
   getParentRoute: () => rootRouteImport,
 } as any)
+const DiagnosticoTokenRoute = DiagnosticoTokenRouteImport.update({
+  id: '/diagnostico/$token',
+  path: '/diagnostico/$token',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const DocTokenRoute = DocTokenRouteImport.update({
   id: '/doc/$token',
   path: '/doc/$token',
@@ -558,6 +570,7 @@ export interface FileRoutesByFullPath {
   '/reset-password': typeof ResetPasswordRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/termos': typeof TermosRoute
+  '/agentes': typeof AuthenticatedAgentesRoute
   '/atendimentos': typeof AuthenticatedAtendimentosRoute
   '/auditoria': typeof AuthenticatedAuditoriaRoute
   '/centro_custos': typeof AuthenticatedCentro_custosRoute
@@ -602,6 +615,7 @@ export interface FileRoutesByFullPath {
   '/cobranca/$token': typeof CobrancaTokenRoute
   '/compartilhado/$token': typeof CompartilhadoTokenRoute
   '/cotacao/$token': typeof CotacaoTokenRoute
+  '/diagnostico/$token': typeof DiagnosticoTokenRoute
   '/doc/$token': typeof DocTokenRoute
   '/fiscal/$token': typeof FiscalTokenRoute
   '/interfone/$slug': typeof InterfoneSlugRoute
@@ -645,6 +659,7 @@ export interface FileRoutesByTo {
   '/reset-password': typeof ResetPasswordRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/termos': typeof TermosRoute
+  '/agentes': typeof AuthenticatedAgentesRoute
   '/atendimentos': typeof AuthenticatedAtendimentosRoute
   '/auditoria': typeof AuthenticatedAuditoriaRoute
   '/centro_custos': typeof AuthenticatedCentro_custosRoute
@@ -689,6 +704,7 @@ export interface FileRoutesByTo {
   '/cobranca/$token': typeof CobrancaTokenRoute
   '/compartilhado/$token': typeof CompartilhadoTokenRoute
   '/cotacao/$token': typeof CotacaoTokenRoute
+  '/diagnostico/$token': typeof DiagnosticoTokenRoute
   '/doc/$token': typeof DocTokenRoute
   '/fiscal/$token': typeof FiscalTokenRoute
   '/interfone/$slug': typeof InterfoneSlugRoute
@@ -734,6 +750,7 @@ export interface FileRoutesById {
   '/reset-password': typeof ResetPasswordRoute
   '/sitemap.xml': typeof SitemapDotxmlRoute
   '/termos': typeof TermosRoute
+  '/_authenticated/agentes': typeof AuthenticatedAgentesRoute
   '/_authenticated/atendimentos': typeof AuthenticatedAtendimentosRoute
   '/_authenticated/auditoria': typeof AuthenticatedAuditoriaRoute
   '/_authenticated/centro_custos': typeof AuthenticatedCentro_custosRoute
@@ -778,6 +795,7 @@ export interface FileRoutesById {
   '/cobranca/$token': typeof CobrancaTokenRoute
   '/compartilhado/$token': typeof CompartilhadoTokenRoute
   '/cotacao/$token': typeof CotacaoTokenRoute
+  '/diagnostico/$token': typeof DiagnosticoTokenRoute
   '/doc/$token': typeof DocTokenRoute
   '/fiscal/$token': typeof FiscalTokenRoute
   '/interfone/$slug': typeof InterfoneSlugRoute
@@ -823,6 +841,7 @@ export interface FileRouteTypes {
     | '/reset-password'
     | '/sitemap.xml'
     | '/termos'
+    | '/agentes'
     | '/atendimentos'
     | '/auditoria'
     | '/centro_custos'
@@ -867,6 +886,7 @@ export interface FileRouteTypes {
     | '/cobranca/$token'
     | '/compartilhado/$token'
     | '/cotacao/$token'
+    | '/diagnostico/$token'
     | '/doc/$token'
     | '/fiscal/$token'
     | '/interfone/$slug'
@@ -910,6 +930,7 @@ export interface FileRouteTypes {
     | '/reset-password'
     | '/sitemap.xml'
     | '/termos'
+    | '/agentes'
     | '/atendimentos'
     | '/auditoria'
     | '/centro_custos'
@@ -954,6 +975,7 @@ export interface FileRouteTypes {
     | '/cobranca/$token'
     | '/compartilhado/$token'
     | '/cotacao/$token'
+    | '/diagnostico/$token'
     | '/doc/$token'
     | '/fiscal/$token'
     | '/interfone/$slug'
@@ -998,6 +1020,7 @@ export interface FileRouteTypes {
     | '/reset-password'
     | '/sitemap.xml'
     | '/termos'
+    | '/_authenticated/agentes'
     | '/_authenticated/atendimentos'
     | '/_authenticated/auditoria'
     | '/_authenticated/centro_custos'
@@ -1042,6 +1065,7 @@ export interface FileRouteTypes {
     | '/cobranca/$token'
     | '/compartilhado/$token'
     | '/cotacao/$token'
+    | '/diagnostico/$token'
     | '/doc/$token'
     | '/fiscal/$token'
     | '/interfone/$slug'
@@ -1094,6 +1118,7 @@ export interface RootRouteChildren {
   CobrancaTokenRoute: typeof CobrancaTokenRoute
   CompartilhadoTokenRoute: typeof CompartilhadoTokenRoute
   CotacaoTokenRoute: typeof CotacaoTokenRoute
+  DiagnosticoTokenRoute: typeof DiagnosticoTokenRoute
   DocTokenRoute: typeof DocTokenRoute
   FiscalTokenRoute: typeof FiscalTokenRoute
   InterfoneSlugRoute: typeof InterfoneSlugRoute
@@ -1200,6 +1225,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/termos'
       preLoaderRoute: typeof TermosRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/_authenticated/agentes': {
+      id: '/_authenticated/agentes'
+      path: '/agentes'
+      fullPath: '/agentes'
+      preLoaderRoute: typeof AuthenticatedAgentesRouteImport
+      parentRoute: typeof AuthenticatedRouteRoute
     }
     '/_authenticated/atendimentos': {
       id: '/_authenticated/atendimentos'
@@ -1509,6 +1541,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof CotacaoTokenRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/diagnostico/$token': {
+      id: '/diagnostico/$token'
+      path: '/diagnostico/$token'
+      fullPath: '/diagnostico/$token'
+      preLoaderRoute: typeof DiagnosticoTokenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/doc/$token': {
       id: '/doc/$token'
       path: '/doc/$token'
@@ -1723,6 +1762,7 @@ declare module '@tanstack/react-router' {
 }
 
 interface AuthenticatedRouteRouteChildren {
+  AuthenticatedAgentesRoute: typeof AuthenticatedAgentesRoute
   AuthenticatedAtendimentosRoute: typeof AuthenticatedAtendimentosRoute
   AuthenticatedAuditoriaRoute: typeof AuthenticatedAuditoriaRoute
   AuthenticatedCentro_custosRoute: typeof AuthenticatedCentro_custosRoute
@@ -1774,6 +1814,7 @@ interface AuthenticatedRouteRouteChildren {
 }
 
 const AuthenticatedRouteRouteChildren: AuthenticatedRouteRouteChildren = {
+  AuthenticatedAgentesRoute: AuthenticatedAgentesRoute,
   AuthenticatedAtendimentosRoute: AuthenticatedAtendimentosRoute,
   AuthenticatedAuditoriaRoute: AuthenticatedAuditoriaRoute,
   AuthenticatedCentro_custosRoute: AuthenticatedCentro_custosRoute,
@@ -1851,6 +1892,7 @@ const rootRouteChildren: RootRouteChildren = {
   CobrancaTokenRoute: CobrancaTokenRoute,
   CompartilhadoTokenRoute: CompartilhadoTokenRoute,
   CotacaoTokenRoute: CotacaoTokenRoute,
+  DiagnosticoTokenRoute: DiagnosticoTokenRoute,
   DocTokenRoute: DocTokenRoute,
   FiscalTokenRoute: FiscalTokenRoute,
   InterfoneSlugRoute: InterfoneSlugRoute,

@@ -14,7 +14,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import { toast } from "sonner";
 import {
-  ArrowLeft, Ban, Bell, Bot, Clock, CornerUpLeft, Link2, Check, CheckCheck, EyeOff, FileText, Hand, Lock, MoreVertical, PanelRightClose, PanelRightOpen, ArrowRightLeft, MoveRight, Paperclip, Send, ShieldCheck, Smile, CheckCircle2, Loader2, Trash2, Users, Video, Phone, Wrench,
+  ArrowLeft, Ban, Bell, Bot, Clock, CornerUpLeft, Link2, Check, CheckCheck, EyeOff, FileText, Hand, Lock, MoreVertical, PanelRightClose, PanelRightOpen, ArrowRightLeft, MoveRight, Paperclip, Send, ShieldCheck, Smile, CheckCircle2, Loader2, Trash2, Users, Video, Phone, Wrench, ServerCog,
 } from "lucide-react";
 import { CitacaoNoBalao, FaixaResposta, lerCitacao, type Citacao } from "@/components/chat/Citacao";
 import { ChamadaFlutuante, duracao, linkConvite, novaSala, type Chamada } from "./ChamadaFlutuante";
@@ -52,7 +52,10 @@ import { transcreverChamada } from "@/lib/chamada-transcricao.functions";
 import { ProtocoloBadge } from "./ProtocoloBadge";
 import { bloquearContato, SeloBloqueado, useBloqueados } from "./Bloqueios";
 import { perguntar } from "@/components/layout/DialogoGlobal";
-import { ManutencaoSheet } from "@/components/manutencoes/ManutencaoSheet";
+import { ManutencaoSheet, type OsInicial } from "@/components/manutencoes/ManutencaoSheet";
+import { EnviarDiagnosticoDialog } from "@/components/agentes/EnviarDiagnosticoDialog";
+import { empresaUsaAgentes } from "@/lib/agentes";
+import { useAuth } from "@/hooks/useAuth";
 import { AvaliacaoSelo, usePesquisaSatisfacao } from "./Pesquisa";
 import { ChecklistEventoCard, dataChecklist, useChecklistsAtendimento } from "./ChecklistRespostas";
 import { BibliotecaDocumentos } from "@/components/documentos/BibliotecaDocumentos";
@@ -89,6 +92,7 @@ const EDITADAS = new Map<string, string>();
 export function ChatPainel({ atendimento, pessoa, instancia, kanbans, etapas, notas, usuarios, onTransferir, painelAberto, onTogglePainel, onVoltar }: Props) {
   const qc = useQueryClient();
   const { usuarioId, empresaId } = useAudit();
+  const usaAgentes = empresaUsaAgentes(useAuth().empresa);
   const bloqueioDe = useBloqueados(empresaId);
   const bloqueio = bloqueioDe(telefonePessoa(pessoa));
   const id = text(rowId(atendimento));
@@ -166,6 +170,8 @@ export function ChatPainel({ atendimento, pessoa, instancia, kanbans, etapas, no
   const [excluirAberto, setExcluirAberto] = useState(false);
   const [excluindo, setExcluindo] = useState(false);
   const [osAberta, setOsAberta] = useState(false);
+  const [osInicial, setOsInicial] = useState<OsInicial | null>(null);
+  const [diagnosticoAberto, setDiagnosticoAberto] = useState(false);
   const checklist = useChecklistGate();
   const fimRef = useRef<HTMLDivElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -763,7 +769,8 @@ export function ChatPainel({ atendimento, pessoa, instancia, kanbans, etapas, no
             <DropdownMenuSeparator />
             <DropdownMenuLabel>Cliente e registros</DropdownMenuLabel>
             <DropdownMenuItem className="md:hidden" onSelect={onTogglePainel}><Users className="mr-2 h-4 w-4" /> {painelAberto ? "Fechar dados do contato" : "Dados do contato"}</DropdownMenuItem>
-            <DropdownMenuItem onSelect={() => setOsAberta(true)}><Wrench className="mr-2 h-4 w-4" /> Abrir ordem de manutenção</DropdownMenuItem>
+            <DropdownMenuItem onSelect={() => { setOsInicial(null); setOsAberta(true); }}><Wrench className="mr-2 h-4 w-4" /> Abrir ordem de manutenção</DropdownMenuItem>
+            {usaAgentes && <DropdownMenuItem onSelect={() => setDiagnosticoAberto(true)}><ServerCog className="mr-2 h-4 w-4" /> Diagnóstico do servidor</DropdownMenuItem>}
             <DropdownMenuItem onSelect={() => void enviarPortal()} disabled={!telefonePessoa(pessoa)}><Send className="mr-2 h-4 w-4" /> Enviar link do Portal</DropdownMenuItem>
             <DropdownMenuItem onSelect={() => void copiarPortal()} disabled={!telefonePessoa(pessoa)}><Link2 className="mr-2 h-4 w-4" /> Copiar link do Portal</DropdownMenuItem>
             <DropdownMenuSeparator />
@@ -783,11 +790,19 @@ export function ChatPainel({ atendimento, pessoa, instancia, kanbans, etapas, no
           aria-label={painelAberto ? "Fechar dados do contato" : "Exibir dados do contato"} title={painelAberto ? "Fechar dados do contato" : "Exibir dados do contato"}>
           {painelAberto ? <PanelRightClose className="h-5 w-5" /> : <PanelRightOpen className="h-5 w-5" />}
         </Button>
+        {usaAgentes && (
+          <EnviarDiagnosticoDialog
+            open={diagnosticoAberto} onOpenChange={setDiagnosticoAberto} atendimentoId={text(id)}
+            condominioId={text(pessoa?.["parceiro_id"])} primeiroNome={nome.split(" ")[0] || ""} temTelefone={!!telefonePessoa(pessoa)}
+            enviar={(conteudo, ok) => enviarConvite(conteudo, ok)}
+            onAbrirOs={(inicial) => { setDiagnosticoAberto(false); setOsInicial({ ...inicial, pessoa_id: text(rowId(pessoa ?? {})), atendimento_id: text(id) }); setOsAberta(true); }}
+          />
+        )}
         <ManutencaoSheet
           open={osAberta}
           onOpenChange={setOsAberta}
           record={null}
-          inicial={osAberta ? {
+          inicial={osAberta ? osInicial ?? {
             tipo: "corretiva",
             atendimento_id: id,
             pessoa_id: text(rowId(pessoa ?? {})),

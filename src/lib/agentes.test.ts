@@ -156,3 +156,67 @@ describe("resultadoSimulado", () => {
     expect(r.equipamentos).toHaveLength(2);
   });
 });
+
+import {
+  ajustarChaves, descricaoOsEquipamento, lerAcoesAutocura, lerPortas, linkDiagnosticoAtivo, mensagemLinkDiagnostico, reinicioEmAndamento, validarAgente,
+} from "./agentes";
+
+describe("telas do Watchdog", () => {
+  const svc = { nome_tecnico: "W3SVC", apelido: "IIS", permitir_autocura_painel: false, permitir_autocura_publica: false };
+
+  it("liberar para o cliente libera para a equipe; tirar da equipe tira do cliente", () => {
+    expect(ajustarChaves(svc, "publica", true)).toMatchObject({ permitir_autocura_painel: true, permitir_autocura_publica: true });
+    const ambos = ajustarChaves(svc, "publica", true);
+    expect(ajustarChaves(ambos, "painel", false)).toMatchObject({ permitir_autocura_painel: false, permitir_autocura_publica: false });
+    expect(ajustarChaves(ambos, "publica", false)).toMatchObject({ permitir_autocura_painel: true, permitir_autocura_publica: false });
+    expect(ajustarChaves(svc, "painel", true)).toMatchObject({ permitir_autocura_painel: true, permitir_autocura_publica: false });
+  });
+
+  it("valida o cadastro do agente", () => {
+    const ok = { nome: "Portaria", condominio_id: "c1", servicos: [svc], equipamentos: [{ nome: "Facial", ip: "192.168.1.50", mac: "", portas: [80] }] };
+    expect(validarAgente(ok)).toBeNull();
+    expect(validarAgente({ ...ok, nome: " " })).toMatch(/nome do agente/);
+    expect(validarAgente({ ...ok, condominio_id: "" })).toMatch(/condomínio/);
+    expect(validarAgente({ ...ok, servicos: [svc, svc] })).toMatch(/repetidos/);
+    expect(validarAgente({ ...ok, servicos: [{ ...svc, permitir_autocura_publica: true }] })).toMatch(/equipe/);
+    expect(validarAgente({ ...ok, equipamentos: [{ nome: "X", ip: "192.168.1.999", mac: "", portas: [] }] })).toMatch(/IP válido/);
+  });
+
+  it("lê portas digitadas", () => {
+    expect(lerPortas("80, 443;554 abc 70000 80")).toEqual([80, 443, 554]);
+  });
+
+  it("link vale 24 horas e pode ser cancelado", () => {
+    const agora = new Date("2026-12-28T12:00:00Z");
+    expect(linkDiagnosticoAtivo({ revogado_em: null, expira_em: "2026-12-29T11:59:00Z" }, agora)).toBe(true);
+    expect(linkDiagnosticoAtivo({ revogado_em: null, expira_em: "2026-12-28T12:00:00Z" }, agora)).toBe(false);
+    expect(linkDiagnosticoAtivo({ revogado_em: "2026-12-28T11:00:00Z", expira_em: "2026-12-29T11:59:00Z" }, agora)).toBe(false);
+    expect(linkDiagnosticoAtivo({ revogado_em: null, expira_em: null }, agora)).toBe(false);
+  });
+
+  it("mensagem ao cliente identifica a simulação", () => {
+    const real = mensagemLinkDiagnostico("Ana", "https://x/diagnostico/t", false);
+    expect(real).toContain("Olá Ana!");
+    expect(real).toContain("https://x/diagnostico/t");
+    expect(real).not.toMatch(/simulação/i);
+    expect(mensagemLinkDiagnostico("", "https://x/diagnostico/t", true)).toMatch(/modo simulação/);
+  });
+
+  it("descreve o equipamento offline para a ordem de manutenção", () => {
+    const e = { ip: "192.168.1.54", mac: "DD:EE", fabricante: null, nome_esperado: "Câmera Garagem", online: false, latencia_ms: null, portas_abertas: [] };
+    const t = descricaoOsEquipamento(e, "Servidor Portaria", null);
+    expect(t).toContain("Câmera Garagem (IP 192.168.1.54, MAC DD:EE)");
+    expect(t).toContain('"Servidor Portaria"');
+  });
+
+  it("reconhece reinício em andamento", () => {
+    const acoes = lerAcoesAutocura([
+      { comando_id: "1", servico: "W3SVC", origem: "publico", status: "enviado" },
+      { comando_id: "2", servico: "SQL", origem: "painel", status: "executado" },
+      { servico: "sem id" },
+    ]);
+    expect(acoes).toHaveLength(2);
+    expect(reinicioEmAndamento(acoes, "W3SVC")).toBe(true);
+    expect(reinicioEmAndamento(acoes, "SQL")).toBe(false);
+  });
+});

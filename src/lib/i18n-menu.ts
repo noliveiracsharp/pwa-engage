@@ -34,6 +34,7 @@ const MENU: Record<string, [en: string, es: string]> = {
   "/fluxos": ["Flows", "Flujos"],
   "/instancias": ["Instances", "Instancias"],
   "/sdr": ["Lead Radar", "Radar de Leads"],
+  "/agentes": ["Diagnostic Agents", "Agentes de Diagnóstico"],
   "/auditoria": ["Audit Log", "Auditoría"],
   "/relatorios": ["Reports", "Informes"],
   "/relatorios/board": ["Board Report", "Informe de Directorio"],

@@ -76,6 +76,7 @@ export const EMPRESA_FIELDS: EmpresaField[] = [
   { key: "status", label: "Status", grupo: "gerais", type: "boolean" },
   { key: "is_tenant", label: "Empresa operadora (usa o sistema com equipe e login próprios)", grupo: "gerais", type: "boolean", full: true },
   { key: "compartilhar_catalogo_filiais", label: "Compartilhar catálogo com filiais", grupo: "gerais", type: "boolean", full: true },
+  { key: "usa_agentes", label: "Usa Agentes de Diagnóstico (servidores locais dos condomínios atendidos)", grupo: "gerais", type: "boolean", full: true },
   { key: "nome", label: "Razão social / Nome", grupo: "gerais", full: true },
   { key: "titulo", label: "Nome fantasia (título exibido)", grupo: "gerais", full: true },
   { key: "classificacao_id", label: "Classificação", grupo: "gerais", type: "classificacao", full: true, nul: true },
@@ -909,6 +910,8 @@ export function EmpresaSheet({ open, onOpenChange, empresa, saving, onSave, sect
     .filter((field) => (field.grupo ?? "fiscal") === g)
     .filter((field) => field.key !== "compartilhar_catalogo_filiais" || !empresa?.["empresa_pai_id"])
     .filter((field) => field.key !== "is_tenant" || souMaster)
+    // Só aparece depois que o script de Agentes criou o campo, para o salvamento nunca falhar por causa dele.
+    .filter((field) => field.key !== "usa_agentes" || (!!empresa && "usa_agentes" in empresa))
     .filter((field) => !(empresa && rowId(empresa) !== undefined && (field.key === "telefone1" || field.key === "telefone2")));
   const campo = (field: EmpresaField) => field.type === "classificacao" ? (
     <div key={field.key} className="min-w-0 sm:col-span-2">

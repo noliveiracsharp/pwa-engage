@@ -9,7 +9,9 @@
 --   * Auto-cura tem duas chaves por serviço: permitir_autocura_painel (equipe) e
 --     permitir_autocura_publica (cliente no link). O campo antigo permitir_autocura vale só para o painel.
 --   * Agente sem sinal há mais de 3 minutos é tratado como offline na leitura.
---   * O menu /agentes entra junto com as telas (próximo script), para não criar um item sem página.
+--   * Cada empresa tem a chave empresas.usa_agentes (desligada por padrão): só com ela ligada a equipe
+--     vê a tela Agentes e a ação no atendimento. Ligue em Empresas → ficha da empresa → Dados gerais.
+--   * O item de menu Agentes é criado no fim, para os perfis que já acessam Atendimentos.
 -- ============================================================
 BEGIN;
 
@@ -115,6 +117,9 @@ CREATE INDEX IF NOT EXISTS agente_comandos_dispositivo_idx ON public.agente_coma
 CREATE INDEX IF NOT EXISTS agente_comandos_diagnostico_idx ON public.agente_comandos (diagnostico_id);
 CREATE INDEX IF NOT EXISTS agente_comandos_status_idx ON public.agente_comandos (status);
 
+-- Chave por empresa: nem toda vertical usa agentes (é assunto de quem atende condomínios).
+ALTER TABLE public.empresas ADD COLUMN IF NOT EXISTS usa_agentes boolean NOT NULL DEFAULT false;
+
 -- ------------------------------------------------------------
 -- 2) Quem enxerga e quem opera
 -- ------------------------------------------------------------
@@ -149,6 +154,9 @@ LANGUAGE plpgsql STABLE SECURITY DEFINER SET search_path = public AS $$
 BEGIN
   IF auth.uid() IS NULL OR p_empresa IS NULL OR NOT public.agente_visivel(p_empresa) THEN
     RAISE EXCEPTION 'Agente não encontrado.' USING errcode = '42501';
+  END IF;
+  IF NOT EXISTS (SELECT 1 FROM public.empresas e WHERE e.id = p_empresa AND e.usa_agentes) THEN
+    RAISE EXCEPTION 'Os Agentes de Diagnóstico não estão ativados para esta empresa.' USING errcode = '42501';
   END IF;
   IF NOT public.agente_tem_tela(p_op) THEN
     RAISE EXCEPTION 'Seu perfil não tem permissão para esta ação em Agentes.' USING errcode = '42501';
@@ -712,6 +720,33 @@ EXCEPTION WHEN others THEN NULL; END $$;
 DO $$ BEGIN
   ALTER PUBLICATION supabase_realtime ADD TABLE public.agente_comandos;
 EXCEPTION WHEN others THEN NULL; END $$;
+
+-- ------------------------------------------------------------
+-- 12) Item de menu "Agentes": os perfis herdam o que já têm em Atendimentos.
+--     Não duplica o item nem mexe em permissões já ajustadas em Perfil de Acesso.
+--     Reiniciar serviço e gerar a chave do agente exigem "Alterar" na tela Agentes.
+-- ------------------------------------------------------------
+DO $$
+DECLARE v_col text; v_id text;
+BEGIN
+  IF NOT EXISTS (SELECT 1 FROM public.funcoes WHERE path = '/agentes') THEN
+    INSERT INTO public.funcoes (descricao, path, icone, menu_ativo, ordem, status, funcoes_pai_id)
+    VALUES ('Agentes', '/agentes', 'server-cog', true,
+            coalesce((SELECT ordem + 1 FROM public.funcoes WHERE path = '/atendimentos' LIMIT 1), 60), true, NULL);
+  END IF;
+  SELECT id::text INTO v_id FROM public.funcoes WHERE path = '/agentes' LIMIT 1;
+  SELECT CASE WHEN EXISTS (SELECT 1 FROM information_schema.columns
+                            WHERE table_schema = 'public' AND table_name = 'menu' AND column_name = 'funcoes_id')
+              THEN 'funcoes_id' ELSE 'funcao_id' END INTO v_col;
+  EXECUTE format($q$
+    INSERT INTO public.menu (perfil_id, %1$I, can_read, can_create, can_update, can_delete)
+    SELECT m.perfil_id, f.id, m.can_read, m.can_create, m.can_update, m.can_delete
+      FROM public.menu m
+      JOIN public.funcoes p ON p.id = m.%1$I AND p.path = '/atendimentos'
+     CROSS JOIN (SELECT id FROM public.funcoes WHERE id::text = $1) f
+     WHERE NOT EXISTS (SELECT 1 FROM public.menu x WHERE x.perfil_id = m.perfil_id AND x.%1$I = f.id)
+  $q$, v_col) USING v_id;
+END $$;
 
 COMMIT;
 NOTIFY pgrst, 'reload schema';

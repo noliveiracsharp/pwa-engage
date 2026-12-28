@@ -37,6 +37,7 @@ export const SUBMENU_REGISTRY: Record<string, LazyExoticComponent<ComponentType>
   "/relatorios": fromRoute(() => import("@/routes/_authenticated/relatorios")),
   "/admin/versoes": fromRoute(() => import("@/routes/_authenticated/admin.versoes")),
   "/reembolsos": fromRoute(() => import("@/routes/_authenticated/reembolsos")),
+  "/agentes": fromRoute(() => import("@/routes/_authenticated/agentes")),
   "/sdr": fromRoute(() => import("@/routes/_authenticated/sdr")),
   "/documentos": fromRoute(() => import("@/routes/_authenticated/documentos")),
   "/auditoria": fromRoute(() => import("@/routes/_authenticated/auditoria")),
