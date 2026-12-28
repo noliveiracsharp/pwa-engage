@@ -85,6 +85,7 @@ import { Route as AuthenticatedRelatoriosDreGerencialRouteImport } from './route
 import { Route as AuthenticatedRelatoriosDreOfertasRouteImport } from './routes/_authenticated/relatorios_.dre-ofertas'
 import { Route as AuthenticatedRelatoriosEnviosRouteImport } from './routes/_authenticated/relatorios_.envios'
 import { Route as AuthenticatedRelatoriosKpisRouteImport } from './routes/_authenticated/relatorios_.kpis'
+import { Route as ApiPublicAgenteWebhookRouteImport } from './routes/api/public/agente-webhook'
 import { Route as ApiPublicIconeRouteImport } from './routes/api/public/icone'
 import { Route as ApiPublicInterfoneWhatsRouteImport } from './routes/api/public/interfone-whats'
 import { Route as ApiPublicLeadsRouteImport } from './routes/api/public/leads'
@@ -494,6 +495,11 @@ const AuthenticatedRelatoriosKpisRoute =
     path: '/relatorios/kpis',
     getParentRoute: () => AuthenticatedRouteRoute,
   } as any)
+const ApiPublicAgenteWebhookRoute = ApiPublicAgenteWebhookRouteImport.update({
+  id: '/api/public/agente-webhook',
+  path: '/api/public/agente-webhook',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiPublicIconeRoute = ApiPublicIconeRouteImport.update({
   id: '/api/public/icone',
   path: '/api/public/icone',
@@ -616,6 +622,7 @@ export interface FileRoutesByFullPath {
   '/relatorios/dre-ofertas': typeof AuthenticatedRelatoriosDreOfertasRoute
   '/relatorios/envios': typeof AuthenticatedRelatoriosEnviosRoute
   '/relatorios/kpis': typeof AuthenticatedRelatoriosKpisRoute
+  '/api/public/agente-webhook': typeof ApiPublicAgenteWebhookRoute
   '/api/public/icone': typeof ApiPublicIconeRoute
   '/api/public/interfone-whats': typeof ApiPublicInterfoneWhatsRoute
   '/api/public/leads': typeof ApiPublicLeadsRoute
@@ -702,6 +709,7 @@ export interface FileRoutesByTo {
   '/relatorios/dre-ofertas': typeof AuthenticatedRelatoriosDreOfertasRoute
   '/relatorios/envios': typeof AuthenticatedRelatoriosEnviosRoute
   '/relatorios/kpis': typeof AuthenticatedRelatoriosKpisRoute
+  '/api/public/agente-webhook': typeof ApiPublicAgenteWebhookRoute
   '/api/public/icone': typeof ApiPublicIconeRoute
   '/api/public/interfone-whats': typeof ApiPublicInterfoneWhatsRoute
   '/api/public/leads': typeof ApiPublicLeadsRoute
@@ -790,6 +798,7 @@ export interface FileRoutesById {
   '/_authenticated/relatorios_/dre-ofertas': typeof AuthenticatedRelatoriosDreOfertasRoute
   '/_authenticated/relatorios_/envios': typeof AuthenticatedRelatoriosEnviosRoute
   '/_authenticated/relatorios_/kpis': typeof AuthenticatedRelatoriosKpisRoute
+  '/api/public/agente-webhook': typeof ApiPublicAgenteWebhookRoute
   '/api/public/icone': typeof ApiPublicIconeRoute
   '/api/public/interfone-whats': typeof ApiPublicInterfoneWhatsRoute
   '/api/public/leads': typeof ApiPublicLeadsRoute
@@ -878,6 +887,7 @@ export interface FileRouteTypes {
     | '/relatorios/dre-ofertas'
     | '/relatorios/envios'
     | '/relatorios/kpis'
+    | '/api/public/agente-webhook'
     | '/api/public/icone'
     | '/api/public/interfone-whats'
     | '/api/public/leads'
@@ -964,6 +974,7 @@ export interface FileRouteTypes {
     | '/relatorios/dre-ofertas'
     | '/relatorios/envios'
     | '/relatorios/kpis'
+    | '/api/public/agente-webhook'
     | '/api/public/icone'
     | '/api/public/interfone-whats'
     | '/api/public/leads'
@@ -1051,6 +1062,7 @@ export interface FileRouteTypes {
     | '/_authenticated/relatorios_/dre-ofertas'
     | '/_authenticated/relatorios_/envios'
     | '/_authenticated/relatorios_/kpis'
+    | '/api/public/agente-webhook'
     | '/api/public/icone'
     | '/api/public/interfone-whats'
     | '/api/public/leads'
@@ -1091,6 +1103,7 @@ export interface RootRouteChildren {
   PropostaTokenRoute: typeof PropostaTokenRoute
   RescisaoTokenRoute: typeof RescisaoTokenRoute
   WidgetInstanciaIdRoute: typeof WidgetInstanciaIdRoute
+  ApiPublicAgenteWebhookRoute: typeof ApiPublicAgenteWebhookRoute
   ApiPublicIconeRoute: typeof ApiPublicIconeRoute
   ApiPublicInterfoneWhatsRoute: typeof ApiPublicInterfoneWhatsRoute
   ApiPublicLeadsRoute: typeof ApiPublicLeadsRoute
@@ -1636,6 +1649,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthenticatedRelatoriosKpisRouteImport
       parentRoute: typeof AuthenticatedRouteRoute
     }
+    '/api/public/agente-webhook': {
+      id: '/api/public/agente-webhook'
+      path: '/api/public/agente-webhook'
+      fullPath: '/api/public/agente-webhook'
+      preLoaderRoute: typeof ApiPublicAgenteWebhookRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/public/icone': {
       id: '/api/public/icone'
       path: '/api/public/icone'
@@ -1840,6 +1860,7 @@ const rootRouteChildren: RootRouteChildren = {
   PropostaTokenRoute: PropostaTokenRoute,
   RescisaoTokenRoute: RescisaoTokenRoute,
   WidgetInstanciaIdRoute: WidgetInstanciaIdRoute,
+  ApiPublicAgenteWebhookRoute: ApiPublicAgenteWebhookRoute,
   ApiPublicIconeRoute: ApiPublicIconeRoute,
   ApiPublicInterfoneWhatsRoute: ApiPublicInterfoneWhatsRoute,
   ApiPublicLeadsRoute: ApiPublicLeadsRoute,

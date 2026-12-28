@@ -9,3 +9,4 @@
 
 - Fiscal suggestions use the Gateway SDK behind authenticated functions; reviewed bulk writes use a row-locked INVOKER RPC so preservation is enforced at save time.
 - Fiscal AI suggestions pick the engine like the other AI screens (ia_autorizar: company key first, platform Gateway otherwise) and map every failure through mensagemFalhaIa, since self-hosted servers may lack the platform key.
+- Watchdog agents: the database authorizes and records every command (agente_* RPCs in conectcon-agentes-watchdog.sql; public link via token-only DEFINER RPCs); the server only delivers already-recorded commands (despacharComando) and never retries an uncertain send; simulation comes from the command's own `simulado` flag, never from the caller or a missing Hub; server→DB calls reuse the INTERFONE_WHATS_SEGREDO check, Hub↔app uses AGENTE_HUB_SEGREDO; agente_dispositivos stays out of realtime because heartbeats would refresh every open screen.

@@ -1,3 +1,11 @@
+## Agentes de Diagnóstico e Auto-Cura (Watchdog)
+- [x] Fases 1 e 2: script do banco (agentes, diagnósticos, comandos, travas do link público, duas chaves de auto-cura, 3 minutos para offline, vínculo ao atendimento), regras com testes, entrega de comandos, simulação identificada e endereço de retorno do serviço externo.
+- [ ] Fase 3: telas /agentes e detalhes do agente, com o item de menu e o cadastro das duas chaves de auto-cura.
+- [ ] Fase 4: página pública /diagnostico/$token, ação no menu ⋮ do atendimento (gerar e enviar o link) e "Abrir OS" para equipamento offline.
+- [ ] Depois: limite da auto-cura automática (parar após tentativas seguidas) e aviso à equipe quando um servidor ficar offline.
+- [ ] Executar conectcon-agentes-watchdog.sql no banco próprio — depende do usuário.
+- [ ] Serviço externo dos agentes (Hub) e variáveis AGENTE_HUB_URL / AGENTE_HUB_SEGREDO no servidor — depende do usuário; até lá só a simulação funciona.
+
 ## Atendimentos — avaliação do cliente
 - [x] Script cria a mensagem opcional de agradecimento ausente em instalações antigas e preserva a personalizada ao reaplicar; protocolo interpolado não repete # quando já vem com o símbolo. 36 testes passaram; Portal conferido em 1280/390/320 px com respostas simuladas; revisão sem críticos/altos.
 - [x] Pesquisa vinculada à mensagem do WhatsApp; resposta com estrelas grava no protocolo certo mesmo com outro chamado aberto; número de menu preservado; reserva para banco sem o script.
