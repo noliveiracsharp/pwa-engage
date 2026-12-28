@@ -81,9 +81,12 @@ function AtendimentosPage() {
   const permChat = usePagePermissions("/atendimentos");
   const { gestor } = useGestaoAtendimentos();
   const gerencial = isMaster || (gestor && perm.canRead);
-  const comAgentes = useAbasFilhas().some((a) => a.path === "/agentes") && empresaUsaAgentes(empresa);
-  // Perfil liberado só em Agentes (sem leitura em Atendimentos) não recebe a tela de conversas.
-  const comChat = isMaster || permChat.loading || permChat.canRead || !comAgentes;
+  // Aba Agentes: o perfil tem a função filha liberada e a empresa em uso ligou o recurso.
+  const temAgentes = useAbasFilhas().some((a) => a.path === "/agentes");
+  const comAgentes = temAgentes && empresaUsaAgentes(empresa);
+  // As conversas exigem leitura em Atendimentos (ou na visão gerencial): quem chegou aqui só por Agentes não as recebe.
+  const carregando = !isMaster && (permChat.loading || perm.loading);
+  const comChat = isMaster || permChat.canRead || perm.canRead;
   const [aba, setAba] = useState<AbaAtendimentos>("chat");
   const abas: { k: AbaAtendimentos; label: string }[] = [
     ...(comChat ? [{ k: "chat" as const, label: "Atendimentos" }] : []),
@@ -91,7 +94,18 @@ function AtendimentosPage() {
     ...(comAgentes ? [{ k: "agentes" as const, label: "Agentes" }] : []),
   ];
   const ativa = abas.some((a) => a.k === aba) ? aba : abas[0]?.k ?? "chat";
-  if (abas.length <= 1 && ativa === "chat") return <AtendimentosChat />;
+  if (carregando) return <p className="text-sm text-muted-foreground">Carregando…</p>;
+  if (abas.length === 0) {
+    return (
+      <div className="mx-auto max-w-xl space-y-2 rounded-xl border bg-card p-6 text-center">
+        <h2 className="text-lg font-semibold">{temAgentes ? "Agentes de Diagnóstico não estão ativados nesta empresa" : "Sem acesso a Atendimentos"}</h2>
+        <p className="text-sm text-muted-foreground">{temAgentes
+          ? "Seu perfil acessa apenas os Agentes, e esta empresa não usa o recurso. Ele é ligado em Empresas, na chave “Usa Agentes de Diagnóstico”."
+          : "Seu perfil não tem leitura liberada nesta tela. Fale com o administrador do sistema."}</p>
+      </div>
+    );
+  }
+  if (abas.length === 1 && ativa === "chat") return <AtendimentosChat />;
   return (
     <div className="flex flex-col">
       <div className="-mx-4 -mt-4 mb-4 flex min-w-0 overflow-x-auto border-b border-border bg-card px-3 py-1.5 sm:-mx-6 sm:-mt-6">
